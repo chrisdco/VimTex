@@ -1,9 +1,9 @@
 # RFC: Production collaboration and persistence
 
 **Status:** Accepted (M2 near-term = option A)  
-**Issue:** [#20](https://github.com/ChrisDc777/VimTex/issues/20)  
+**Issue:** [#20](https://github.com/chrisdco/VimTex/issues/20)  
 **Date:** 2026-08-04  
-**Author:** VimTex maintainers (ChrisDc777 fork)
+**Author:** VimTex maintainers (chrisdco fork)
 
 ## Context
 
@@ -62,7 +62,7 @@ Rooms stay addressable by `?room=<id>` (16 hex chars). **After ACL is enabled**,
 
 Guest phase: documents are owned by capability tokens, not user identities. Guests share only View or Edit links (no user-specific invites).
 
-When optional accounts land (see [#37](https://github.com/ChrisDc777/VimTex/issues/37)):
+When optional accounts land (see [#37](https://github.com/chrisdco/VimTex/issues/37)):
 
 1. A signed-in user may **claim** a guest room (prove edit capability, then attach ownership to the account).
 2. Ownership transfers to the account; sharing switches to the Docs/Notion model (user invites, roles, teams, managed share links).

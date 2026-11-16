@@ -1,6 +1,6 @@
 # VimTex — Implementation roadmap
 
-Phased delivery for [ChrisDc777/VimTex](https://github.com/ChrisDc777/VimTex). **Studio remains default.**
+Phased delivery for [chrisdco/VimTex](https://github.com/chrisdco/VimTex). **Studio remains default.**
 
 ## Milestones overview
 
@@ -158,8 +158,8 @@ Phased delivery for [ChrisDc777/VimTex](https://github.com/ChrisDc777/VimTex). *
 
 **M3 Level A (landed):** AI accept/reject + Studio/Forge gate — [`docs/AI_ROADMAP.md`](./AI_ROADMAP.md).
 
-**M4 (landed):** import/export, PDF, equation images, polish, Docs-style history — epic [#30](https://github.com/ChrisDc777/VimTex/issues/30) closed.
+**M4 (landed):** import/export, PDF, equation images, polish, Docs-style history — epic [#30](https://github.com/chrisdco/VimTex/issues/30) closed.
 
-**Next:** optional History Phase 2 (editor time-travel); M5 gates [#35](https://github.com/ChrisDc777/VimTex/issues/35)/[#36](https://github.com/ChrisDc777/VimTex/issues/36); see [`CURRENT_STATE.md`](./CURRENT_STATE.md).
+**Next:** optional History Phase 2 (editor time-travel); M5 gates [#35](https://github.com/chrisdco/VimTex/issues/35)/[#36](https://github.com/chrisdco/VimTex/issues/36); see [`CURRENT_STATE.md`](./CURRENT_STATE.md).
 
 See [GITHUB_ISSUES.md](./GITHUB_ISSUES.md) for issue index.

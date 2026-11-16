@@ -1,4 +1,4 @@
-# GitHub issue backlog definitions for ChrisDc777/VimTex
+# GitHub issue backlog definitions for chrisdco/VimTex
 # Run: pwsh scripts/create-github-backlog.ps1
 
 @(
@@ -31,12 +31,12 @@ _(Updated after issue creation)_
     labels = "type:debt,priority:P0,area:platform,size:XS,area:docs"
     body = @"
 ## Problem
-Local ``origin`` may still point at boscochanam; ChrisDc777 fork should be the push/PR target.
+Local ``origin`` may still point at boscochanam; chrisdco fork should be the push/PR target.
 
 ## Acceptance criteria
 - [ ] ``docs/CONTRIBUTING.md`` documents origin/upstream remotes and branch strategy
 - [ ] README links to planning docs
-- [ ] Team uses ``ChrisDc777/VimTex`` for issues and PRs
+- [ ] Team uses ``chrisdco/VimTex`` for issues and PRs
 
 ## Implementation notes
 Do not force-reset local Classic commit; document integration branch approach.

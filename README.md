@@ -121,7 +121,7 @@ Next.js · CodeMirror 6 · Yjs · KaTeX · OpenRouter · OpenCode Zen
 
 ## Planning and roadmap
 
-Development is tracked on **[ChrisDc777/VimTex](https://github.com/ChrisDc777/VimTex)** (fork; upstream: [boscochanam/VimTex](https://github.com/boscochanam/VimTex)).
+Development is tracked on **[chrisdco/VimTex](https://github.com/chrisdco/VimTex)** (fork; upstream: [boscochanam/VimTex](https://github.com/boscochanam/VimTex)).
 
 | Doc | Description |
 |-----|-------------|

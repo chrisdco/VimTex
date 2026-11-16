@@ -1,8 +1,8 @@
-# Requires: gh CLI authenticated to ChrisDc777
+# Requires: gh CLI authenticated to chrisdco
 # Usage: pwsh scripts/publish-github-backlog.ps1
 
 $ErrorActionPreference = "Stop"
-$repo = "ChrisDc777/VimTex"
+$repo = "chrisdco/VimTex"
 
 # Ensure issues enabled
 gh api "repos/$repo" -X PATCH -f has_issues=true | Out-Null

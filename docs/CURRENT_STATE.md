@@ -1,6 +1,6 @@
 # VimTex — Current state audit
 
-*Fork: ChrisDc777/VimTex. Upstream reference: boscochanam/VimTex (read-only; histories have diverged — see CONTRIBUTING.md).*
+*Fork: chrisdco/VimTex. Upstream reference: boscochanam/VimTex (read-only; histories have diverged — see CONTRIBUTING.md).*
 
 ## Doc authority
 
@@ -9,7 +9,7 @@ If two docs disagree, **this file + open GitHub issues win**. Do not implement f
 | Trust | Doc |
 |-------|-----|
 | Shipped vs not | This file |
-| Next work | History Phase 2 (editor time-travel); M5 gate [#35](https://github.com/ChrisDc777/VimTex/issues/35)/[#36](https://github.com/ChrisDc777/VimTex/issues/36) |
+| Next work | History Phase 2 (editor time-travel); M5 gate [#35](https://github.com/chrisdco/VimTex/issues/35)/[#36](https://github.com/chrisdco/VimTex/issues/36) |
 | History internals | [`HISTORY.md`](./HISTORY.md) |
 | Deployment / infra swaps | [`DEPLOYMENT_ARCHITECTURE.md`](./DEPLOYMENT_ARCHITECTURE.md) |
 | AI shell matrix | [`AI_ROADMAP.md`](./AI_ROADMAP.md) (status line + ✅ rows; ignore leftover `🔄` unless code disagrees) |
@@ -27,7 +27,7 @@ If two docs disagree, **this file + open GitHub issues win**. Do not implement f
 | AI polish (#60) | ✅ closed — usage/stop/regen + room prefs (#112/#116) |
 | Chat modes Ask / Edit / Plan | ✅ Ask/Edit (#129); Plan = Enhanced removable chip + `mode=plan` (no patches) |
 | History backlog | Level D/E shipped (#127/#128); authorship remap → #37/#78 |
-| M4 import/export + polish | ✅ complete — epic [#30](https://github.com/ChrisDc777/VimTex/issues/30) closed |
+| M4 import/export + polish | ✅ complete — epic [#30](https://github.com/chrisdco/VimTex/issues/30) closed |
 | Full issue index | [`docs/GITHUB_ISSUES.md`](./GITHUB_ISSUES.md) |
 | AI / M3 status | [`docs/AI_ROADMAP.md`](./AI_ROADMAP.md) |
 

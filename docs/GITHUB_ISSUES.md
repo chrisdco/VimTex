@@ -1,6 +1,6 @@
 # GitHub issues index
 
-**Repository:** [ChrisDc777/VimTex](https://github.com/ChrisDc777/VimTex)  
+**Repository:** [chrisdco/VimTex](https://github.com/chrisdco/VimTex)  
 **Last synced:** 2026-08-15
 
 > Studio = default shell; Forge = optional multi-tab workbench (`lib/ui-variant.ts`).
@@ -28,13 +28,13 @@
 
 ## M0 / M1 — complete ✅
 
-See closed milestones on GitHub. Epics [#1](https://github.com/ChrisDc777/VimTex/issues/1), [#12](https://github.com/ChrisDc777/VimTex/issues/12).
+See closed milestones on GitHub. Epics [#1](https://github.com/chrisdco/VimTex/issues/1), [#12](https://github.com/chrisdco/VimTex/issues/12).
 
 ---
 
 ## M2 - Collaboration and persistence — complete ✅
 
-**Epic:** [#19](https://github.com/ChrisDc777/VimTex/issues/19) (close on doc sync)
+**Epic:** [#19](https://github.com/chrisdco/VimTex/issues/19) (close on doc sync)
 
 | # | Issue | Status |
 |---|-------|--------|
@@ -60,8 +60,8 @@ See closed milestones on GitHub. Epics [#1](https://github.com/ChrisDc777/VimTex
 
 ## M3 - AI mathematical workflows
 
-**Milestone epic:** [#26](https://github.com/ChrisDc777/VimTex/issues/26)  
-**Studio checklist epic:** [#64](https://github.com/ChrisDc777/VimTex/issues/64)  
+**Milestone epic:** [#26](https://github.com/chrisdco/VimTex/issues/26)  
+**Studio checklist epic:** [#64](https://github.com/chrisdco/VimTex/issues/64)  
 **Plan:** [`AI_ROADMAP.md`](./AI_ROADMAP.md) — Waves A–D Level A largely shipped; remaining items are Level B+ / M5.
 
 ### Wave A (exit-critical)
@@ -98,7 +98,7 @@ See closed milestones on GitHub. Epics [#1](https://github.com/ChrisDc777/VimTex
 
 ## M4 - Import, export, and polish — complete ✅
 
-**Epic:** [#30](https://github.com/ChrisDc777/VimTex/issues/30) (closed 2026-08-15)
+**Epic:** [#30](https://github.com/chrisdco/VimTex/issues/30) (closed 2026-08-15)
 
 | # | Issue | Status |
 |---|-------|--------|
@@ -130,7 +130,7 @@ See closed milestones on GitHub. Epics [#1](https://github.com/ChrisDc777/VimTex
 
 ## M5 - Production and SaaS readiness
 
-**Epic:** [#34](https://github.com/ChrisDc777/VimTex/issues/34)  
+**Epic:** [#34](https://github.com/chrisdco/VimTex/issues/34)  
 **Gate:** retention proof before accounts/billing.
 
 | # | Issue | Priority |
@@ -150,4 +150,4 @@ See closed milestones on GitHub. Epics [#1](https://github.com/ChrisDc777/VimTex
 - `scripts/publish-github-backlog.mjs` — one-shot publisher used for M0
 - `scripts/created-issues.json` — last publish output
 
-Live tracking: GitHub issues + this index. **Next:** optional History Phase 2 (editor time-travel); M5 gates [#35](https://github.com/ChrisDc777/VimTex/issues/35)/[#36](https://github.com/ChrisDc777/VimTex/issues/36).
+Live tracking: GitHub issues + this index. **Next:** optional History Phase 2 (editor time-travel); M5 gates [#35](https://github.com/chrisdco/VimTex/issues/35)/[#36](https://github.com/chrisdco/VimTex/issues/36).
