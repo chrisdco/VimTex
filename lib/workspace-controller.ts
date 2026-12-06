@@ -14,6 +14,12 @@ export type WorkspaceCallbacks = {
 export const TYPING_TIMEOUT_MS = 4000;
 /** Coalesce awareness churn (every cursor move) into slower peer emissions. */
 const PEERS_EMIT_DEBOUNCE_MS = 120;
+/**
+ * A hidden tab lets go of the room after this long and rejoins when shown.
+ * An open socket keeps the room server awake, which is what free hosting
+ * meters, so a forgotten tab should not hold it all night.
+ */
+export const HIDDEN_DISCONNECT_MS = 5 * 60 * 1000;
 
 export type WorkspaceControllerOptions = {
   roomId: string;
@@ -115,6 +121,27 @@ export class WorkspaceController {
   private peersTimer: ReturnType<typeof setTimeout> | null = null;
   private typingTimer: ReturnType<typeof setTimeout> | null = null;
   private typingRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private hiddenTimer: ReturnType<typeof setTimeout> | null = null;
+  private pausedWhileHidden = false;
+  private readonly onVisibility = () => {
+    if (document.visibilityState === "hidden") {
+      if (this.hiddenTimer) return;
+      this.hiddenTimer = setTimeout(() => {
+        this.hiddenTimer = null;
+        this.pausedWhileHidden = true;
+        this.provider.disconnect();
+      }, HIDDEN_DISCONNECT_MS);
+      return;
+    }
+    if (this.hiddenTimer) {
+      clearTimeout(this.hiddenTimer);
+      this.hiddenTimer = null;
+    }
+    if (this.pausedWhileHidden) {
+      this.pausedWhileHidden = false;
+      this.provider.connect();
+    }
+  };
   private readonly textObserve: () => void;
   private readonly onStatus: (event: { status: string }) => void;
   private readonly onAwarenessChange: () => void;
@@ -196,6 +223,9 @@ export class WorkspaceController {
       this.provider.awareness.on("change", this.onAwarenessChange);
       this.scheduleEmitPeers();
       this.provider.on("sync", this.maybeSeed);
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", this.onVisibility);
+      }
     } else {
       this.collabStatus = "local";
       this.callbacks.onCollabStatus("local");
@@ -409,6 +439,13 @@ export class WorkspaceController {
     if (this.typingRefreshTimer) {
       clearTimeout(this.typingRefreshTimer);
       this.typingRefreshTimer = null;
+    }
+    if (this.hiddenTimer) {
+      clearTimeout(this.hiddenTimer);
+      this.hiddenTimer = null;
+    }
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.onVisibility);
     }
     this.ytext.unobserve(this.textObserve);
     if (this.collabStatus !== "local") {

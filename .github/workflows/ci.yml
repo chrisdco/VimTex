@@ -20,8 +20,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:cf
+      - run: npm run typecheck:cf
+      - run: npm run smoke:cf
       - run: npm run build
-      - run: npx wrangler deploy -c workers/collab/wrangler.jsonc --dry-run --outdir .wrangler/dry
+      - run: npx wrangler deploy -c workers/collab/wrangler.jsonc --env production --dry-run --outdir .wrangler/dry
       - name: Worker bundle under 3 MiB
         run: |
           python3 - <<'PY'

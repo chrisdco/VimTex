@@ -73,7 +73,7 @@ export function readMeta(sql: SqlStorage): RoomMetaRow | null {
               edit_secret_legacy, schema_version, expired
        FROM room_meta WHERE id = 1`,
     )
-    .one() as
+    .toArray()[0] as
     | {
         created_at: number;
         updated_at: number;
@@ -152,7 +152,7 @@ export function upsertMeta(
 export function readYjsState(sql: SqlStorage): Uint8Array | null {
   const row = sql
     .exec(`SELECT update_blob FROM yjs_state WHERE id = 1`)
-    .one() as { update_blob: ArrayBuffer } | null;
+    .toArray()[0] as { update_blob: ArrayBuffer } | null;
   if (!row?.update_blob) return null;
   return new Uint8Array(row.update_blob);
 }
@@ -175,22 +175,28 @@ export function deleteYjsState(sql: SqlStorage): void {
   sql.exec(`DELETE FROM yjs_state`);
 }
 
-export function listSnapshots(sql: SqlStorage): SnapshotRow[] {
+export type SnapshotMeta = Omit<SnapshotRow, "update">;
+
+const SNAPSHOT_META_COLUMNS = `id, label, created_at, byte_length, kind, content_hash, char_length,
+              created_by_name, created_by_client_id, pinned`;
+
+/** Metadata only: loading every blob here could exceed the 128 MB memory limit. */
+export function listSnapshots(sql: SqlStorage, limit?: number): SnapshotMeta[] {
   const rows = sql
     .exec(
-      `SELECT id, label, created_at, byte_length, kind, content_hash, char_length,
-              created_by_name, created_by_client_id, pinned, update_blob
-       FROM snapshots ORDER BY created_at DESC`,
+      `SELECT ${SNAPSHOT_META_COLUMNS} FROM snapshots ORDER BY created_at DESC${
+        limit ? ` LIMIT ${Math.max(1, Math.floor(limit))}` : ""
+      }`,
     )
     .toArray() as Array<Record<string, unknown>>;
-  return rows.map(rowToSnapshot);
+  return rows.map(rowToSnapshotMeta);
 }
 
 export function querySnapshots(
   sql: SqlStorage,
   opts: { limit?: number; offset?: number; q?: string } = {},
 ): {
-  snapshots: Omit<SnapshotRow, "update">[];
+  snapshots: SnapshotMeta[];
   total: number;
   limit: number;
   offset: number;
@@ -199,7 +205,7 @@ export function querySnapshots(
   const q = (opts.q ?? "").trim().toLowerCase();
   const limit = Math.min(100, Math.max(1, opts.limit ?? 50));
   const offset = Math.max(0, opts.offset ?? 0);
-  const all = listSnapshots(sql).map(publicSnapshot);
+  const all = listSnapshots(sql);
   const filtered = q
     ? all.filter((s) => s.label.toLowerCase().includes(q))
     : all;
@@ -230,7 +236,7 @@ export function readSnapshot(
        FROM snapshots WHERE id = ?`,
       id,
     )
-    .one() as Record<string, unknown> | null;
+    .toArray()[0] as Record<string, unknown> | null;
   return row ? rowToSnapshot(row) : null;
 }
 
@@ -309,8 +315,8 @@ export function latestSnapshotMatches(
   sql: SqlStorage,
   contentHash: string,
   now = Date.now(),
-): SnapshotRow | null {
-  const latest = listSnapshots(sql)[0];
+): SnapshotMeta | null {
+  const latest = listSnapshots(sql, 1)[0];
   if (
     latest &&
     latest.contentHash === contentHash &&
@@ -322,7 +328,10 @@ export function latestSnapshotMatches(
 }
 
 function rowToSnapshot(row: Record<string, unknown>): SnapshotRow {
-  const blob = row.update_blob as ArrayBuffer;
+  return { ...rowToSnapshotMeta(row), update: row.update_blob as ArrayBuffer };
+}
+
+function rowToSnapshotMeta(row: Record<string, unknown>): SnapshotMeta {
   return {
     id: String(row.id),
     label: String(row.label),
@@ -338,6 +347,5 @@ function rowToSnapshot(row: Record<string, unknown>): SnapshotRow {
         ? null
         : Number(row.created_by_client_id),
     pinned: Boolean(row.pinned),
-    update: blob,
   };
 }

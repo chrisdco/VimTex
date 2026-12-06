@@ -1,20 +1,30 @@
 "use client";
 
 import { useEffect, useId } from "react";
+import type { EditorMode } from "@/lib/editor-mode";
 
 type OnboardingDialogProps = {
   open: boolean;
   onClose: () => void;
+  editorMode?: EditorMode;
+};
+
+const EDIT_HINT: Record<EditorMode, string> = {
+  vim: "Type in the editor. Esc then i for Insert mode.",
+  standard: "Type in the editor. Switch to Vim in Preferences any time.",
 };
 
 const STEPS = [
-  { title: "Edit", body: "Type in the editor. Esc then i for Insert mode." },
   { title: "Preview", body: "Split shows live KaTeX; Live renders inline." },
   { title: "Share", body: "Copy the room link so peers join the same buffer." },
   { title: "@vimothy", body: "Open Chat and mention @vimothy to edit the note." },
 ];
 
-export function OnboardingDialog({ open, onClose }: OnboardingDialogProps) {
+export function OnboardingDialog({
+  open,
+  onClose,
+  editorMode = "vim",
+}: OnboardingDialogProps) {
   const titleId = useId();
 
   useEffect(() => {
@@ -52,7 +62,7 @@ export function OnboardingDialog({ open, onClose }: OnboardingDialogProps) {
           Ephemeral Vim + LaTeX scratchpad. Thirty seconds to start:
         </p>
         <ul className="mt-4 space-y-3">
-          {STEPS.map((step) => (
+          {[{ title: "Edit", body: EDIT_HINT[editorMode] }, ...STEPS].map((step) => (
             <li key={step.title}>
               <p className="text-sm font-medium text-ink">{step.title}</p>
               <p className="text-sm leading-5 text-body">{step.body}</p>

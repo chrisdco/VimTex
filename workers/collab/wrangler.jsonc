@@ -33,8 +33,8 @@
       }
     }
   ],
+  // ALLOWED_ORIGINS is per deployment: .dev.vars locally, `wrangler secret put` on staging/production.
   "vars": {
-    "ALLOWED_ORIGINS": "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001",
     "TTL_NEVER_ALLOWED": "true",
     "DEFAULT_TTL_MS": "0",
     "WORKER_VERSION": "dev"

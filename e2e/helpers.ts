@@ -9,8 +9,8 @@ export async function prepareApp(
     variant?: UiVariant;
     /** When set, Studio skips the name gate. */
     displayName?: string;
-    /** Preselect the editor keybindings (default: Vim). */
-    editorMode?: "vim" | "standard";
+    /** Preselect the editor keybindings (default: Vim; "auto" = the app's own default). */
+    editorMode?: "vim" | "standard" | "auto";
     /** Seed onboarding as already seen (default: true). */
     onboardingSeen?: boolean;
     /** Studio Enhanced | Basic experience (default: enhanced). */
@@ -19,7 +19,7 @@ export async function prepareApp(
 ) {
   const variant = opts.variant ?? "studio";
   const displayName = opts.displayName;
-  const editorMode = opts.editorMode;
+  const editorMode = opts.editorMode === "auto" ? null : (opts.editorMode ?? "vim");
   const onboardingSeen = opts.onboardingSeen ?? true;
   const studioExperience = opts.studioExperience ?? "enhanced";
   await page.addInitScript(

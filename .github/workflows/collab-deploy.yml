@@ -21,24 +21,34 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    env:
+      HAS_CF_TOKEN: ${{ secrets.CF_API_TOKEN != '' }}
     steps:
+      - name: Skip until Cloudflare secrets are set
+        if: env.HAS_CF_TOKEN != 'true'
+        run: echo "::notice::CF_API_TOKEN is not set; skipping Worker deploy."
       - uses: actions/checkout@v4
+        if: env.HAS_CF_TOKEN == 'true'
       - uses: actions/setup-node@v4
+        if: env.HAS_CF_TOKEN == 'true'
         with:
           node-version: "22"
           cache: npm
       - run: npm ci
+        if: env.HAS_CF_TOKEN == 'true'
       - run: npm run test:cf
+        if: env.HAS_CF_TOKEN == 'true'
       - name: Deploy staging
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging'
+        if: env.HAS_CF_TOKEN == 'true' && github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging'
         run: npm run deploy:collab:staging
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
       - name: Deploy production
         if: >
+          env.HAS_CF_TOKEN == 'true' && (
           (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production') ||
-          (github.event_name == 'push')
+          (github.event_name == 'push'))
         run: npm run deploy:collab:production
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
