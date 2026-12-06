@@ -77,6 +77,9 @@ const TTL_PRESETS_MS: Record<string, number | null> = {
 
 type RateBucket = { count: number; resetAt: number };
 
+const UNLOCK_MAX_FAILURES = 5;
+const UNLOCK_BLOCK_MS = 60_000;
+
 export class RoomObject extends DurableObject<Env> {
   private doc: Y.Doc | null = null;
   private awareness: awarenessProtocol.Awareness | null = null;
@@ -85,6 +88,8 @@ export class RoomObject extends DurableObject<Env> {
   private persistInFlight: Promise<void> | null = null;
   private readonly rates = new WeakMap<WebSocket, RateBucket>();
   private schemaReady = false;
+  private unlockFailures = 0;
+  private unlockBlockedUntil = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -148,13 +153,22 @@ export class RoomObject extends DurableObject<Env> {
     const doc = createRoomDoc();
     applyStoredState(doc, readYjsState(this.ctx.storage.sql));
     const awareness = new awarenessProtocol.Awareness(doc);
+    // The built-in 3s timer would keep the object awake (and billed) while any
+    // tab is open. Clients renew their own state; closes remove it.
+    clearInterval(
+      (awareness as unknown as { _checkInterval: ReturnType<typeof setInterval> })
+        ._checkInterval,
+    );
     awareness.setLocalState(null);
     awareness.on(
       "update",
       ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
         const changed = added.concat(updated, removed);
         const payload = encodeAwarenessUpdate(awareness, changed);
-        this.broadcast(payload, origin instanceof WebSocket ? origin : null);
+        // Echo to the sender too: y-websocket reconnects after 30s without any
+        // incoming message, so someone editing alone relies on hearing their
+        // own awareness renewals.
+        this.broadcast(payload, null);
         for (const ws of this.ctx.getWebSockets()) {
           const att = (ws.deserializeAttachment() || {}) as SocketAttachment;
           const ids = new Set(att.awarenessIds ?? []);
@@ -194,6 +208,7 @@ export class RoomObject extends DurableObject<Env> {
     if (this.persistInFlight) return this.persistInFlight;
     const doc = this.doc;
     if (!doc) return;
+    let tooLarge = false;
     this.persistInFlight = this.ctx.blockConcurrencyWhile(async () => {
       const update = encodeDoc(doc);
       if (update.byteLength > MAX_YJS_STATE_BYTES) {
@@ -202,9 +217,8 @@ export class RoomObject extends DurableObject<Env> {
           reason: "too_large",
           bytes: update.byteLength,
         });
-        throw new Error(
-          "Room document is too large. Export and shorten the note, then try again.",
-        );
+        tooLarge = true;
+        return;
       }
       writeYjsState(this.ctx.storage.sql, update);
       this.firstDirtyAt = 0;
@@ -215,6 +229,25 @@ export class RoomObject extends DurableObject<Env> {
     } finally {
       this.persistInFlight = null;
     }
+    if (tooLarge) this.rejectOversizedDoc();
+  }
+
+  /**
+   * Throwing inside blockConcurrencyWhile resets the object and loops. Instead
+   * drop the unsaved growth and close sockets with a reason.
+   */
+  private rejectOversizedDoc(): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.close(CLOSE_TOO_LARGE, "Note too large to save");
+      } catch {
+        // ignore
+      }
+    }
+    this.doc?.destroy();
+    this.doc = null;
+    this.awareness = null;
+    this.firstDirtyAt = 0;
   }
 
   private broadcast(message: Uint8Array, except: WebSocket | null): void {
@@ -258,7 +291,11 @@ export class RoomObject extends DurableObject<Env> {
     if (request.headers.get("Upgrade") === "websocket") {
       return this.handleUpgrade(request, url);
     }
-    return this.handleHttp(request, url);
+    const response = await this.handleHttp(request, url);
+    // Responding before the body is consumed (e.g. an early 403) throws an
+    // uncaught stream error that resets the object for the next request.
+    if (request.body && !request.bodyUsed) await request.arrayBuffer();
+    return response;
   }
 
   async alarm(): Promise<void> {
@@ -534,7 +571,19 @@ export class RoomObject extends DurableObject<Env> {
       const ms = TTL_PRESETS_MS[body.ttl]!;
       patch.expiresAt = ms == null ? null : Date.now() + ms;
     } else if (body.expiresAt !== undefined) {
-      patch.expiresAt = body.expiresAt;
+      const at = body.expiresAt;
+      if (at !== null && (typeof at !== "number" || !Number.isFinite(at) || at <= Date.now())) {
+        return json(this.env, request, { error: "expiresAt must be a future time." }, 400);
+      }
+      if (!this.ttlNeverAllowed() && (at === null || at > Date.now() + PUBLIC_BETA_TTL_MS)) {
+        return json(
+          this.env,
+          request,
+          { error: "Rooms on this deployment expire within 30 days." },
+          400,
+        );
+      }
+      patch.expiresAt = at;
     }
     if (Object.keys(patch).length === 0) {
       return json(this.env, request, { error: "No password or ttl changes provided." }, 400);
@@ -570,9 +619,19 @@ export class RoomObject extends DurableObject<Env> {
     } catch {
       return json(this.env, request, { error: "Invalid JSON body." }, 400);
     }
+    const now = Date.now();
+    if (now < this.unlockBlockedUntil) {
+      return json(this.env, request, { error: "Too many attempts. Wait a minute." }, 429);
+    }
     if (!verifyPassword(body.password ?? "", meta.passwordHash)) {
+      this.unlockFailures += 1;
+      if (this.unlockFailures >= UNLOCK_MAX_FAILURES) {
+        this.unlockBlockedUntil = now + UNLOCK_BLOCK_MS;
+        this.unlockFailures = 0;
+      }
       return json(this.env, request, { error: "Incorrect password." }, 401);
     }
+    this.unlockFailures = 0;
     return json(this.env, request, {
       authToken: createAuthToken(roomId, requireRoomSecret(this.env)),
       requiresPassword: true,
@@ -680,7 +739,7 @@ export class RoomObject extends DurableObject<Env> {
     });
     return json(this.env, request, {
       ...page,
-      snapshots: page.snapshots.map((s) => this.snapshotJson(roomId, s as never)),
+      snapshots: page.snapshots.map((s) => this.snapshotJson(roomId, s)),
     });
   }
 

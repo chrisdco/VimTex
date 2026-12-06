@@ -874,7 +874,11 @@ export function StudioShell({
         }
       />
 
-      <OnboardingDialog open={onboardingOpen} onClose={closeOnboarding} />
+      <OnboardingDialog
+        open={onboardingOpen}
+        onClose={closeOnboarding}
+        editorMode={editorMode}
+      />
       <VimCheatsheetDialog
         open={cheatsheetOpen}
         onClose={() => setCheatsheetOpen(false)}

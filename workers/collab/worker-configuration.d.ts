@@ -7,7 +7,7 @@ interface Env {
   ROOM_SECRET: string;
   AI_ADMISSION_SECRET?: string;
   TURNSTILE_SECRET_KEY?: string;
-  ALLOWED_ORIGINS: string;
+  ALLOWED_ORIGINS?: string;
   TTL_NEVER_ALLOWED: string;
   DEFAULT_TTL_MS: string;
   WORKER_VERSION?: string;

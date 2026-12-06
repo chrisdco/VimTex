@@ -1,4 +1,4 @@
-import { isServerKeyedModel } from "@/lib/ai-providers";
+import { isServerKeyedModel } from "./ai-providers.ts";
 
 export type AiAdmitResult =
   | { ok: true }
@@ -15,6 +15,9 @@ function admissionOrigin(): string | null {
 function shouldBypassAdmission(): boolean {
   if (process.env.NODE_ENV !== "production") return true;
   if (process.env.AI_ADMISSION_BYPASS === "1") return true;
+  // Self-hosted Node has no Worker to ask. On Vercel, missing config must refuse
+  // rather than expose the shared key.
+  if (process.env.VERCEL) return false;
   return !admissionOrigin() || !process.env.AI_ADMISSION_SECRET;
 }
 

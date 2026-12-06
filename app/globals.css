@@ -3987,6 +3987,12 @@ body[data-pane-resizing] * {
   display: none;
 }
 
+/* Items with overflow: hidden (the Live/Split segment) would otherwise shrink
+   to nothing on phones and sit under their neighbours; scroll instead. */
+.vt-toolbar > * {
+  flex-shrink: 0;
+}
+
 /* CodeMirror shell */
 .cm-editor {
   height: 100%;

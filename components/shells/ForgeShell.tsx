@@ -792,7 +792,11 @@ export function ForgeShell({
         onCancel={() => setEditingName(false)}
       />
 
-      <OnboardingDialog open={onboardingOpen} onClose={closeOnboarding} />
+      <OnboardingDialog
+        open={onboardingOpen}
+        onClose={closeOnboarding}
+        editorMode={editorMode}
+      />
       <VimCheatsheetDialog
         open={cheatsheetOpen}
         onClose={() => setCheatsheetOpen(false)}

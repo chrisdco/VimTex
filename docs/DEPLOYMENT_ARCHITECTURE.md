@@ -29,9 +29,9 @@ Vercel  ──rewrite /api/rooms/:path*─────────────�
 
 **Public-beta lifetime:** new Cloudflare rooms expire in **30 days** (renewable up to 30 days). `ttl=never` is rejected on CF and hidden in the UI when `NEXT_PUBLIC_HIDE_TTL_NEVER=1`. Local Node still allows “never”.
 
-**Secrets:** `ROOM_SECRET` required on the Worker (fail closed). `TURNSTILE_SECRET_KEY` only on Cloudflare; `AI_ADMISSION_SECRET` on Vercel + Worker; `NEXT_PUBLIC_TURNSTILE_SITE_KEY` on Vercel.
+**Secrets:** `ROOM_SECRET` required on the Worker (fail closed). `ALLOWED_ORIGINS` required on the Worker as a secret listing the exact UI origin(s); until it is set every browser WebSocket gets 403, and `/healthz` reports `originsConfigured: false`. `TURNSTILE_SECRET_KEY` only on Cloudflare; `AI_ADMISSION_SECRET` on Vercel + Worker; `NEXT_PUBLIC_TURNSTILE_SITE_KEY` on Vercel. On Vercel, shared-key AI is refused until admission is configured; BYOK keeps working.
 
-**Local:** `npm run dev` / `npm start` = Node full stack. `npm run dev:cf` = Wrangler `:8787` + `next dev :3000` with rewrite + WS URL. Staging and production use **separate Durable Object namespaces**.
+**Local:** `npm run dev` / `npm start` = Node full stack. `npm run dev:cf` = Wrangler `:8787` + `next dev :3000` with rewrite + WS URL (copy `workers/collab/.dev.vars.example` to `.dev.vars` first). `npm run smoke:cf` runs the Worker under its production config and exercises real rooms. Staging and production use **separate Durable Object namespaces**.
 
 **Cutover:** new rooms on Cloudflare only. Old Node room links are not migrated. Export any local document you need to keep.
 
