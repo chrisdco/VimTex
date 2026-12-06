@@ -112,7 +112,7 @@ export function RoomSettingsPanel({
         </button>
       </div>
       <p className="mb-4 text-sm leading-relaxed text-mute">
-        Optional PIN and absolute expiry (independent of idle GC).
+        Optional password and expiry. Idle rooms are still cleaned up on their own.
       </p>
 
       {loadError ? (
@@ -176,7 +176,7 @@ export function RoomSettingsPanel({
           if (e.target.value) setClearPassword(false);
         }}
         placeholder="Leave blank to keep current"
-        className="mb-3 w-full rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-mute/70 focus:border-white/20 disabled:opacity-45"
+        className="mb-3 w-full rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-mute/70 focus:border-white/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-45"
         disabled={busy || clearPassword}
       />
 
@@ -245,7 +245,11 @@ export function RoomSettingsDialog({
   onSaved,
 }: RoomSettingsDialogProps) {
   return (
-    <MorphingModal viewId={open ? "settings" : null} onClose={onClose}>
+    <MorphingModal
+      viewId={open ? "settings" : null}
+      onClose={onClose}
+      ariaLabel="Room settings"
+    >
       <RoomSettingsPanel
         roomId={roomId}
         active={open}

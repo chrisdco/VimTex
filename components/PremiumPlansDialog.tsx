@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState, type PointerEvent } from "react";
+import { useRef, useEffect, useId, useState, type PointerEvent } from "react";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 
 type PremiumPlansDialogProps = {
   open: boolean;
@@ -61,6 +62,9 @@ export function PremiumPlansDialog({ open, onClose }: PremiumPlansDialogProps) {
     };
   }, [open, onClose]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, dialogRef);
+
   if (!open) return null;
 
   const handleUpgrade = () => {
@@ -75,6 +79,7 @@ export function PremiumPlansDialog({ open, onClose }: PremiumPlansDialogProps) {
   return (
     <div
       className="vt-overlay fixed inset-0 z-50 flex items-center justify-center bg-canvas/80 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-sm"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}

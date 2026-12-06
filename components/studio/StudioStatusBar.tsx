@@ -71,7 +71,7 @@ export function StudioStatusBar({
           <button
             type="button"
             onClick={onEditName}
-            className="max-w-[40vw] truncate uppercase tracking-[1.2px] text-body underline-offset-2 hover:text-ink hover:underline sm:max-w-none"
+            className="-my-3 max-w-[40vw] truncate py-3 uppercase tracking-[1.2px] text-body underline-offset-2 hover:text-ink hover:underline sm:max-w-none"
             title="Change display name"
           >
             {userName}

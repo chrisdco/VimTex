@@ -2,10 +2,11 @@
 // beui.dev/components/motion/morphing-modal
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { EASE_OUT, SPRING_PANEL } from "@/components/beui/lib/ease";
 import { cn } from "@/components/beui/lib/utils";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 
 export interface MorphingModalProps {
   /** Which view is currently shown. `null` closes the modal. */
@@ -15,6 +16,8 @@ export interface MorphingModalProps {
   /** "bottom" anchors to the viewport bottom (mobile-like). "center" centers vertically. */
   placement?: "bottom" | "center";
   className?: string;
+  /** Accessible name for the dialog. */
+  ariaLabel?: string;
 }
 
 /**
@@ -27,12 +30,15 @@ export function MorphingModal({
   children,
   placement = "bottom",
   className,
+  ariaLabel,
 }: MorphingModalProps) {
   const open = viewId !== null;
   const reduce = useReducedMotion();
   const enterY = reduce ? 0 : placement === "bottom" ? 40 : 20;
   const enterScale = reduce ? 1 : 0.97;
   const [mounted, setMounted] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open && mounted, panelRef);
 
   useEffect(() => {
     setMounted(true);
@@ -66,7 +72,8 @@ export function MorphingModal({
         >
           <motion.button
             type="button"
-            aria-label="Close modal"
+            aria-label="Close dialog"
+            tabIndex={-1}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -77,9 +84,11 @@ export function MorphingModal({
 
           <motion.div
             key="panel"
+            ref={panelRef}
             layout
             role="dialog"
             aria-modal="true"
+            aria-label={ariaLabel}
             initial={{ opacity: 0, y: enterY, scale: enterScale }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{

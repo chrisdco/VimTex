@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useRef, useEffect, useId, useMemo, useState } from "react";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { formatShortcut } from "@/components/ShortcutHint";
 
 type VimCheatsheetDialogProps = {
@@ -86,11 +87,15 @@ export function VimCheatsheetDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, dialogRef);
+
   if (!open) return null;
 
   return (
     <div
       className="vt-overlay fixed inset-0 z-50 flex items-end justify-center bg-canvas/80 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-sm sm:items-center"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}

@@ -13,7 +13,7 @@ colors:
   ink-hover: "#f4f5f7"
   body: "#b4b8be"
   body-mid: "#8b9098"
-  mute: "#6e737a"
+  mute: "#85898f"
   hairline: "#2a2d32"
   hairline-strong: "#35383f"
   focus: "#7aa2c8"
@@ -115,7 +115,7 @@ VimTex is a keyboard-first Vim + LaTeX scratchpad. The interface should feel lik
 | `ink` | `#e8eaed` | Primary text, headings |
 | `body` | `#b4b8be` | Editor and preview body |
 | `body-mid` | `#8b9098` | Secondary copy |
-| `mute` | `#6e737a` | Labels, gutters, disabled |
+| `mute` | `#85898f` | Labels, gutters, disabled |
 
 ### Accent & semantic
 

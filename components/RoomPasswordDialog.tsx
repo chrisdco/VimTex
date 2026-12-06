@@ -24,18 +24,22 @@ export function RoomPasswordDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="room-password-title"
+    >
       <form
         onSubmit={handleSubmit}
         className="w-full max-w-sm rounded-lg border border-hairline bg-[color:var(--canvas)] p-4 shadow-xl"
-        aria-labelledby="room-password-title"
       >
         <h2 id="room-password-title" className="text-sm font-semibold text-ink">
           Password required
         </h2>
         <p className="mt-1 text-xs text-mute">
           Room <span className="font-mono">{roomId.slice(0, 8)}…</span> is
-          locked. Enter the PIN to join.
+          locked. Enter its password to join.
         </p>
         <label className="mt-3 block text-xs text-mute" htmlFor="room-password">
           Password
@@ -51,7 +55,7 @@ export function RoomPasswordDialog({
           autoFocus
         />
         {error ? (
-          <p className="mt-2 text-xs text-[color:var(--danger,#ee6352)]" role="alert">
+          <p className="mt-2 text-xs text-error" role="alert">
             {error}
           </p>
         ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import type { EditorMode } from "@/lib/editor-mode";
 
 type OnboardingDialogProps = {
@@ -26,6 +27,9 @@ export function OnboardingDialog({
   editorMode = "vim",
 }: OnboardingDialogProps) {
   const titleId = useId();
+  // Focus "Start editing" so keys don't reach the editor behind the dialog.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, dialogRef);
 
   useEffect(() => {
     if (!open) return;
@@ -43,6 +47,7 @@ export function OnboardingDialog({
 
   return (
     <div
+      ref={dialogRef}
       className="vt-overlay fixed inset-0 z-50 flex items-end justify-center bg-canvas/80 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-sm sm:items-center"
       role="dialog"
       aria-modal="true"
@@ -71,6 +76,7 @@ export function OnboardingDialog({
         </ul>
         <div className="mt-5">
           <button
+            data-autofocus
             type="button"
             onClick={onClose}
             className="vt-pill vt-pill--solid vt-pill--label min-w-[7.5rem]"

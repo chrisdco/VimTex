@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 
 type NamePickerProps = {
   initialName?: string;
@@ -21,6 +22,8 @@ export function NamePicker({
   const [value, setValue] = useState(initialName);
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, dialogRef);
 
   useEffect(() => {
     if (!open) return;
@@ -44,6 +47,7 @@ export function NamePicker({
 
   return (
     <div
+      ref={dialogRef}
       className="vt-overlay fixed inset-0 z-50 flex items-end justify-center bg-canvas/80 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-sm sm:items-center"
       role="dialog"
       aria-modal="true"
@@ -74,6 +78,7 @@ export function NamePicker({
           value={value}
           maxLength={32}
           placeholder="e.g. Axion"
+          aria-labelledby={titleId}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -81,7 +86,7 @@ export function NamePicker({
               submit();
             }
           }}
-          className="mt-4 min-h-[var(--touch-min)] w-full rounded-[var(--radius-sm)] border border-hairline bg-canvas-soft px-4 py-3 text-base text-ink outline-none placeholder:text-mute focus:border-body-mid focus:shadow-[var(--glow-breeze)]"
+          className="mt-4 min-h-[var(--touch-min)] w-full rounded-[var(--radius-sm)] border border-hairline bg-canvas-soft px-4 py-3 text-base text-ink outline-none placeholder:text-mute focus:border-body-mid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
           autoComplete="nickname"
           spellCheck={false}
           enterKeyHint="done"

@@ -14,8 +14,8 @@
   --ink: #ffffff;
   --ink-hover: #fafaf7;
   --body: #dadbdf;
-  --body-mid: #7d8187;
-  --mute: #7d8187;
+  --body-mid: #82868c;
+  --mute: #82868c;
   --hairline: #212327;
   --hairline-strong: #2a2d32;
   --on-primary: #0a0a0a;
@@ -666,7 +666,9 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  overflow: hidden;
+  /* Clip sideways only, so the name button's taller hit area isn't cut off. */
+  overflow-x: clip;
+  overflow-y: visible;
   font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-size: 11px;
   letter-spacing: 1.1px;
@@ -1111,6 +1113,20 @@
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
 
+/* The dock floats over the editor and preview: let their last lines scroll
+   clear of it instead of staying hidden underneath. */
+.ui-studio [data-studio-dock] .cm-content,
+.ui-studio [data-studio-dock] .latex-preview {
+  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+}
+
+/* On phones chat / history stack under the editor, right where the dock sits. */
+@media (max-width: 767px) {
+  .ui-studio [data-studio-dock] .vt-right-panel-content {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .ui-studio .vt-studio-dock [aria-pressed="true"] {
   color: var(--accent-breeze, var(--focus));
 }
@@ -1146,11 +1162,19 @@
     transform 0.12s ease;
 }
 
-.ui-studio .vt-dock-item:hover .vt-dock-tooltip,
+/* Hover only where hover exists, and keyboard focus only: a tap on a phone
+   leaves the button focused, which used to pin the tooltip open. */
 .ui-studio .vt-dock-item:focus-visible .vt-dock-tooltip,
-.ui-studio .vt-dock-item:focus-within .vt-dock-tooltip {
+.ui-studio .vt-dock-item:has(:focus-visible) .vt-dock-tooltip {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+@media (hover: hover) {
+  .ui-studio .vt-dock-item:hover .vt-dock-tooltip {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -27,7 +27,8 @@ export function deriveDocumentTitle(note: string): string {
 
   const firstLine = trimmed.split(/\r?\n/).find((line) => line.trim());
   if (firstLine) {
-    const line = stripTexMarkup(firstLine);
+    // `# Heading` lines are headings (FORMAT.md §2): title them without the marker.
+    const line = stripTexMarkup(firstLine.replace(/^\s*#{1,6}\s+/, ""));
     if (line) return truncateTitle(line);
   }
 

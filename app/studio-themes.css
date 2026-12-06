@@ -37,8 +37,8 @@
   --ink: #ffffff;
   --ink-hover: #fafaf7;
   --body: #dadbdf;
-  --body-mid: #7d8187;
-  --mute: #7d8187;
+  --body-mid: #82868c;
+  --mute: #82868c;
   --hairline: #212327;
   --hairline-strong: #2a2d32;
   --on-primary: #0a0a0a;
@@ -64,15 +64,15 @@
   --ink: #12141a;
   --ink-hover: #0a0a0a;
   --body: #3a3f48;
-  --body-mid: #6b7280;
-  --mute: #6b7280;
+  --body-mid: #636976;
+  --mute: #636976;
   --hairline: #e2e5ea;
   --hairline-strong: #cfd4dc;
   --on-primary: #ffffff;
   --primary: #1a1d24;
   --accent-sunset: #e86b12;
   --accent-sunset-soft: #ffb56b;
-  --accent-breeze: #4a7ab0;
+  --accent-breeze: #426c9c;
   --accent-midnight: #dbe4f0;
   --focus: var(--accent-breeze);
   --border-pill: rgba(18, 20, 26, 0.14);
@@ -92,8 +92,8 @@
   --ink: #e8eaf2;
   --ink-hover: #ffffff;
   --body: #b4b9c9;
-  --body-mid: #7a8196;
-  --mute: #6e758a;
+  --body-mid: #7b8297;
+  --mute: #7c8295;
   --hairline: #1e2230;
   --hairline-strong: #2a3040;
   --on-primary: #0b0c12;
@@ -119,15 +119,15 @@
   --ink: #15182a;
   --ink-hover: #0a0c14;
   --body: #3d4258;
-  --body-mid: #6b7290;
-  --mute: #6b7290;
+  --body-mid: #616782;
+  --mute: #616782;
   --hairline: #dde1f0;
   --hairline-strong: #c5cae0;
   --on-primary: #ffffff;
   --primary: #2a3570;
   --accent-sunset: #5b6fd4;
   --accent-sunset-soft: #a8b4ff;
-  --accent-breeze: #4f66c9;
+  --accent-breeze: #4b61bf;
   --accent-midnight: #dce1f5;
   --focus: #4f66c9;
   --border-pill: rgba(21, 24, 42, 0.12);
@@ -148,7 +148,7 @@
   --ink-hover: #ffffff;
   --body: #e2b4c6;
   --body-mid: #a87890;
-  --mute: #9a6a80;
+  --mute: #a3778b;
   --hairline: #2e1822;
   --hairline-strong: #3d2230;
   --on-primary: #160a10;
@@ -182,7 +182,7 @@
   --primary: #9d174d;
   --accent-sunset: #e11d48;
   --accent-sunset-soft: #fb7185;
-  --accent-breeze: #db2777;
+  --accent-breeze: #c6236c;
   --accent-midnight: #f5dce8;
   --focus: #db2777;
   --border-pill: rgba(42, 16, 24, 0.12);
@@ -203,7 +203,7 @@
   --ink-hover: #ffffff;
   --body: #b4c8ba;
   --body-mid: #7a947f;
-  --mute: #6e8674;
+  --mute: #758c7b;
   --hairline: #1c261e;
   --hairline-strong: #2a362c;
   --on-primary: #0c120e;
@@ -229,15 +229,15 @@
   --ink: #142018;
   --ink-hover: #0a100c;
   --body: #3a4d40;
-  --body-mid: #5f7a66;
-  --mute: #5f7a66;
+  --body-mid: #566e5c;
+  --mute: #566e5c;
   --hairline: #d5e2d8;
   --hairline-strong: #b8ccbc;
   --on-primary: #ffffff;
   --primary: #2f5a40;
   --accent-sunset: #4a8f64;
   --accent-sunset-soft: #86b89a;
-  --accent-breeze: #3d7a55;
+  --accent-breeze: #3a7451;
   --accent-midnight: #d8e8dc;
   --focus: #3d7a55;
   --border-pill: rgba(20, 32, 24, 0.12);
@@ -258,7 +258,7 @@
   --ink-hover: #ffffff;
   --body: #a8c2d4;
   --body-mid: #6e90a6;
-  --mute: #628498;
+  --mute: #6a8a9d;
   --hairline: #162430;
   --hairline-strong: #223848;
   --on-primary: #081018;
@@ -284,8 +284,8 @@
   --ink: #0c1a24;
   --ink-hover: #061018;
   --body: #2e4a5c;
-  --body-mid: #5a7a90;
-  --mute: #5a7a90;
+  --body-mid: #516d81;
+  --mute: #516d81;
   --hairline: #d0e2ee;
   --hairline-strong: #b0cce0;
   --on-primary: #ffffff;
@@ -313,7 +313,7 @@
   --ink-hover: #ffffff;
   --body: #d4b8a4;
   --body-mid: #a08068;
-  --mute: #907058;
+  --mute: #9b7e68;
   --hairline: #2a1e16;
   --hairline-strong: #3a2a20;
   --on-primary: #140e0a;
@@ -347,7 +347,7 @@
   --primary: #9a4518;
   --accent-sunset: #c2410c;
   --accent-sunset-soft: #fdba74;
-  --accent-breeze: #c25a20;
+  --accent-breeze: #a74d1c;
   --accent-midnight: #efe0d4;
   --focus: #c25a20;
   --border-pill: rgba(28, 18, 12, 0.12);
@@ -368,7 +368,7 @@
   --ink-hover: #ffffff;
   --body: #c8b4e0;
   --body-mid: #9080b0;
-  --mute: #8070a0;
+  --mute: #8b7ca8;
   --hairline: #241830;
   --hairline-strong: #322240;
   --on-primary: #100a18;
@@ -410,6 +410,14 @@
   --vt-mesh-b: #c4b5fd;
   --vt-mesh-c: #ddd0f0;
   color-scheme: light;
+}
+
+/* Light appearances: the shared status / syntax greens, ambers and reds are
+   tuned for dark canvases (~2:1 on white). Darken them to clear WCAG AA. */
+.ui-studio[data-vt-appearance="light"] {
+  --success: #2c7343;
+  --warning: #85600f;
+  --error: #b03a3a;
 }
 
 /* Remap semantic bridges when theme changes */

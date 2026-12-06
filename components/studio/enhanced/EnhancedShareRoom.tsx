@@ -136,7 +136,12 @@ export function EnhancedShareRoom({
         )}
       </DockItem>
 
-      <MorphingModal viewId={view} onClose={close} placement="bottom">
+      <MorphingModal
+        viewId={view}
+        onClose={close}
+        placement="bottom"
+        ariaLabel={view === "settings" ? "Room settings" : "Share room"}
+      >
         {view === "options" ? (
           <ShareOptions
             busy={busy}
@@ -197,6 +202,7 @@ function ShareOptions({
         <ShareRow
           icon={SquarePen}
           label="Copy edit link"
+          autoFocus
           disabled={busy}
           onClick={onCopyEdit}
         />
@@ -245,7 +251,7 @@ function ShareLinkReady({
         readOnly
         value={href}
         aria-label={kind === "view" ? "View-only room URL" : "Edit room URL"}
-        className="mb-4 w-full truncate rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 font-mono text-xs text-ink outline-none focus:border-white/20"
+        className="mb-4 w-full truncate rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 font-mono text-xs text-ink outline-none focus:border-white/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
         onFocus={(e) => e.currentTarget.select()}
       />
       <div className="flex gap-2">
@@ -294,17 +300,21 @@ function ShareRow({
   icon: Icon,
   label,
   disabled,
+  autoFocus,
   onClick,
 }: {
   icon: LucideIcon;
   label: string;
   disabled?: boolean;
+  /** Initial focus when the share sheet opens (read by useDialogFocus). */
+  autoFocus?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       disabled={disabled}
+      data-autofocus={autoFocus || undefined}
       onClick={onClick}
       className="flex w-full items-center gap-3 rounded-2xl bg-white/[0.045] px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-45"
     >

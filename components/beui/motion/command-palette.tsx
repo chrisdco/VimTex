@@ -240,6 +240,7 @@ export function CommandPalette({
               placeholder={placeholder}
               tabIndex={open ? 0 : -1}
               role="combobox"
+              aria-label="Search commands"
               aria-expanded={open}
               aria-controls={`${uid}-list`}
               aria-activedescendant={

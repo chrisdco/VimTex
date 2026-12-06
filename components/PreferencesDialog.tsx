@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useRef, useEffect, useId, useState, type ReactNode } from "react";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { saveEditorMode, type EditorMode } from "@/lib/editor-mode";
 import {
   saveUiVariant,
@@ -310,6 +311,9 @@ export function PreferencesDialog({
         { id: "editor", label: "Editor" },
       ];
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, dialogRef);
+
   if (!open) return null;
 
   const panel = (
@@ -426,7 +430,7 @@ export function PreferencesDialog({
                 <>
                   <PrefRow
                     title="Studio experience"
-                    description="Basic keeps the simple, pre-BEUI interface"
+                    description="Basic keeps the simpler classic interface"
                   >
                     <Segment
                       label="Studio experience"
@@ -793,6 +797,7 @@ export function PreferencesDialog({
   return (
     <div
       className="vt-overlay fixed inset-0 z-50 flex items-end justify-center bg-canvas/80 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-sm sm:items-center"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}

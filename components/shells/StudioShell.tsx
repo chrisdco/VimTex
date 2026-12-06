@@ -630,7 +630,11 @@ export function StudioShell({
 
       <ReconnectBanner status={collabStatus} localBuffer={false} />
 
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip md:flex-row">
+      <div
+        // Enhanced floats a dock over the workspace; CSS reserves room for it.
+        data-studio-dock={isEnhanced ? "" : undefined}
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip md:flex-row"
+      >
         {aiFeatureEnabled("studio", "outlineTodo") ? (
           <SidePanel
             side="left"
