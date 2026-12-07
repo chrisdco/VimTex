@@ -5286,3 +5286,30 @@ div[class*="go"] > div.vt-toast-confirm-host {
   }
 }
 
+
+/* Touch screens: the inset segmented pills (28px) and 32px icon buttons are
+   easy to miss with a thumb. Same look, a little taller. */
+@media (pointer: coarse) {
+  .ui-studio .vt-segment {
+    --touch-min: 44px;
+  }
+
+  .vt-prefs-dialog__close,
+  .vt-touch-icon {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .vt-chat-icon-btn,
+  .vt-chat-send {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .vt-chat-send {
+    width: 40px;
+    height: 40px;
+  }
+}

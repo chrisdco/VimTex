@@ -644,7 +644,7 @@ export function ForgeShell({
                       ref={editorRef}
                       vimEnabled={editorMode === "vim"}
                       inlineMath
-                      relativeLineNumbers={relativeLineNumbers}
+                      relativeLineNumbers={relativeLineNumbers && editorMode === "vim"}
                       onVimModeChange={setVimMode}
                     />
                   </div>

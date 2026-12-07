@@ -174,15 +174,23 @@ about 40 px tall with no visual change. `.vt-studio-footer__meta` uses
 
 ---
 
-## Part 2 — Proposals for you to choose from (not implemented)
+## Part 2 — Proposals
 
-Each one changes the look, behaviour or product, so I've left them for you to decide.
+Each one changes the look, behaviour or product. **A–D were approved ("yes continue") and
+are now implemented on this branch.** E–L are still for you to decide.
 Effort: S < ½ day, M ≈ 1 day, L = multi-day.
 
-### A. One first-visit step instead of two (idea · S)
+### A. One first-visit step instead of two (idea · S) — implemented
 A new visitor on a phone meets **two modals in a row** (Display name, then Welcome)
 before they see the editor. Merge them: name field at the top, the four tips below, one
 **Start editing** button.
+
+**Done:** on a first visit with no saved name, `NamePicker` takes a `welcome` prop. It is
+titled *Welcome to VimTex*, with a "Your name" field and the tips below it
+(`OnboardingSteps`, exported from `OnboardingDialog.tsx`), and one **Start editing**
+button. That button saves the name, marks onboarding seen and focuses the editor. The
+separate Welcome dialog still appears for someone who already has a name but hasn't
+seen the tips. The joining-a-room flow for returning users is unchanged ("Join room").
 
 ```
 Before                         After
@@ -196,25 +204,39 @@ Before                         After
 └──────────────────────┘
 ```
 
-### B. Phones: one pane at a time when Chat opens (idea · M)
+### B. Phones: one pane at a time when Chat opens (idea · M) — implemented
 Studio stacks **editor + preview + chat** on a 375 px phone, so the editor gets about
 2 lines. Forge already has bottom tabs. In Studio, opening Chat or History on a phone
 could replace the preview (or show Editor | Preview | Chat as tabs) instead of adding a
 third stack.
 
-### C. Phone touch targets to the documented 44 px (taste · S)
+**Done (the "replace" option, not tabs):** the workspace carries `data-side-open` while
+Chat or History is open. Below 768 px, the preview pane and its resize handle are hidden
+then, and they come back when the panel closes. Desktop and tablet are unchanged.
+
+### C. Phone touch targets to the documented 44 px (taste · S) — implemented
 These pass WCAG AA (24 px) but miss DESIGN.md's "≥ 44px on mobile": Studio segmented
 buttons (`.vt-segment__btn`) are **28 px** tall (header Live/Split and every Preferences
 segment); chat icon buttons (Close, +, Send) are **32 px**; Forge footer chips are 24 px.
 The proposal is `@media (pointer: coarse)` minimums of 36 px for segments and 40 px for
 icon buttons, with the same visuals and just taller pills.
 
-### D. Absolute line numbers in Standard mode (taste · S)
+**Done:** under `@media (pointer: coarse)` only (mice are untouched), Studio segments
+are 36 px tall. The chat Close, "+" and Send buttons and the Preferences close button
+are 40 × 40. The block is at the end of `app/globals.css`. Forge's footer chips are still
+24 px; I left them because Forge's footer is denser and the chips are secondary.
+
+### D. Absolute line numbers in Standard mode (taste · S) — implemented
 Relative numbers default **on** for everyone, including phones, which now default to
 Standard keys. A new phone user sees a gutter reading `1 1 2 3 4…`, which looks like a
 bug. Proposal: show relative numbers only in Vim mode, and keep the preference for Vim
 users. (`e2e/editor-highlight.spec.ts` "relative line numbers" would need to set Vim
 mode on the mobile project.)
+
+**Done:** both shells pass `relativeLineNumbers && editorMode === "vim"` to the editor.
+The preference is kept, and its description now reads "Show distance from the cursor
+(Vim keys only)". The existing relative-numbers test already runs in Vim mode, so it
+passes unchanged.
 
 ### E. Studio phone header: the Menu is off-screen (taste · S)
 At 375 px the header toolbar scrolls sideways. **Menu** sits past the right edge and Σ is
@@ -274,10 +296,16 @@ Room settings field label. Same meaning, no jargon.
 ## Verification
 
 - `npm run typecheck`, `npm run lint` (0 errors; existing warnings only) and `npm test`
-  (221, including 3 new title tests) pass. `npx playwright test` (desktop + Pixel 7):
-  140 passed, 17 skipped, plus the one updated brand test now passing (re-run of `ux.spec.ts`: 71 passed).
+  (221, including 3 new title tests) pass.
+- `npx playwright test` (desktop + Pixel 7) against a production build, after A–D:
+  **148 passed, 22 skipped, 0 failed.** That includes the new `e2e/design-pass.spec.ts`,
+  which covers the merged welcome step, the Share Tab trap and focus return, Send width
+  in a narrow chat panel, the phone chat replacing the preview above the dock, 36 px
+  segments on touch, and absolute numbers in Standard mode. Its skips are the
+  desktop-only and phone-only halves.
 - Note: `npm run start` hard-codes `PORT=3001`, so `PLAYWRIGHT_PORT` alone can't move the
   e2e server; I started it on 3012 by hand.
-- Checked in the browser: first-visit focus flow (name, then Welcome, then editor); Share
+- Checked in the browser before A–D (later covered by the e2e spec instead): first-visit
+  focus flow (then name, then Welcome, then editor; now one step); Share
   modal Tab loop and focus return; dock clearance on a phone; Forge header at 375 and
   320 px; Send visible at 1280 px; History stacking; audit clean in Studio dark and light.

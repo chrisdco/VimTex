@@ -392,7 +392,7 @@ export function PreferencesDialog({
 
               <PrefRow
                 title="Relative line numbers"
-                description="Show distance from the cursor"
+                description="Show distance from the cursor (Vim keys only)"
               >
                 <Segment
                   label="Relative line numbers"

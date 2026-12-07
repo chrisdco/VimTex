@@ -21,6 +21,26 @@ const STEPS = [
   { title: "@vimothy", body: "Open Chat and mention @vimothy to edit the note." },
 ];
 
+/** The four first-visit tips — shared by this dialog and the first-join name step. */
+export function OnboardingSteps({
+  editorMode = "vim",
+  className = "mt-4 space-y-3",
+}: {
+  editorMode?: EditorMode;
+  className?: string;
+}) {
+  return (
+    <ul className={className}>
+      {[{ title: "Edit", body: EDIT_HINT[editorMode] }, ...STEPS].map((step) => (
+        <li key={step.title}>
+          <p className="text-sm font-medium text-ink">{step.title}</p>
+          <p className="text-sm leading-5 text-body">{step.body}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function OnboardingDialog({
   open,
   onClose,
@@ -66,14 +86,7 @@ export function OnboardingDialog({
         <p className="mt-2 text-sm leading-5 text-body">
           Ephemeral Vim + LaTeX scratchpad. Thirty seconds to start:
         </p>
-        <ul className="mt-4 space-y-3">
-          {[{ title: "Edit", body: EDIT_HINT[editorMode] }, ...STEPS].map((step) => (
-            <li key={step.title}>
-              <p className="text-sm font-medium text-ink">{step.title}</p>
-              <p className="text-sm leading-5 text-body">{step.body}</p>
-            </li>
-          ))}
-        </ul>
+        <OnboardingSteps editorMode={editorMode} />
         <div className="mt-5">
           <button
             data-autofocus

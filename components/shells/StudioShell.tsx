@@ -148,6 +148,8 @@ export function StudioShell({
   );
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  /** First visit in Vim mode: the name step also carries the welcome tips. */
+  const [welcomeOnJoin, setWelcomeOnJoin] = useState(false);
   const [cheatsheetOpen, setCheatsheetOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [templatePending, setTemplatePending] =
@@ -204,6 +206,7 @@ export function StudioShell({
       } else {
         setUser(createCollabUser());
         setNeedsName(true);
+        setWelcomeOnJoin(!loadOnboardingSeen());
       }
       setRelativeLineNumbers(loadRelativeLineNumbers());
       setHydrated(true);
@@ -271,12 +274,17 @@ export function StudioShell({
     );
     setNeedsName(false);
     setEditingName(false);
-    if (firstJoin && !loadOnboardingSeen()) {
+    if (firstJoin && welcomeOnJoin) {
+      // The tips were shown in the name step, so don't open a second dialog.
+      saveOnboardingSeen();
+      setWelcomeOnJoin(false);
+      requestAnimationFrame(() => editorRef.current?.focus());
+    } else if (firstJoin && !loadOnboardingSeen()) {
       setOnboardingOpen(true);
     } else {
       requestAnimationFrame(() => editorRef.current?.focus());
     }
-  }, [needsName]);
+  }, [needsName, welcomeOnJoin]);
 
   const closeOnboarding = useCallback(() => {
     saveOnboardingSeen();
@@ -633,6 +641,8 @@ export function StudioShell({
       <div
         // Enhanced floats a dock over the workspace; CSS reserves room for it.
         data-studio-dock={isEnhanced ? "" : undefined}
+        // Phones show chat/history in place of the preview, not as a third stack.
+        data-side-open={rightPanelOpen ? "" : undefined}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip md:flex-row"
       >
         {aiFeatureEnabled("studio", "outlineTodo") ? (
@@ -674,7 +684,7 @@ export function StudioShell({
                   ref={editorRef}
                   vimEnabled={editorMode === "vim"}
                   inlineMath={viewMode === "realtime"}
-                  relativeLineNumbers={relativeLineNumbers}
+                  relativeLineNumbers={relativeLineNumbers && editorMode === "vim"}
                   showPlaceholder={false}
                 ghostText={
                   !readOnly &&
@@ -768,7 +778,7 @@ export function StudioShell({
               <PaneResizeHandle
                 orientation="horizontal"
                 label="Resize preview panel height"
-                className="md:hidden"
+                className="vt-studio-preview-handle md:hidden"
                 onResize={(delta) => resizePreviewMobileHeight(-delta)}
                 onReset={resetPreviewMobileHeight}
               />
@@ -871,6 +881,7 @@ export function StudioShell({
         initialName={needsName ? "" : (user?.name ?? "")}
         onSubmit={handleNameSubmit}
         allowSkip={editingName && !needsName}
+        welcome={needsName && welcomeOnJoin ? { editorMode } : null}
         onCancel={
           editingName && !needsName
             ? () => setEditingName(false)

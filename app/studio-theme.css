@@ -1120,6 +1120,15 @@
   padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
 }
 
+/* Phones: an open chat / history panel takes the preview's place, so the
+   editor isn't squeezed to two lines between three stacked panes. */
+@media (max-width: 767px) {
+  .ui-studio [data-side-open] .vt-studio-preview-pane,
+  .ui-studio [data-side-open] .vt-studio-preview-handle {
+    display: none;
+  }
+}
+
 /* On phones chat / history stack under the editor, right where the dock sits. */
 @media (max-width: 767px) {
   .ui-studio [data-studio-dock] .vt-right-panel-content {

@@ -352,7 +352,7 @@ export function EnhancedChatComposer({
                   size="icon"
                   disabled={busy}
                   aria-label="Add chat mode"
-                  className="size-8 rounded-full"
+                  className="vt-touch-icon size-8 rounded-full"
                 >
                   <motion.span
                     aria-hidden="true"
@@ -425,7 +425,7 @@ export function EnhancedChatComposer({
             disabled={busy ? !onCancel : !canSend}
             aria-label={busy ? "Stop AI" : "Send message"}
             onClick={busy ? onCancel : undefined}
-            className="ml-auto size-8 shrink-0 rounded-full"
+            className="vt-touch-icon ml-auto size-8 shrink-0 rounded-full"
           >
             <AnimatePresence initial={false} mode="popLayout">
               <motion.span
