@@ -166,6 +166,17 @@
 @media (min-width: 768px) {
   .ui-studio .vt-studio-preview-pane {
     width: var(--studio-preview-width, 400px);
+    min-width: 260px;
+    flex-shrink: 1;
+  }
+
+  .ui-studio .vt-studio-editor-pane {
+    min-width: 280px;
+  }
+
+  /* With chat or history open the source keeps at least half of what's left. */
+  .ui-studio [data-side-open] .vt-studio-editor-pane {
+    min-width: 50%;
   }
 }
 

@@ -197,6 +197,18 @@ function continueMathChars(text: string, from: number): number {
     while (i < text.length && text[i] === " ") i += 1;
     if (i >= text.length) break;
 
+    // Spacing commands: `\,` `\;` `\:` `\!`.
+    if (text[i] === "\\" && /[,;:!]/.test(text[i + 1] ?? "")) {
+      i += 2;
+      continue;
+    }
+
+    // Differentials (dx, dt, …) continue a span; `do` and other words don't.
+    if (/^d[p-z](?![a-zA-Z])/.test(text.slice(i, i + 3))) {
+      i += 2;
+      continue;
+    }
+
     if (looksLikeTexCommandAt(text, i)) {
       if (isNonMathTexCommandAt(text, i)) break;
       i += 1;
@@ -300,7 +312,18 @@ function findClosing(text: string, from: number, close: string): number {
  * Walk explicit \( \) / \[ \] first, then auto-detect inline TeX command spans
  * within prose (not whole lines). Use \[ \] for display layout.
  */
-export function parseNote(text: string): NoteSegment[] {
+export function parseNote(text: string): readonly NoteSegment[] {
+  // Preview, diagnostics, equation scope and live widgets all ask about the
+  // same text after one edit or caret move; parse it once.
+  if (lastParse?.text !== text) {
+    lastParse = { text, segments: parseNoteUncached(text) };
+  }
+  return lastParse.segments;
+}
+
+let lastParse: { text: string; segments: readonly NoteSegment[] } | null = null;
+
+function parseNoteUncached(text: string): NoteSegment[] {
   const explicit = parseExplicitDelimiters(text);
   const segments: NoteSegment[] = [];
 
@@ -392,8 +415,17 @@ function parseExplicitDelimiters(text: string): NoteSegment[] {
 
 /** `%` starts a line comment; comments are hidden from the rendered preview. */
 function stripComment(line: string): string {
-  const idx = line.indexOf("%");
+  const idx = findCommentStart(line);
   return idx === -1 ? line : line.slice(0, idx);
+}
+
+/** Index of the first unescaped `%`, or -1. `\%` is a literal percent sign. */
+export function findCommentStart(line: string): number {
+  for (let i = 0; i < line.length; i += 1) {
+    if (line[i] === "\\") i += 1;
+    else if (line[i] === "%") return i;
+  }
+  return -1;
 }
 
 /** Auto-detect TeX command spans inside text; whole lines are not promoted. */
@@ -512,11 +544,38 @@ function mergeAdjacentText(segments: NoteSegment[]): NoteSegment[] {
   return out;
 }
 
+type RenderedMath = { html: string; error?: string };
+
+/** KaTeX output per equation, least recently used first. */
+const mathCache = new Map<string, RenderedMath>();
+const MATH_CACHE_MAX = 500;
+
+/** Cached: an edit only pays KaTeX for the equation that changed. */
 export function renderMathToHtml(
   tex: string,
   displayMode: boolean,
   opts?: { displaystyle?: boolean },
-): { html: string; error?: string } {
+): RenderedMath {
+  const key = `${displayMode ? "d" : opts?.displaystyle ? "s" : "i"}${tex}`;
+  const hit = mathCache.get(key);
+  if (hit) {
+    mathCache.delete(key);
+    mathCache.set(key, hit);
+    return hit;
+  }
+  const rendered = renderMathUncached(tex, displayMode, opts);
+  mathCache.set(key, rendered);
+  if (mathCache.size > MATH_CACHE_MAX) {
+    mathCache.delete(mathCache.keys().next().value!);
+  }
+  return rendered;
+}
+
+function renderMathUncached(
+  tex: string,
+  displayMode: boolean,
+  opts?: { displaystyle?: boolean },
+): RenderedMath {
   try {
     const trimmed = tex.trim();
     const source =
@@ -548,18 +607,53 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/** Prose: escaped specials (`\%`, `\&`, …) show as the character they stand for. */
 function escapeText(value: string): string {
-  return escapeHtml(value).replace(/\n/g, "<br />");
+  return escapeHtml(value.replace(/\\([%#&$_{}])/g, "$1")).replace(
+    /\n/g,
+    "<br />",
+  );
+}
+
+const SECTION_TAG: Record<string, string> = {
+  part: "h1",
+  chapter: "h1",
+  section: "h1",
+  subsection: "h2",
+  subsubsection: "h3",
+};
+
+/** `# Heading` or `\section{Heading}` on its own line, as heading HTML. */
+function headingHtml(line: string): string | null {
+  const atx = line.match(/^(#{1,6})\s+(.+)$/);
+  if (atx) {
+    const tag = `h${Math.min(atx[1]!.length, 4)}`;
+    return `<${tag}>${atx[2]}</${tag}>`;
+  }
+  const tex = line.match(
+    /^\\(part|chapter|section|subsection|subsubsection)\*?\{(.+)\}\s*$/,
+  );
+  if (tex) {
+    const tag = SECTION_TAG[tex[1]!]!;
+    return `<${tag}>${tex[2]}</${tag}>`;
+  }
+  return null;
+}
+
+/** Full-document HTML (PDF export, tests). */
+export function renderNoteToHtml(text: string): string {
+  return renderNoteBlocks(text).join("");
 }
 
 /**
- * Full-document HTML for Split preview.
+ * Preview HTML as top-level blocks, one element per entry, so the preview can
+ * patch only what changed.
  * Never nests block <div> math inside <p> (browsers "fix" that and scramble content).
  */
-export function renderNoteToHtml(text: string): string {
+export function renderNoteBlocks(text: string): string[] {
   const segments = parseNote(text);
   if (segments.length === 0) {
-    return `<p class="preview-empty"></p>`;
+    return [`<p class="preview-empty"></p>`];
   }
 
   const blocks: string[] = [];
@@ -567,13 +661,25 @@ export function renderNoteToHtml(text: string): string {
 
   const flushInline = () => {
     if (!inline) return;
-    const paras = inline.split(/(?:<br \/>){2,}/);
-    for (const para of paras) {
-      const cleaned = para.replace(/^(?:<br \/>)+|(?:<br \/>)+$/g, "");
-      if (cleaned) {
-        blocks.push(`<p>${cleaned}</p>`);
+    let para: string[] = [];
+    const flushPara = () => {
+      if (para.length > 0) blocks.push(`<p>${para.join("<br />")}</p>`);
+      para = [];
+    };
+    for (const line of inline.split("<br />")) {
+      if (!line) {
+        flushPara();
+        continue;
+      }
+      const heading = headingHtml(line);
+      if (heading) {
+        flushPara();
+        blocks.push(heading);
+      } else {
+        para.push(line);
       }
     }
+    flushPara();
     inline = "";
   };
 
@@ -595,7 +701,7 @@ export function renderNoteToHtml(text: string): string {
   }
   flushInline();
 
-  return blocks.join("") || `<p class="preview-empty"></p>`;
+  return blocks.length > 0 ? blocks : [`<p class="preview-empty"></p>`];
 }
 
 /** Math spans whose range contains the cursor (Realtime raw-source editing). */

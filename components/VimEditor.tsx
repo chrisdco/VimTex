@@ -128,6 +128,8 @@ const remoteSelectionTheme = EditorView.theme({
     top: "-1.45em",
     boxShadow: "0 1px 4px rgba(0, 0, 0, 0.35)",
   },
+  // No room above the first line: hang the label below it.
+  ".cm-line:first-child .cm-ySelectionInfo": { top: "1.5em" },
   ".cm-ySelectionCaret": {
     borderLeftWidth: "1.5px",
     borderRightWidth: "1.5px",
@@ -372,6 +374,16 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
         const hasEquation = Boolean(
           findEquationScope(text, sel.from, sel.to),
         );
+        if (!hasRange && !hasEquation) {
+          // Nothing to anchor. React bails out on unchanged values, so plain
+          // caret moves and scrolling don't re-render the shell.
+          onSelectionRangeChangeRef.current?.({
+            hasRange,
+            hasEquation,
+            anchor: null,
+          });
+          return;
+        }
         const from = Math.min(sel.from, sel.to);
         const to = Math.max(sel.from, sel.to);
         // lineBlockAt works even when the range end is scrolled out of view

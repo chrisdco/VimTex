@@ -126,3 +126,68 @@ test.describe("phones", () => {
     ).toHaveCount(1);
   });
 });
+
+test.describe("rendered page", () => {
+  test("headings and whole equations render, edits patch one block", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "keyboard path");
+    await prepareApp(page, { displayName: "Tester", editorMode: "standard" });
+    await page.goto(`/?room=dp-${Date.now().toString(16)}`);
+    const preview = page.locator(".latex-preview");
+    await expect(preview.locator("h1")).toHaveText("VimTex", {
+      timeout: 20_000,
+    });
+    // The starter note's integral used to stop at `\,`.
+    const prose = await preview.evaluate((el) => {
+      const copy = el.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll(".katex").forEach((math) => math.remove());
+      return copy.textContent;
+    });
+    expect(prose).not.toContain("\\,");
+    expect(prose).not.toContain("dx");
+
+    const display = await preview.locator(".katex-display").first().elementHandle();
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.press("End");
+    await page.keyboard.type(" notes");
+    await expect(preview.locator("h1")).toHaveText("VimTex notes");
+    // Untouched math is the same element, not a re-render.
+    expect(await display!.evaluate((el) => el.isConnected)).toBe(true);
+  });
+});
+
+test.describe("light themes", () => {
+  test("Share follows the theme and opens from the empty chat", async ({
+    page,
+  }) => {
+    await prepareApp(page, { displayName: "Tester" });
+    await page.goto(`/?room=dp-${Date.now().toString(16)}`);
+    await expect(page.locator(".cm-editor")).toBeVisible({ timeout: 20_000 });
+    await page.locator(".ui-studio").evaluate((el) => {
+      el.setAttribute("data-vt-appearance", "light");
+    });
+    await openStudioChat(page);
+    const share = page.getByRole("button", { name: "Share the room" });
+    await expect(share).toBeInViewport();
+    await share.click();
+    const dialog = page.getByRole("dialog", { name: "Share room" });
+    await expect(dialog).toBeVisible();
+    const inTheme = await dialog.evaluate((el) => !!el.closest(".ui-studio"));
+    expect(inTheme).toBe(true);
+  });
+});
+
+test.describe("room links", () => {
+  test("a room link has its own title and stays out of search", async ({
+    request,
+  }) => {
+    const shared = await (await request.get("/?room=dp-meta")).text();
+    expect(shared).toContain("<title>VimTex — shared room</title>");
+    expect(shared).toMatch(/name="robots" content="noindex"/);
+    const home = await (await request.get("/")).text();
+    expect(home).not.toContain("shared room");
+  });
+});

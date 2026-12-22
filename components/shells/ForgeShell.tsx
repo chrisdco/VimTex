@@ -9,20 +9,22 @@ import { LatexPreview } from "@/components/LatexPreview";
 import { StatusBar } from "@/components/StatusBar";
 import { NamePicker } from "@/components/NamePicker";
 import { OnboardingDialog } from "@/components/OnboardingDialog";
-import { VimCheatsheetDialog } from "@/components/VimCheatsheetDialog";
 import { ProblemReferencePanel } from "@/components/ProblemReferencePanel";
 import { ReconnectBanner } from "@/components/ReconnectBanner";
 import { SnippetMenu } from "@/components/SnippetMenu";
 import { VtToaster } from "@/components/VtToaster";
-import { CommandPalette } from "@/components/CommandPalette";
+import {
+  CommandPalette,
+  NewSheetDialog,
+  RoomChatSidebar,
+  RoomHistoryPanel,
+  RoomSettingsDialog,
+  SaveTemplateDialog,
+  TemplateVariablesDialog,
+  VimCheatsheetDialog,
+} from "@/components/lazy-dialogs";
 import { NoteImportHost } from "@/components/NoteImportHost";
-import { TemplateVariablesDialog } from "@/components/TemplateVariablesDialog";
-import { SaveTemplateDialog } from "@/components/SaveTemplateDialog";
-import { NewSheetDialog } from "@/components/NewSheetDialog";
-import { RoomChatSidebar } from "@/components/RoomChatSidebar";
 import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
-import { RoomSettingsDialog } from "@/components/RoomSettingsDialog";
-import { RoomHistoryPanel } from "@/components/RoomHistoryPanel";
 import { RoomAutosnapHost } from "@/components/RoomAutosnapHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
 import { RoomAccessDenied } from "@/components/RoomAccessDenied";

@@ -105,8 +105,13 @@ export const mathInlineWidgets = StateField.define<DecorationSet>({
     return buildDecorations(state);
   },
   update(deco, tr) {
-    if (tr.docChanged || tr.selection) {
-      return buildDecorations(tr.state);
+    if (tr.docChanged) return buildDecorations(tr.state);
+    if (tr.selection) {
+      // Moving the caret only matters when it enters or leaves an equation.
+      const text = tr.state.doc.toString();
+      const before = findMathAtCursor(text, tr.startState.selection.main.head);
+      const after = findMathAtCursor(text, tr.state.selection.main.head);
+      if (before !== after) return buildDecorations(tr.state);
     }
     return deco;
   },

@@ -6,6 +6,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { RangeSetBuilder } from "@codemirror/state";
+import { findCommentStart } from "./render-note";
 
 type MarkKind =
   | "comment"
@@ -109,6 +110,12 @@ const OPERATOR_RE = /[\^_]/g;
 const ALIGN_RE = /&/g;
 const ESCAPE_RE = /\\\\/g;
 const SPECIAL_CHAR_RE = /\\[%&#$]/g;
+const HEADING_RE = /^#{1,6}\s+\S/;
+const HEADING_LINE = Decoration.line({ class: "cm-noteHeading" });
+const TEXT_STRING_RE = new RegExp(
+  `\\\\(?:${[...TEXT_COMMANDS].join("|")})\\{([^}]*)\\}`,
+  "g",
+);
 
 function addMatches(
   spans: Span[],
@@ -164,10 +171,8 @@ function addEnvNameMatches(spans: Span[], text: string, base: number) {
 }
 
 function addTextStringMatches(spans: Span[], text: string, base: number) {
-  const re = new RegExp(
-    `\\\\(?:${[...TEXT_COMMANDS].join("|")})\\{([^}]*)\\}`,
-    "g",
-  );
+  const re = TEXT_STRING_RE;
+  re.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = re.exec(text)) !== null) {
     const content = match[1];
@@ -197,47 +202,59 @@ function resolveSpans(spans: Span[]): Span[] {
   return result.sort((a, b) => a.from - b.from);
 }
 
-function buildHighlightDecorations(doc: string): DecorationSet {
+function lineSpans(line: string, base: number): Span[] {
   const spans: Span[] = [];
-  let pos = 0;
+  const commentIdx = findCommentStart(line);
+  const active = commentIdx === -1 ? line : line.slice(0, commentIdx);
 
-  for (const line of doc.split("\n")) {
-    const commentIdx = line.indexOf("%");
-    const active = commentIdx === -1 ? line : line.slice(0, commentIdx);
-    const activeBase = pos;
-
-    if (commentIdx !== -1) {
-      spans.push({
-        from: pos + commentIdx,
-        to: pos + line.length,
-        kind: "comment",
-      });
-    }
-
-    addCommandMatches(spans, active, activeBase);
-    addEnvNameMatches(spans, active, activeBase);
-    addTextStringMatches(spans, active, activeBase);
-    addMatches(spans, active, activeBase, MATH_DELIM_RE, "mathDelim");
-    addMatches(spans, active, activeBase, SPECIAL_CHAR_RE, "specialChar");
-    addMatches(spans, active, activeBase, ESCAPE_RE, "escape");
-    addMatches(spans, active, activeBase, ALIGN_RE, "align");
-    addMatches(spans, active, activeBase, OPERATOR_RE, "operator");
-    addMatches(spans, active, activeBase, BRACKET_RE, "bracket");
-    addMatches(spans, active, activeBase, NUMBER_RE, "number");
-
-    pos += line.length + 1;
+  if (commentIdx !== -1) {
+    spans.push({
+      from: base + commentIdx,
+      to: base + line.length,
+      kind: "comment",
+    });
   }
 
+  addCommandMatches(spans, active, base);
+  addEnvNameMatches(spans, active, base);
+  addTextStringMatches(spans, active, base);
+  addMatches(spans, active, base, MATH_DELIM_RE, "mathDelim");
+  addMatches(spans, active, base, SPECIAL_CHAR_RE, "specialChar");
+  addMatches(spans, active, base, ESCAPE_RE, "escape");
+  addMatches(spans, active, base, ALIGN_RE, "align");
+  addMatches(spans, active, base, OPERATOR_RE, "operator");
+  addMatches(spans, active, base, BRACKET_RE, "bracket");
+  addMatches(spans, active, base, NUMBER_RE, "number");
+  return resolveSpans(spans);
+}
+
+/** Only the lines on screen: cost stays flat however long the note gets. */
+function buildHighlightDecorations(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
-  let lastTo = 0;
-  for (const span of resolveSpans(spans)) {
-    if (span.from >= span.to || span.from < lastTo) continue;
-    builder.add(
-      span.from,
-      span.to,
-      Decoration.mark({ class: MARK_CLASS[span.kind] }),
-    );
-    lastTo = span.to;
+  const { doc } = view.state;
+  let nextLine = 1;
+
+  for (const range of view.visibleRanges) {
+    const last = doc.lineAt(range.to).number;
+    // Two visible ranges can share a line when a widget hides its middle.
+    let n = Math.max(nextLine, doc.lineAt(range.from).number);
+    for (; n <= last; n += 1) {
+      const line = doc.line(n);
+      if (HEADING_RE.test(line.text)) {
+        builder.add(line.from, line.from, HEADING_LINE);
+      }
+      let lastTo = line.from;
+      for (const span of lineSpans(line.text, line.from)) {
+        if (span.from >= span.to || span.from < lastTo) continue;
+        builder.add(
+          span.from,
+          span.to,
+          Decoration.mark({ class: MARK_CLASS[span.kind] }),
+        );
+        lastTo = span.to;
+      }
+    }
+    nextLine = Math.max(nextLine, last + 1);
   }
 
   return builder.finish();
@@ -248,14 +265,12 @@ const latexHighlightPlugin = ViewPlugin.fromClass(
     decorations: DecorationSet;
 
     constructor(view: EditorView) {
-      this.decorations = buildHighlightDecorations(view.state.doc.toString());
+      this.decorations = buildHighlightDecorations(view);
     }
 
     update(update: ViewUpdate) {
-      if (update.docChanged) {
-        this.decorations = buildHighlightDecorations(
-          update.view.state.doc.toString(),
-        );
+      if (update.docChanged || update.viewportChanged) {
+        this.decorations = buildHighlightDecorations(update.view);
       }
     }
   },

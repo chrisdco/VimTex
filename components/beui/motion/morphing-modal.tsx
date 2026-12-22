@@ -36,12 +36,14 @@ export function MorphingModal({
   const reduce = useReducedMotion();
   const enterY = reduce ? 0 : placement === "bottom" ? 40 : 20;
   const enterScale = reduce ? 1 : 0.97;
-  const [mounted, setMounted] = useState(false);
+  const [host, setHost] = useState<Element | null>(null);
+  const mounted = host !== null;
   const panelRef = useRef<HTMLDivElement>(null);
   useDialogFocus(open && mounted, panelRef);
 
   useEffect(() => {
-    setMounted(true);
+    // Inside .ui-studio so the panel picks up the active colour theme.
+    setHost(document.querySelector(".ui-studio") ?? document.body);
   }, []);
 
   useEffect(() => {
@@ -58,7 +60,7 @@ export function MorphingModal({
     };
   }, [open, onClose]);
 
-  if (!mounted) return null;
+  if (!host) return null;
 
   return createPortal(
     <AnimatePresence>
@@ -99,8 +101,8 @@ export function MorphingModal({
             }}
             transition={SPRING_PANEL}
             className={cn(
-              // Near-black card like beUI dark demos — darker than Studio canvas-elevated.
-              "pointer-events-auto relative w-full max-w-sm overflow-visible rounded-3xl border border-white/[0.08] bg-[#0b0b0d] text-ink shadow-[0_24px_80px_rgba(0,0,0,0.65)] will-change-transform",
+              // Canvas, not canvas-elevated: near-black in dark themes like the beUI demos.
+              "pointer-events-auto relative w-full max-w-sm overflow-visible rounded-3xl border border-ink/[0.08] bg-canvas text-ink shadow-[0_24px_80px_rgba(0,0,0,0.4)] will-change-transform",
               className,
             )}
           >
@@ -148,6 +150,6 @@ export function MorphingModal({
         </div>
       ) : null}
     </AnimatePresence>,
-    document.body,
+    host,
   );
 }

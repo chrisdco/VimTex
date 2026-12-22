@@ -101,7 +101,6 @@ export function EnhancedStudioRoomChat({
         readOnly={chat.readOnly}
         streamingText={chat.streamingText}
         messageContexts={chat.messageContexts}
-        emptySubtitle="Message the room. Type @ to ask Vimothy."
       />
 
       <TypingIndicator

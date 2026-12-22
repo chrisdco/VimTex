@@ -176,8 +176,9 @@ about 40 px tall with no visual change. `.vt-studio-footer__meta` uses
 
 ## Part 2 — Proposals
 
-Each one changes the look, behaviour or product. **A–D were approved ("yes continue") and
-are now implemented on this branch.** E–L are still for you to decide.
+Each one changes the look, behaviour or product. **A–D were approved ("yes continue"),
+and E–K after the second request for a full pass. All are implemented on this branch.**
+L is still open.
 Effort: S < ½ day, M ≈ 1 day, L = multi-day.
 
 ### A. One first-visit step instead of two (idea · S) — implemented
@@ -238,7 +239,7 @@ The preference is kept, and its description now reads "Show distance from the cu
 (Vim keys only)". The existing relative-numbers test already runs in Vim mode, so it
 passes unchanged.
 
-### E. Studio phone header: the Menu is off-screen (taste · S)
+### E. Studio phone header: the Menu is off-screen (taste · S) — implemented
 At 375 px the header toolbar scrolls sideways. **Menu** sits past the right edge and Σ is
 cut in half, and nothing shows that the row scrolls. Options: a right-edge fade
 (`mask-image`) to signal the scroll, or pin Menu next to the mode label.
@@ -248,32 +249,32 @@ VimTex                STANDARD        VimTex           STANDARD  ☰
 [⇅ IMPORT & EXPORT][LIVE|SPLIT][Σ ─►  [⇅ IMPORT & EXPORT][LIVE|SPLIT][Σ]
 ```
 
-### F. Share and Room settings follow light themes (consistency · S)
+### F. Share and Room settings follow light themes (consistency · S) — implemented
 `MorphingModal` hard-codes `bg-[#0b0b0d]` with `white/[0.04–0.08]` overlays, and the
 settings Select uses `bg-[#121214]`. In every light theme, Share and Room settings stay
 near-black islands. It's readable, but it's the only surface that ignores the theme.
 Proposal: map them to `--canvas-elevated` / `--hairline` / `color-mix(var(--ink) 4%)`.
 
-### G. Show the Vim mode once (taste · S)
+### G. Show the Vim mode once (taste · S) — implemented
 Studio desktop shows the mode twice: header (`NORMAL` beside the brand) and footer left.
 Forge shows it once (footer). Keep the footer one.
 
-### H. Quieter chat empty state (copy · S)
+### H. Quieter chat empty state (copy · S) — implemented
 The empty chat says "Type @ to ask Vimothy" in the header subtitle, the placeholder,
 *and* the hint line under the composer. Keep the hint line. Make "share the room link"
 in the *You're the only one here* note a real button that opens Share.
 
-### I. Preview font vs DESIGN.md (doc drift · decide)
+### I. Preview font vs DESIGN.md (doc drift · decide) — implemented
 DESIGN.md says the preview body is Geist 16 px / 1.7. Both Studio and Forge render
 preview prose in mono. Decide which is intended, and I'll align the doc or the CSS.
 
-### J. Render `#` headings in the preview (idea · M)
+### J. Render `#` headings in the preview (idea · M) — implemented
 The starter note's first line shows literally as `# VimTex` in the preview, which is the
 first thing a new visitor reads. Export already maps `#` → `\section*`. Rendering them as
 headings in the preview (and Live) would make the starter note look finished, and the
 format would match its own export.
 
-### K. "Time to live" → "Expires" (copy · S)
+### K. "Time to live" → "Expires" (copy · S) — implemented
 Room settings field label. Same meaning, no jargon.
 
 ### L. Bigger ideas
@@ -283,6 +284,54 @@ Room settings field label. Same meaning, no jargon.
   Derivation) behind *New sheet*, so the blank state teaches the format.
 - **Reduced-motion audit of Enhanced:** BEUI respects `prefers-reduced-motion` in most
   places, but the dock magnification and bloom menu haven't been checked yet.
+
+---
+
+---
+
+## Part 3 — Full pass: look, speed and hosting (2026-12-23)
+
+### What changed on screen
+- **E:** *Import & Export* is icon-only below 640 px, so Menu fits. Its accessible name is unchanged.
+- **F:** Share and Room settings use theme tokens and render inside `.ui-studio`.
+- **G:** the mode shows in the footer on desktop, in the header on phones.
+- **H (Enhanced):** one @vimothy hint instead of three, and *Share the room* is a button.
+- **I:** the preview uses Geist 16/1.7, as DESIGN.md says. Mono stays the source's voice.
+- **J:** headings render in preview and PDF, are bold in the editor, and fill the outline.
+- **Preview width:** 42% of the window instead of a fixed 400 px. A width someone dragged
+  is kept; exactly 400 is treated as "never resized", because the old default was saved.
+- **Bare math:** `\,` and `dx` no longer cut an equation in two (the starter note did this).
+  `\%` in prose is a percent sign, no longer the start of a comment.
+- **Contrast:** `\frac`-style commands in the editor are brighter.
+- OpenCode and OpenAI logos no longer vanish on light themes.
+
+### Speed and memory
+Measured on a production build, compressed, first load until the editor is usable:
+
+| | Before | After |
+|---|---|---|
+| Studio scripts | 575.5 KB | 532.5 KB |
+| Studio fonts | 144.1 KB | 100.5 KB |
+| Forge scripts | 559.9 KB | 459.1 KB |
+| Editor visible (six pages at once, one local run each) | 1.7–2.2 s | 1.2–1.3 s |
+
+- Only the shell in use loads. Dialogs, palettes, chat and history load on demand and are
+  fetched in the background 4 s after start (skipped on data saver).
+- KaTeX output is cached per equation (500 entries), a note is parsed once per change, and
+  the preview replaces only changed blocks.
+- The highlighter works on visible lines only. Moving the caret or scrolling no longer
+  re-renders the whole shell.
+
+### Hosting
+- Home and room links are static pages (see DEPLOYMENT_ARCHITECTURE.md).
+- **Presence bug fixed in the Worker:** one person leaving cleared everyone's cursors and
+  names until they renewed. Covered by unit tests and `npm run smoke:cf`.
+- The rate limiter in `proxy.ts` drops finished entries instead of growing forever.
+
+### Left alone
+- L (header avatars, template picker on first visit): new features, not fixes.
+- Unused vendored BEUI files (`agents/file-diff`, `tool-result`, `prompt-input`) and
+  `shiki`: they don't reach the browser, so removing them only tidies the repo.
 
 ---
 
@@ -303,6 +352,7 @@ Room settings field label. Same meaning, no jargon.
   in a narrow chat panel, the phone chat replacing the preview above the dock, 36 px
   segments on touch, and absolute numbers in Standard mode. Its skips are the
   desktop-only and phone-only halves.
+- Part 3: typecheck, lint (0 errors), 230 unit, 8 Worker tests and `smoke:cf` pass. Playwright: 176 tests, 153 passed, 23 skipped.
 - Note: `npm run start` hard-codes `PORT=3001`, so `PLAYWRIGHT_PORT` alone can't move the
   e2e server; I started it on 3012 by hand.
 - Checked in the browser before A–D (later covered by the e2e spec instead): first-visit

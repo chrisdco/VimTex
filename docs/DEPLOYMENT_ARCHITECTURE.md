@@ -27,6 +27,8 @@ Vercel  ──rewrite /api/rooms/:path*─────────────�
 
 **Wiring:** server-only `ROOM_SERVICE_ORIGIN` `beforeFiles` rewrite of `/api/rooms/:path*`. Browser REST stays same-origin. `NEXT_PUBLIC_COLLAB_WS_URL` is the only direct cross-origin connection.
 
+**Free-plan budget:** `/` and room links (`/?room=…`, rewritten to the static `/shared` page) are prerendered, so a visit is a CDN hit, not a function call. On the Worker, presence is kept apart from the note: cursor traffic that wakes a hibernated room doesn't read the note from SQLite, and no server timer keeps an idle room awake. Turnstile loads on the first shared-key AI request only.
+
 **Public-beta lifetime:** new Cloudflare rooms expire in **30 days** (renewable up to 30 days). `ttl=never` is rejected on CF and hidden in the UI when `NEXT_PUBLIC_HIDE_TTL_NEVER=1`. Local Node still allows “never”.
 
 **Secrets:** `ROOM_SECRET` required on the Worker (fail closed). `ALLOWED_ORIGINS` required on the Worker as a secret listing the exact UI origin(s); until it is set every browser WebSocket gets 403, and `/healthz` reports `originsConfigured: false`. `TURNSTILE_SECRET_KEY` only on Cloudflare; `AI_ADMISSION_SECRET` on Vercel + Worker; `NEXT_PUBLIC_TURNSTILE_SITE_KEY` on Vercel. On Vercel, shared-key AI is refused until admission is configured; BYOK keeps working.

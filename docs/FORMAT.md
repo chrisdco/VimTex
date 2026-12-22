@@ -33,9 +33,10 @@ hybrid. The two non-negotiable rules:
   title (first occurrence wins). It is read for tab labels and derived document
   titles; TeX markup inside the braces is stripped for display. When absent, the
   first non-empty line is used as a fallback title.
-- **Headings:** ATX-style markers (`#`, `##`, …) are tolerated as literal text
-  in the preview — they are structural hints for authors, not rendered elements.
-  Rich Markdown rendering is a future extension.
+- **Headings:** `#` … `######` plus a space, or `\section{}` / `\subsection{}` /
+  `\subsubsection{}` on their own line, render as headings in the preview and PDF,
+  appear in the outline, and are bold in the editor. `#word` without a space is
+  literal text. Other Markdown (bold, lists, links) is not rendered.
 
 ## 3. Math
 
@@ -63,6 +64,8 @@ promotes a span to math only when it clearly is math:
   `\frac{1}{2}`, `\sqrt{x^{2} + 1}`.
 - **Superscript/subscript expressions:** `x^2`, `2^5`, `a_{i}`.
 - **Arithmetic / decimal expressions:** `2+3`, `3.14`, `x = 2`.
+- A span continues across spacing commands (`\,` `\;` `\:` `\!`) and differentials
+  `dp` … `dz` (`dx`, `dt`), so `\int_0^1 x \, dx = 1` is one equation.
 
 Plain prose numbers and single letters are **not** promoted (e.g. "chapter 42"
 stays text). When a full line contains only bare math, it still renders inline —
@@ -76,7 +79,8 @@ the source and render literally.
 
 ## 4. Rendering (preview)
 
-- Text segments → paragraph `<p>` blocks; soft line breaks → `<br>`.
+- Text segments → paragraph `<p>` blocks; soft line breaks → `<br>`; heading lines →
+  `<h1>`–`<h4>`. An edit replaces only the blocks that changed.
 - Math segments → KaTeX; `display` math is a block, inline math is inline.
 - `%` comments are stripped (not shown).
 - Invalid math renders the raw source with an inline error style — the user can
@@ -109,7 +113,7 @@ The imported text replaces the current room buffer and syncs to peers.
 
 `lib/starter-content.ts` and `lib/templates.ts` seed new rooms. All seed content
 must conform to this spec: plain-text prose, bare TeX and `\( \)`/`\[ \]`, no
-`$`, optional `# ` headings as literal text, and `\title{...}` where a seeded
+`$`, optional `# ` headings, and `\title{...}` where a seeded
 title is wanted. `lib/cm-latex-highlight.ts`, `lib/cm-latex-completion.ts`, and
 the AI system prompt (`lib/ai-chat.ts`) share these conventions.
 
@@ -121,6 +125,7 @@ the AI system prompt (`lib/ai-chat.ts`) share these conventions.
 | Inline math | `\( \)`, bare commands/expressions | `render-note.ts` |
 | Display math | `\[ \]` only | `render-note.ts` |
 | `$` / `$$` | literal in the live buffer; converted on import / `.md` export | `render-note.ts`, `lib/math-delimiters.ts` |
+| Headings | `# …` or `\section{…}` on its own line | `render-note.ts`, `lib/tex-outline.ts` |
 | `%` comments | stripped in preview, kept in source / Copy / file export | `render-note.ts` |
 | Title | `\title{...}` then first line | `lib/document-title.ts` |
 | Copy | lossless buffer | `lib/copy-note.ts` |

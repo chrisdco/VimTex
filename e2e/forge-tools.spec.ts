@@ -61,7 +61,7 @@ test.describe("Forge math tools", () => {
     const equation = panel.locator(".vt-tex-src").first();
     await expect(equation.locator(".katex")).toBeVisible({ timeout: 10_000 });
 
-    await equation.locator(".katex").first().hover({ force: true });
+    await equation.locator(".katex-html").first().hover({ force: true });
     const copyBtn = page.locator(".vt-copy-equation");
     await expect(copyBtn).toBeVisible();
     await expect(copyBtn).toHaveText("TeX");
@@ -87,7 +87,7 @@ test.describe("Forge math tools", () => {
     const equation = panel.locator(".vt-tex-src").first();
     await expect(equation.locator(".katex")).toBeVisible({ timeout: 10_000 });
 
-    await equation.locator(".katex").first().hover({ force: true });
+    await equation.locator(".katex-html").first().hover({ force: true });
     const texBtn = page.getByRole("button", { name: /copy equation as tex/i });
     await expect(texBtn).toBeVisible();
     await texBtn.click({ force: true });

@@ -19,6 +19,12 @@ function isRateLimited(ip: string): boolean {
   const now = Date.now();
   const entry = hits.get(ip);
   if (!entry || now >= entry.resetAt) {
+    // Drop finished windows so the map can't grow with every visitor.
+    if (hits.size > 500) {
+      for (const [key, value] of hits) {
+        if (now >= value.resetAt) hits.delete(key);
+      }
+    }
     hits.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
     return false;
   }

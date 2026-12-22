@@ -183,6 +183,24 @@ async function run() {
   a.text.insert(0, "hello from A");
   await waitFor(() => b.text.toString(), "hello from A", "editors sync");
 
+  // One person leaving must not clear anyone else's presence.
+  const c = connect(room, { edit });
+  await c.synced();
+  for (const [client, name] of [[a, "A"], [b, "B"], [c, "C"]]) {
+    client.provider.awareness.setLocalStateField("user", { name });
+  }
+  const namesSeenByB = () =>
+    [...b.provider.awareness.getStates().values()]
+      .map((state) => state.user?.name)
+      .filter(Boolean)
+      .sort()
+      .join();
+  await waitFor(namesSeenByB, "A,B,C", "everyone is visible");
+  c.close();
+  await waitFor(namesSeenByB, "A,B", "only the person who left disappears");
+  await sleep(500);
+  assert.equal(namesSeenByB(), "A,B", "remaining presence is stable");
+
   // Holding a key in Vim: ~30 cursor and ~30 text updates a second.
   const before = a.statuses.length;
   for (let i = 0; i < 60; i += 1) {

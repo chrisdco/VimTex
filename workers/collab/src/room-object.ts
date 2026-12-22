@@ -53,6 +53,7 @@ import {
 import { diffLines, summarizeDiff } from "./text-diff";
 import {
   applyStoredState,
+  createRoomAwareness,
   createRoomDoc,
   decodeCodemirror,
   encodeAwarenessStates,
@@ -62,6 +63,7 @@ import {
   encodeDocUpdate,
   encodeSyncStep1,
   handleIncoming,
+  nextAwarenessIds,
   restoreCodemirror,
   type SocketAttachment,
   type SocketRole,
@@ -152,14 +154,17 @@ export class RoomObject extends DurableObject<Env> {
     if (this.doc) return this.doc;
     const doc = createRoomDoc();
     applyStoredState(doc, readYjsState(this.ctx.storage.sql));
-    const awareness = new awarenessProtocol.Awareness(doc);
-    // The built-in 3s timer would keep the object awake (and billed) while any
-    // tab is open. Clients renew their own state; closes remove it.
-    clearInterval(
-      (awareness as unknown as { _checkInterval: ReturnType<typeof setInterval> })
-        ._checkInterval,
-    );
-    awareness.setLocalState(null);
+    doc.on("update", (update: Uint8Array, origin: unknown) => {
+      this.broadcast(encodeDocUpdate(update), origin instanceof WebSocket ? origin : null);
+      this.schedulePersist();
+    });
+    this.doc = doc;
+    return doc;
+  }
+
+  private ensureAwareness(): awarenessProtocol.Awareness {
+    if (this.awareness) return this.awareness;
+    const awareness = createRoomAwareness();
     awareness.on(
       "update",
       ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
@@ -171,20 +176,19 @@ export class RoomObject extends DurableObject<Env> {
         this.broadcast(payload, null);
         for (const ws of this.ctx.getWebSockets()) {
           const att = (ws.deserializeAttachment() || {}) as SocketAttachment;
-          const ids = new Set(att.awarenessIds ?? []);
-          for (const id of added) ids.add(id);
-          for (const id of removed) ids.delete(id);
-          ws.serializeAttachment({ ...att, awarenessIds: [...ids] });
+          const ids = att.awarenessIds ?? [];
+          const next = nextAwarenessIds(
+            ids,
+            ws === origin,
+            added.concat(updated),
+            removed,
+          );
+          if (next !== ids) ws.serializeAttachment({ ...att, awarenessIds: next });
         }
       },
     );
-    doc.on("update", (update: Uint8Array, origin: unknown) => {
-      this.broadcast(encodeDocUpdate(update), origin instanceof WebSocket ? origin : null);
-      this.schedulePersist();
-    });
-    this.doc = doc;
     this.awareness = awareness;
-    return doc;
+    return awareness;
   }
 
   private schedulePersist(): void {
@@ -358,10 +362,14 @@ export class RoomObject extends DurableObject<Env> {
       ws.close(CLOSE_RATE, "rate limit");
       return;
     }
-    const doc = this.ensureDoc();
-    const awareness = this.awareness!;
     try {
-      const reply = handleIncoming(doc, awareness, bytes, role);
+      const reply = handleIncoming(
+        () => this.ensureDoc(),
+        this.ensureAwareness(),
+        bytes,
+        role,
+        ws,
+      );
       if (reply) ws.send(reply);
     } catch (err) {
       logEvent("vimtex.ws.message", {

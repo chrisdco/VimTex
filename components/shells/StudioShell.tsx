@@ -11,14 +11,18 @@ import { LatexPreview } from "@/components/LatexPreview";
 import { StudioMenu } from "@/components/studio/StudioMenu";
 import { NoteImportHost } from "@/components/NoteImportHost";
 import { StudioCommandPalette } from "@/components/studio/StudioCommandPalette";
-import { TemplateVariablesDialog } from "@/components/TemplateVariablesDialog";
-import { SaveTemplateDialog } from "@/components/SaveTemplateDialog";
-import { NewSheetDialog } from "@/components/NewSheetDialog";
+import {
+  NewSheetDialog,
+  RoomHistoryPanel,
+  RoomSettingsDialog,
+  SaveTemplateDialog,
+  StudioRoomChat,
+  TemplateVariablesDialog,
+  VimCheatsheetDialog,
+} from "@/components/lazy-dialogs";
 import { StudioStatusBar } from "@/components/studio/StudioStatusBar";
 import { ShareRoom } from "@/components/ShareRoom";
 import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
-import { RoomSettingsDialog } from "@/components/RoomSettingsDialog";
-import { RoomHistoryPanel } from "@/components/RoomHistoryPanel";
 import { RoomAutosnapHost } from "@/components/RoomAutosnapHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
 import { RoomAccessDenied } from "@/components/RoomAccessDenied";
@@ -26,8 +30,7 @@ import { RoomUnavailableScreen } from "@/components/RoomUnavailableScreen";
 import { VtToaster } from "@/components/VtToaster";
 import { NamePicker } from "@/components/NamePicker";
 import { OnboardingDialog } from "@/components/OnboardingDialog";
-import { VimCheatsheetDialog } from "@/components/VimCheatsheetDialog";
-import { StudioRoomChat, type StudioAiRunner } from "@/components/studio/StudioRoomChat";
+import type { StudioAiRunner } from "@/components/studio/studio-room-chat-types";
 import { StudioOutlinePanel } from "@/components/studio/StudioOutlinePanel";
 import { StudioAiDiffBridge } from "@/components/studio/StudioAiDiffBridge";
 import { SelectionActionBar } from "@/components/editor/SelectionActionBar";
@@ -517,10 +520,8 @@ export function StudioShell({
     >      <header className="flex min-h-[var(--header-h)] shrink-0 flex-col gap-2 border-b border-hairline px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-4 sm:py-0">
         <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-start sm:gap-4">
           <span className="vt-brand text-ink">VimTex</span>
+          {/* Phones only: wider screens show the mode in the footer. */}
           <span className="vt-caption text-mute sm:hidden">
-            {editorMode === "standard" ? "STANDARD" : vimModeLabel(vimMode)}
-          </span>
-          <span className="vt-caption hidden text-mute sm:inline">
             {editorMode === "standard" ? "STANDARD" : vimModeLabel(vimMode)}
           </span>
         </div>
@@ -673,7 +674,7 @@ export function StudioShell({
           <section
             className={
               isSplit
-                ? "relative flex min-h-0 min-w-0 flex-1 flex-col border-b border-hairline md:border-b-0 md:border-r"
+                ? "vt-studio-editor-pane relative flex min-h-0 min-w-0 flex-1 flex-col border-b border-hairline md:border-b-0 md:border-r"
                 : "relative flex h-full min-h-0 flex-col"
             }
           >

@@ -38,6 +38,8 @@ export interface BloomMenuProps {
   panelTitle?: string;
   className?: string;
   triggerClassName?: string;
+  /** Hide the visible label responsively; the accessible name stays. */
+  triggerLabelClassName?: string;
   disabled?: boolean;
   columns?: 2 | 3;
   /**
@@ -57,6 +59,7 @@ export function BloomMenu({
   panelTitle = triggerLabel,
   className,
   triggerClassName,
+  triggerLabelClassName,
   disabled = false,
   columns = 3,
   placement = "center",
@@ -251,7 +254,7 @@ export function BloomMenu({
         ) : (
           <>
             {triggerIcon ?? <Plus className="size-3.5 opacity-70" aria-hidden />}
-            {triggerLabel}
+            <span className={triggerLabelClassName}>{triggerLabel}</span>
           </>
         )}
       </motion.span>

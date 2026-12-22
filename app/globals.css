@@ -2681,6 +2681,23 @@ body[data-pane-resizing] * {
   margin: 0 0 10px;
 }
 
+.vt-chat-empty__share {
+  margin-left: 6px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.vt-chat-empty__share:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .vt-chat-empty__suggestions {
   display: flex;
   flex-direction: column;
@@ -4282,11 +4299,12 @@ body[data-pane-resizing] * {
 }
 
 /* Full-document preview */
+/* Rendered page: Geist 16/1.7 per DESIGN.md. Mono is the source's voice. */
 .latex-preview {
   color: var(--body);
-  font-size: 14px;
-  line-height: 1.6;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 16px;
+  line-height: 1.7;
+  font-family: var(--font-geist), "Geist", ui-sans-serif, sans-serif;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -4327,12 +4345,21 @@ body[data-pane-resizing] * {
 
 .latex-preview h1,
 .latex-preview h2,
-.latex-preview h3 {
+.latex-preview h3,
+.latex-preview h4 {
   color: var(--ink);
   font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1.2;
   margin: 0 0 0.6em;
+}
+
+.latex-preview > :is(h1, h2, h3, h4):not(:first-child) {
+  margin-top: 1.4em;
+}
+
+.latex-preview h4 {
+  font-size: 1rem;
 }
 
 .latex-preview h1 {
@@ -4372,8 +4399,13 @@ body[data-pane-resizing] * {
 }
 
 /* LaTeX syntax highlighting (ported from upstream Forge editor) */
+/* Mixed from two AA-checked tokens, so it stays readable in every theme. */
 .cm-latexCommand {
-  color: var(--focus-soft);
+  color: color-mix(in srgb, var(--focus) 60%, var(--body-mid));
+}
+.cm-noteHeading {
+  color: var(--ink);
+  font-weight: 600;
 }
 .cm-latexStructure {
   color: var(--focus);

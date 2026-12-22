@@ -1,5 +1,16 @@
 const OPEN_PREFERENCES_EVENT = "vimtex:open-preferences";
 const OPEN_NOTE_IMPORT_EVENT = "vimtex:open-note-import";
+const OPEN_SHARE_EVENT = "vimtex:open-share";
+
+export function openShare(): void {
+  window.dispatchEvent(new CustomEvent(OPEN_SHARE_EVENT));
+}
+
+export function subscribeOpenShare(handler: () => void): () => void {
+  const listener = () => handler();
+  window.addEventListener(OPEN_SHARE_EVENT, listener);
+  return () => window.removeEventListener(OPEN_SHARE_EVENT, listener);
+}
 
 export function openPreferences(): void {
   window.dispatchEvent(new CustomEvent(OPEN_PREFERENCES_EVENT));

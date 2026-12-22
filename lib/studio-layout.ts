@@ -12,10 +12,30 @@ export const STUDIO_SPLIT_DEFAULTS: StudioSplitLayout = {
 };
 
 export const STUDIO_SPLIT_LIMITS = {
-  previewWidth: { min: 260, max: 640 },
+  previewWidth: { min: 260, max: 960 },
   previewMobileHeight: { min: 160, max: 500 },
   editorMin: 280,
 } as const;
+
+/** The old fixed default was saved for everyone, so 400 means "never resized". */
+const LEGACY_DEFAULT_PREVIEW_WIDTH = 400;
+
+/** Two fifths of the window: room for the rendered page next to the source. */
+export function defaultStudioPreviewWidth(viewportWidth: number): number {
+  return clamp(Math.round(viewportWidth * 0.42), 320, 760);
+}
+
+export function resolveStudioPreviewWidth(
+  saved: number,
+  viewportWidth: number,
+): number {
+  return clampStudioPreviewWidth(
+    saved === LEGACY_DEFAULT_PREVIEW_WIDTH
+      ? defaultStudioPreviewWidth(viewportWidth)
+      : saved,
+    viewportWidth,
+  );
+}
 
 const STORAGE_KEYS: Record<keyof StudioSplitLayout, string> = {
   previewWidth: `${STORAGE_PREFIX}previewWidth`,

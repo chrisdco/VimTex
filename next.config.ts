@@ -39,13 +39,23 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     const origin = process.env.ROOM_SERVICE_ORIGIN?.replace(/\/$/, "");
-    if (!origin) return [];
     return {
       beforeFiles: [
+        // Room links get their own link-preview text while both pages stay
+        // static: served from the CDN, no function call per visit.
         {
-          source: "/api/rooms/:path*",
-          destination: `${origin}/api/rooms/:path*`,
+          source: "/",
+          has: [{ type: "query" as const, key: "room" }],
+          destination: "/shared",
         },
+        ...(origin
+          ? [
+              {
+                source: "/api/rooms/:path*",
+                destination: `${origin}/api/rooms/:path*`,
+              },
+            ]
+          : []),
       ],
     };
   },
