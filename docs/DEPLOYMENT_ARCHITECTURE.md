@@ -35,6 +35,18 @@ Vercel  ──rewrite /api/rooms/:path*─────────────�
 
 **Local:** `npm run dev` / `npm start` = Node full stack. `npm run dev:cf` = Wrangler `:8787` + `next dev :3000` with rewrite + WS URL (copy `workers/collab/.dev.vars.example` to `.dev.vars` first). `npm run smoke:cf` runs the Worker under its production config and exercises real rooms. Staging and production use **separate Durable Object namespaces**.
 
+**Launch steps, in order** (from any machine with this repo; nothing depends on the laptop it was built on):
+
+1. `npm ci`, then `npx wrangler login`.
+2. `npm run deploy:collab:production`. Wrangler prints the Worker URL, `https://vimtex-collab.<account>.workers.dev`.
+3. Set the Worker secrets, each with `npx wrangler secret put <NAME> -c workers/collab/wrangler.jsonc --env production`:
+   - `ROOM_SECRET`: a long random string. Keep a copy; changing it invalidates existing view links.
+   - `ALLOWED_ORIGINS`: the exact site address, e.g. `https://your-app.vercel.app` (comma-separated for more).
+   - `AI_ADMISSION_SECRET` and `TURNSTILE_SECRET_KEY`: only for shared-key AI.
+4. On Vercel set `ROOM_SERVICE_ORIGIN` (the Worker URL), `NEXT_PUBLIC_COLLAB_WS_URL` (the same with `wss://`) and `NEXT_PUBLIC_HIDE_TTL_NEVER=1`. For shared-key AI also set `OPENROUTER_API_KEY`, `AI_ADMISSION_SECRET` (same value as the Worker), `AI_ADMISSION_ORIGIN` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. Redeploy: `NEXT_PUBLIC_*` values are fixed at build time.
+5. Open `<Worker URL>/healthz` and check `originsConfigured: true`. Then open one room in two browsers and check that text and names appear in both.
+6. Optional: add the GitHub Actions secrets `CF_API_TOKEN` and `CF_ACCOUNT_ID` so Worker changes on `main` deploy themselves. Without them that workflow skips.
+
 **Cutover:** new rooms on Cloudflare only. Old Node room links are not migrated. Export any local document you need to keep.
 
 Re-evaluate **OpenNext / all-in Cloudflare** only after the room Worker is stable ([#162](https://github.com/chrisdco/VimTex/issues/162)) — not as part of this launch.
