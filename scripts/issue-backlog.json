@@ -9,7 +9,7 @@
     "title": "Configure fork remotes and contribution workflow",
     "milestone": "M0 - Foundation and UI convergence",
     "labels": ["type:debt", "priority:P0", "area:platform", "area:docs", "size:XS"],
-    "body": "## Problem\nLocal origin may still point at boscochanam; ChrisDc777 fork should be the push/PR target.\n\n## Acceptance criteria\n- [ ] docs/CONTRIBUTING.md documents origin/upstream remotes\n- [ ] README links to planning docs\n- [ ] Team uses ChrisDc777/VimTex for issues and PRs\n\n**Estimate:** XS | **Priority:** P0"
+    "body": "## Problem\nLocal origin may still point at boscochanam; chrisdco fork should be the push/PR target.\n\n## Acceptance criteria\n- [ ] docs/CONTRIBUTING.md documents origin/upstream remotes\n- [ ] README links to planning docs\n- [ ] Team uses chrisdco/VimTex for issues and PRs\n\n**Estimate:** XS | **Priority:** P0"
   },
   {
     "title": "Cross-platform dev scripts and lockfile policy",

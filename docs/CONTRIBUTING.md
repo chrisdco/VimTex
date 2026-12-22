@@ -1,10 +1,10 @@
-# Contributing to VimTex (ChrisDc777 fork)
+# Contributing to VimTex (chrisdco fork)
 
 ## Repository layout
 
 | Remote | URL | Role |
 |--------|-----|------|
-| **origin** (target) | `https://github.com/ChrisDc777/VimTex` | Push, PRs, issues, releases |
+| **origin** (target) | `https://github.com/chrisdco/VimTex` | Push, PRs, issues, releases |
 | **upstream** | `https://github.com/boscochanam/VimTex` | Read-only reference |
 
 ## Branch strategy

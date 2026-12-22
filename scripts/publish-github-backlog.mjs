@@ -1,5 +1,5 @@
 /**
- * Publish VimTex roadmap milestones and issues to ChrisDc777/VimTex
+ * Publish VimTex roadmap milestones and issues to chrisdco/VimTex
  * Usage: node scripts/publish-github-backlog.mjs
  */
 import {
@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const REPO = "ChrisDc777/VimTex";
+const REPO = "chrisdco/VimTex";
 
 function gh(args) {
   return execSync(`gh ${args}`, { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();

@@ -51,7 +51,7 @@ Phased design for VimTex version history (checkpoints of the shared note text).
 ### Fork (Level E)
 
 - History panel **Fork** creates a new room with its own `editSecret` and opens `?room=&edit=`.
-- Account authorship remapping on claim-guest is stubbed (`remapSnapshotAuthorship`) until [#37](https://github.com/ChrisDc777/VimTex/issues/37) / [#78](https://github.com/ChrisDc777/VimTex/issues/78).
+- Account authorship remapping on claim-guest is stubbed (`remapSnapshotAuthorship`) until [#37](https://github.com/chrisdco/VimTex/issues/37) / [#78](https://github.com/chrisdco/VimTex/issues/78).
 
 ### Restore safety
 

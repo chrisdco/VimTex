@@ -1,8 +1,8 @@
 # VimTex — AI roadmap (Studio vs Forge)
 
 **Status:** Waves A–D Level A landed; #57 Level C shipped; #60 room prefs shipped  
-**Epics:** [#26](https://github.com/ChrisDc777/VimTex/issues/26) (M3 milestone), [#64](https://github.com/ChrisDc777/VimTex/issues/64) (Studio AI tracking root)  
-**Related:** Forge gate [#59](https://github.com/ChrisDc777/VimTex/issues/59), diff [#27](https://github.com/ChrisDc777/VimTex/issues/27), stream [#29](https://github.com/ChrisDc777/VimTex/issues/29), patches [#87](https://github.com/ChrisDc777/VimTex/issues/87)
+**Epics:** [#26](https://github.com/chrisdco/VimTex/issues/26) (M3 milestone), [#64](https://github.com/chrisdco/VimTex/issues/64) (Studio AI tracking root)  
+**Related:** Forge gate [#59](https://github.com/chrisdco/VimTex/issues/59), diff [#27](https://github.com/chrisdco/VimTex/issues/27), stream [#29](https://github.com/chrisdco/VimTex/issues/29), patches [#87](https://github.com/chrisdco/VimTex/issues/87)
 
 ## Product stance
 
