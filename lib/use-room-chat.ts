@@ -195,7 +195,8 @@ export function useRoomChat({
   useEffect(() => {
     const el = listRef.current;
     if (!el || !stickBottom) return;
-    el.scrollTop = el.scrollHeight;
+    // An empty chat reads from the top; only a conversation sticks to its end.
+    el.scrollTop = messages.length > 0 ? el.scrollHeight : 0;
   }, [messages, busy, open, stickBottom, error, streamingText, pendingEdit]);
 
   /** Live selection chip for Studio when the editor has a non-empty range. */

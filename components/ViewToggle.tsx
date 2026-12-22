@@ -25,7 +25,10 @@ export function ViewToggle({ value, onChange }: ViewToggleProps) {
       <button
         type="button"
         className="vt-segment__divider"
-        aria-label={isLive ? "Switch to split view" : "Switch to live view"}
+        // Pointer shortcut only: Live / Split already cover keyboard and screen
+        // readers, so keep this 1px hairline out of the tab order.
+        tabIndex={-1}
+        aria-hidden="true"
         onClick={() => onChange(isLive ? "split" : "realtime")}
       />
       <button

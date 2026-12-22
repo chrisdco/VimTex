@@ -10,9 +10,11 @@ import { openNoteImport, subscribeOpenPreferences } from "@/lib/ui-events";
 import type { UiVariant } from "@/lib/ui-variant";
 import type { RecentRoom } from "@/lib/recent-rooms";
 import type { NewRoomOptions } from "@/lib/types";
-import { PreferencesDialog } from "@/components/PreferencesDialog";
+import {
+  EnhancedPreferencesDrawer,
+  PreferencesDialog,
+} from "@/components/lazy-dialogs";
 import { useStudioExperience } from "@/lib/use-studio-experience";
-import dynamic from "next/dynamic";
 import {
   MenuBlankIcon,
   MenuCopyIcon,
@@ -23,14 +25,6 @@ import {
   MenuPrefsIcon,
   MenuTemplateIcon,
 } from "@/components/menu-icons";
-
-const EnhancedPreferencesDrawer = dynamic(
-  () =>
-    import("@/components/studio/enhanced/EnhancedPreferencesDrawer").then(
-      (m) => ({ default: m.EnhancedPreferencesDrawer }),
-    ),
-  { ssr: false },
-);
 
 type StudioMenuProps = {
   note: string;

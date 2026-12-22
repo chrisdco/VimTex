@@ -447,6 +447,7 @@ export function RoomHistoryPanel({
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="Name this version…"
+              aria-label="Version name"
               className="vt-history-panel__label-input"
               disabled={busy}
               onKeyDown={(e) => {

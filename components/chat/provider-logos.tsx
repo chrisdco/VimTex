@@ -13,9 +13,9 @@ type LogoProps = {
 
 const BRAND = {
   openrouter: "#C8FF00",
-  opencode: "#F1ECEC",
-  /** OpenAI mark as white on Studio chrome (not brand green). */
-  openai: "#FFFFFF",
+  /** Monochrome marks: ink, so they show on light and dark themes alike. */
+  opencode: "var(--ink)",
+  openai: "var(--ink)",
   claude: "#D97757",
   deepseek: "#4D6BFE",
 } as const;

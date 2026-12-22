@@ -158,7 +158,13 @@ export function authorizeRoom(
   }
   const stored = meta.editSecretHash || meta.editSecretLegacy;
   if (!stored) {
-    return { ok: true, role: "legacy" };
+    // Worker rooms are always claimed through POST /capabilities first. An
+    // unclaimed id would otherwise be an open room that never expires.
+    return {
+      ok: false,
+      status: 403,
+      error: "This room has not been created yet. Open it from the app.",
+    };
   }
   if (verifyEditSecret(creds.edit, stored)) {
     return { ok: true, role: "edit" };

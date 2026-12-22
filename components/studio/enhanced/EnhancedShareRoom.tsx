@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Check,
   Eye,
@@ -20,6 +20,7 @@ import {
 import { writeRoomToLocation } from "@/lib/collab";
 import type { RoomMetaPublic } from "@/lib/room-meta";
 import { notify } from "@/lib/toasts";
+import { subscribeOpenShare } from "@/lib/ui-events";
 
 type ShareView = "options" | "link" | "settings" | null;
 
@@ -48,6 +49,7 @@ export function EnhancedShareRoom({
   const [busy, setBusy] = useState(false);
 
   const close = useCallback(() => setView(null), []);
+  useEffect(() => subscribeOpenShare(() => setView("options")), []);
 
   const copyHref = async (href: string, kind: "edit" | "view") => {
     try {
@@ -136,7 +138,12 @@ export function EnhancedShareRoom({
         )}
       </DockItem>
 
-      <MorphingModal viewId={view} onClose={close} placement="bottom">
+      <MorphingModal
+        viewId={view}
+        onClose={close}
+        placement="bottom"
+        ariaLabel={view === "settings" ? "Room settings" : "Share room"}
+      >
         {view === "options" ? (
           <ShareOptions
             busy={busy}
@@ -197,6 +204,7 @@ function ShareOptions({
         <ShareRow
           icon={SquarePen}
           label="Copy edit link"
+          autoFocus
           disabled={busy}
           onClick={onCopyEdit}
         />
@@ -245,13 +253,13 @@ function ShareLinkReady({
         readOnly
         value={href}
         aria-label={kind === "view" ? "View-only room URL" : "Edit room URL"}
-        className="mb-4 w-full truncate rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 font-mono text-xs text-ink outline-none focus:border-white/20"
+        className="mb-4 w-full truncate rounded-2xl border border-ink/[0.08] bg-ink/[0.04] px-3.5 py-2.5 font-mono text-xs text-ink outline-none focus:border-ink/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
         onFocus={(e) => e.currentTarget.select()}
       />
       <div className="flex gap-2">
         <button
           type="button"
-          className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-white/[0.06] text-sm font-medium text-ink hover:bg-white/[0.1]"
+          className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-ink/[0.06] text-sm font-medium text-ink hover:bg-ink/[0.1]"
           onClick={onBack}
         >
           Back
@@ -282,7 +290,7 @@ function ShareHeader({
         type="button"
         onClick={onClose}
         aria-label="Close"
-        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-mute hover:bg-white/[0.06]"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-mute hover:bg-ink/[0.06]"
       >
         ×
       </button>
@@ -294,21 +302,25 @@ function ShareRow({
   icon: Icon,
   label,
   disabled,
+  autoFocus,
   onClick,
 }: {
   icon: LucideIcon;
   label: string;
   disabled?: boolean;
+  /** Initial focus when the share sheet opens (read by useDialogFocus). */
+  autoFocus?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       disabled={disabled}
+      data-autofocus={autoFocus || undefined}
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-2xl bg-white/[0.045] px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-45"
+      className="flex w-full items-center gap-3 rounded-2xl bg-ink/[0.045] px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:bg-ink/[0.08] disabled:cursor-not-allowed disabled:opacity-45"
     >
-      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-ink">
+      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-ink/[0.06] text-ink">
         <Icon className="size-4" strokeWidth={1.75} aria-hidden />
       </span>
       {label}

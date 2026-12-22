@@ -275,23 +275,24 @@ test.describe("VimTex UX shell", () => {
     expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(viewport!.width + 1);
   });
 
-  test("mobile header brand is centered", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "mobile", "mobile-only brand centering");
+  // The brand used to be absolutely centred on phones, but Share + TeX + menu
+  // are wider than half a phone header and slid underneath it (DESIGN_PASS §3).
+  test("mobile header brand does not overlap the actions", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "mobile-only header layout");
 
     await openSheet(page);
 
     const brand = page.locator(".vt-header__brand");
-    const header = page.locator(".vt-header");
+    const nav = page.locator(".vt-header__nav");
     await expect(brand).toBeVisible();
 
     const brandBox = await brand.boundingBox();
-    const headerBox = await header.boundingBox();
+    const navBox = await nav.boundingBox();
     expect(brandBox).toBeTruthy();
-    expect(headerBox).toBeTruthy();
-
-    const brandCenter = brandBox!.x + brandBox!.width / 2;
-    const headerCenter = headerBox!.x + headerBox!.width / 2;
-    expect(Math.abs(brandCenter - headerCenter)).toBeLessThan(8);
+    expect(navBox).toBeTruthy();
+    expect(brandBox!.x + brandBox!.width).toBeLessThanOrEqual(navBox!.x);
   });
 
   test("desktop workspace does not scroll horizontally with right pane open", async ({

@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   clampStudioPreviewMobileHeight,
   clampStudioPreviewWidth,
+  defaultStudioPreviewWidth,
   loadStudioSplitLayout,
+  resolveStudioPreviewWidth,
   saveStudioSplitLayout,
   STUDIO_SPLIT_DEFAULTS,
   type StudioSplitLayout,
@@ -22,7 +24,7 @@ export function useStudioSplitLayout(enabled: boolean) {
     };
     const loaded = loadStudioSplitLayout();
     setLayout({
-      previewWidth: clampStudioPreviewWidth(
+      previewWidth: resolveStudioPreviewWidth(
         loaded.previewWidth,
         viewportRef.current.width,
       ),
@@ -87,7 +89,7 @@ export function useStudioSplitLayout(enabled: boolean) {
     setLayout((current) => ({
       ...current,
       previewWidth: clampStudioPreviewWidth(
-        STUDIO_SPLIT_DEFAULTS.previewWidth,
+        defaultStudioPreviewWidth(viewportRef.current.width),
         viewportRef.current.width,
       ),
     }));

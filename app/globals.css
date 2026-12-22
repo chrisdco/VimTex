@@ -14,7 +14,7 @@
   --ink-hover: #f4f5f7;
   --body: #b4b8be;
   --body-mid: #8b9098;
-  --mute: #6e737a;
+  --mute: #85898f;
   --hairline: #2a2d32;
   --hairline-strong: #35383f;
   --on-primary: #111214;
@@ -1763,13 +1763,10 @@ body[data-pane-resizing] * {
     min-height: var(--touch-min);
   }
 
+  /* Brand sits in the row (not centred over it): Share + TeX + menu are wider
+     than half a 375px phone and used to slide underneath a centred brand. */
   .vt-header__brand {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
     flex: none;
-    justify-content: center;
     min-width: 0;
     pointer-events: none;
   }
@@ -2536,7 +2533,7 @@ body[data-pane-resizing] * {
 }
 
 .vt-chat-math--error {
-  color: var(--danger, #b91c1c);
+  color: var(--error);
 }
 
 .vt-chat-inline-code {
@@ -2682,6 +2679,23 @@ body[data-pane-resizing] * {
   background: color-mix(in srgb, var(--warning) 7%, transparent);
   padding: 7px 10px;
   margin: 0 0 10px;
+}
+
+.vt-chat-empty__share {
+  margin-left: 6px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.vt-chat-empty__share:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .vt-chat-empty__suggestions {
@@ -2933,6 +2947,7 @@ body[data-pane-resizing] * {
 
 .vt-chat-model-picker {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 4px;
   padding: 4px 6px;
@@ -3987,6 +4002,12 @@ body[data-pane-resizing] * {
   display: none;
 }
 
+/* Items with overflow: hidden (the Live/Split segment) would otherwise shrink
+   to nothing on phones and sit under their neighbours; scroll instead. */
+.vt-toolbar > * {
+  flex-shrink: 0;
+}
+
 /* CodeMirror shell */
 .cm-editor {
   height: 100%;
@@ -4278,11 +4299,12 @@ body[data-pane-resizing] * {
 }
 
 /* Full-document preview */
+/* Rendered page: Geist 16/1.7 per DESIGN.md. Mono is the source's voice. */
 .latex-preview {
   color: var(--body);
-  font-size: 14px;
-  line-height: 1.6;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 16px;
+  line-height: 1.7;
+  font-family: var(--font-geist), "Geist", ui-sans-serif, sans-serif;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -4323,12 +4345,21 @@ body[data-pane-resizing] * {
 
 .latex-preview h1,
 .latex-preview h2,
-.latex-preview h3 {
+.latex-preview h3,
+.latex-preview h4 {
   color: var(--ink);
   font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1.2;
   margin: 0 0 0.6em;
+}
+
+.latex-preview > :is(h1, h2, h3, h4):not(:first-child) {
+  margin-top: 1.4em;
+}
+
+.latex-preview h4 {
+  font-size: 1rem;
 }
 
 .latex-preview h1 {
@@ -4368,8 +4399,13 @@ body[data-pane-resizing] * {
 }
 
 /* LaTeX syntax highlighting (ported from upstream Forge editor) */
+/* Mixed from two AA-checked tokens, so it stays readable in every theme. */
 .cm-latexCommand {
-  color: var(--focus-soft);
+  color: color-mix(in srgb, var(--focus) 60%, var(--body-mid));
+}
+.cm-noteHeading {
+  color: var(--ink);
+  font-weight: 600;
 }
 .cm-latexStructure {
   color: var(--focus);
@@ -4688,6 +4724,7 @@ body[data-pane-resizing] * {
   flex: 1;
   padding: 10px 12px 12px;
   gap: 8px;
+  container-type: inline-size;
 }
 
 .vt-history-panel__mode {
@@ -4734,7 +4771,7 @@ body[data-pane-resizing] * {
 }
 
 .vt-history-panel__error {
-  color: var(--danger, #ee6352);
+  color: var(--error);
 }
 
 .vt-history-panel__create {
@@ -4780,6 +4817,15 @@ body[data-pane-resizing] * {
 }
 
 @media (max-width: 767px) {
+  .vt-history-panel__body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(140px, 38%) minmax(0, 1fr);
+  }
+}
+
+/* A narrow (resized) desktop panel stacks too, instead of squeezing the
+   timeline into a one-word-per-line column. */
+@container (max-width: 400px) {
   .vt-history-panel__body {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(140px, 38%) minmax(0, 1fr);
@@ -5272,3 +5318,30 @@ div[class*="go"] > div.vt-toast-confirm-host {
   }
 }
 
+
+/* Touch screens: the inset segmented pills (28px) and 32px icon buttons are
+   easy to miss with a thumb. Same look, a little taller. */
+@media (pointer: coarse) {
+  .ui-studio .vt-segment {
+    --touch-min: 44px;
+  }
+
+  .vt-prefs-dialog__close,
+  .vt-touch-icon {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .vt-chat-icon-btn,
+  .vt-chat-send {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .vt-chat-send {
+    width: 40px;
+    height: 40px;
+  }
+}

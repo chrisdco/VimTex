@@ -48,6 +48,7 @@ export function EnhancedNoteBloom({ note, disabled }: EnhancedNoteBloomProps) {
       columns={3}
       placement="below"
       disabled={disabled}
+      triggerLabelClassName="hidden sm:inline"
       triggerIcon={<ArrowDownUp className="size-3.5 opacity-80" aria-hidden />}
       triggerClassName="vt-pill vt-pill--ghost !h-auto min-h-8 border-hairline bg-transparent px-2.5"
       onSelect={(id) => {

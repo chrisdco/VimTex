@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { createPortal } from "react-dom";
 import { SafeSvg } from "@/components/SafeSvg";
 import {
@@ -213,12 +214,16 @@ export function CommandPalette({
     el?.scrollIntoView({ block: "nearest" });
   }, [activeIndex]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, dialogRef);
+
   if (!open) return null;
 
 
   const palette = (
     <div
       className="vt-overlay fixed inset-0 z-[70] flex items-start justify-center px-4 pt-[max(5vh,var(--header-h))]"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={paletteLabel}

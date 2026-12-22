@@ -309,8 +309,8 @@ export function ChatModelPicker({
       ref={rootRef}
       className={
         variant === "studio"
-          ? "relative shrink-0 vt-chat-model-picker-wrap--studio"
-          : "relative shrink-0"
+          ? "relative min-w-0 vt-chat-model-picker-wrap--studio"
+          : "relative min-w-0"
       }
     >
       <button

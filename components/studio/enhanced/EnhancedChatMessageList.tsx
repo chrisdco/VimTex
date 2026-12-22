@@ -10,6 +10,7 @@ import { AiReplyMeta } from "@/components/chat/AiReplyMeta";
 import { ChatContextAttachment } from "@/components/chat/ChatContextChip";
 import { RefreshIcon } from "@/components/chat/icons";
 import { DEFAULT_AI_AGENT } from "@/lib/ai-agents";
+import { openShare } from "@/lib/ui-events";
 import { EnhancedAiDiffProposal } from "@/components/studio/enhanced/EnhancedAiDiffProposal";
 import { EnhancedChatMessageActions } from "@/components/studio/enhanced/EnhancedChatMessageActions";
 import { EnhancedStreamingReply } from "@/components/studio/enhanced/EnhancedStreamingReply";
@@ -87,16 +88,22 @@ export function EnhancedChatMessageList({
         {messages.length === 0 ? (
           <div className="vt-chat-empty">
             <p className="vt-chat-empty__title">Message the room</p>
-            <p className="vt-chat-empty__subtitle">
-              {emptySubtitle ??
-                (canMutateViaAi
-                  ? "Mention @vimothy to edit the note"
-                  : "Mention @vimothy for suggestions (Forge won’t change the note)")}
-            </p>
+            {/* The line under the composer already explains @vimothy. */}
+            {emptySubtitle ? (
+              <p className="vt-chat-empty__subtitle">{emptySubtitle}</p>
+            ) : null}
             {peerCount != null && peerCount <= 1 ? (
               <p className="vt-chat-empty__waiting">
-                You&apos;re the only one here — share the room link to invite
-                teammates.
+                You&apos;re the only one here.
+                {readOnly ? null : (
+                  <button
+                    type="button"
+                    className="vt-chat-empty__share"
+                    onClick={openShare}
+                  >
+                    Share the room
+                  </button>
+                )}
               </p>
             ) : null}
             <div className="vt-chat-empty__suggestions">

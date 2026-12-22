@@ -2,9 +2,10 @@
 // beui.dev/components/motion/drawer
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { EASE_OUT, SPRING_PANEL } from "@/components/beui/lib/ease";
 import { cn } from "@/components/beui/lib/utils";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 
 export interface DrawerProps {
   open: boolean;
@@ -31,6 +32,8 @@ export function Drawer({
   dismissable = true,
 }: DrawerProps) {
   const reduce = useReducedMotion();
+  const panelRef = useRef<HTMLElement>(null);
+  useDialogFocus(open, panelRef);
 
   useEffect(() => {
     if (!open) return;
@@ -55,7 +58,7 @@ export function Drawer({
           <motion.button
             type="button"
             aria-label="Close"
-            tabIndex={dismissable ? 0 : -1}
+            tabIndex={-1}
             onClick={() => dismissable && onOpenChange(false)}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -67,6 +70,7 @@ export function Drawer({
             )}
           />
           <motion.aside
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-label={ariaLabel}

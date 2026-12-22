@@ -15,7 +15,19 @@ export function loadEditorMode(): EditorMode {
   } catch {
     // ignore
   }
-  return DEFAULT_EDITOR_MODE;
+  return isTouchOnlyDevice() ? "standard" : DEFAULT_EDITOR_MODE;
+}
+
+/** Phones have no Esc key, so Vim's NORMAL mode is a trap there. */
+function isTouchOnlyDevice(): boolean {
+  try {
+    return (
+      window.matchMedia("(pointer: coarse)").matches &&
+      !window.matchMedia("(any-pointer: fine)").matches
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function saveEditorMode(mode: EditorMode): void {

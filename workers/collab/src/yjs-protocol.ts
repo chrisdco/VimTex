@@ -14,6 +14,41 @@ export type SocketAttachment = {
   awarenessIds: number[];
 };
 
+/**
+ * Presence lives apart from the note, so a cursor renewal that wakes a
+ * hibernated room doesn't read the whole note back from storage.
+ */
+export function createRoomAwareness(): awarenessProtocol.Awareness {
+  const awareness = new awarenessProtocol.Awareness(new Y.Doc());
+  // The built-in 3s timer would keep the object awake (and billed) while any
+  // tab is open. Clients renew their own state; closes remove it.
+  clearInterval(
+    (awareness as unknown as { _checkInterval: ReturnType<typeof setInterval> })
+      ._checkInterval,
+  );
+  awareness.setLocalState(null);
+  return awareness;
+}
+
+/**
+ * Client ids a socket speaks for after an update. Returns the same array when
+ * nothing changed. The sender owns what it announced; a reconnect moves the id
+ * off the old socket so that socket's late close can't clear live presence.
+ */
+export function nextAwarenessIds(
+  current: number[],
+  isSender: boolean,
+  announced: number[],
+  removed: number[],
+): number[] {
+  const drop = isSender ? removed : announced.concat(removed);
+  const kept = current.filter((id) => !drop.includes(id));
+  const gained = isSender ? announced.filter((id) => !kept.includes(id)) : [];
+  return kept.length === current.length && gained.length === 0
+    ? current
+    : kept.concat(gained);
+}
+
 export function createRoomDoc(): Y.Doc {
   return new Y.Doc({ gc: true });
 }
@@ -58,10 +93,11 @@ export function encodeCodemirror(text: string): Uint8Array {
 }
 
 export function handleIncoming(
-  doc: Y.Doc,
+  getDoc: () => Y.Doc,
   awareness: awarenessProtocol.Awareness,
   message: Uint8Array,
   role: SocketRole,
+  sender: unknown = null,
 ): Uint8Array | null {
   const encoder = encoding.createEncoder();
   const decoder = decoding.createDecoder(message);
@@ -74,7 +110,7 @@ export function handleIncoming(
           encoding.writeVarUint(encoder, MESSAGE_SYNC);
           syncProtocol.writeSyncStep2(
             encoder,
-            doc,
+            getDoc(),
             decoding.readVarUint8Array(decoder),
           );
           if (encoding.length(encoder) > 1) {
@@ -84,7 +120,7 @@ export function handleIncoming(
         return null;
       }
       encoding.writeVarUint(encoder, MESSAGE_SYNC);
-      syncProtocol.readSyncMessage(decoder, encoder, doc, null);
+      syncProtocol.readSyncMessage(decoder, encoder, getDoc(), null);
       if (encoding.length(encoder) > 1) {
         return encoding.toUint8Array(encoder);
       }
@@ -94,7 +130,7 @@ export function handleIncoming(
       awarenessProtocol.applyAwarenessUpdate(
         awareness,
         decoding.readVarUint8Array(decoder),
-        null,
+        sender,
       );
       return null;
     }

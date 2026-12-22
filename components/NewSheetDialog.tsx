@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import {
   getAllTemplates,
   removeCustomTemplate,
@@ -45,6 +46,9 @@ export function NewSheetDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, dialogRef);
+
   if (!open) return null;
 
   const handleDelete = (id: string) => {
@@ -54,6 +58,7 @@ export function NewSheetDialog({
   return (
     <div
       className="vt-overlay fixed inset-0 z-[80] flex items-center justify-center bg-canvas/80 px-4 backdrop-blur-sm"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}

@@ -2,10 +2,11 @@
 // beui.dev/components/motion/morphing-modal
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { EASE_OUT, SPRING_PANEL } from "@/components/beui/lib/ease";
 import { cn } from "@/components/beui/lib/utils";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 
 export interface MorphingModalProps {
   /** Which view is currently shown. `null` closes the modal. */
@@ -15,6 +16,8 @@ export interface MorphingModalProps {
   /** "bottom" anchors to the viewport bottom (mobile-like). "center" centers vertically. */
   placement?: "bottom" | "center";
   className?: string;
+  /** Accessible name for the dialog. */
+  ariaLabel?: string;
 }
 
 /**
@@ -27,15 +30,20 @@ export function MorphingModal({
   children,
   placement = "bottom",
   className,
+  ariaLabel,
 }: MorphingModalProps) {
   const open = viewId !== null;
   const reduce = useReducedMotion();
   const enterY = reduce ? 0 : placement === "bottom" ? 40 : 20;
   const enterScale = reduce ? 1 : 0.97;
-  const [mounted, setMounted] = useState(false);
+  const [host, setHost] = useState<Element | null>(null);
+  const mounted = host !== null;
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open && mounted, panelRef);
 
   useEffect(() => {
-    setMounted(true);
+    // Inside .ui-studio so the panel picks up the active colour theme.
+    setHost(document.querySelector(".ui-studio") ?? document.body);
   }, []);
 
   useEffect(() => {
@@ -52,7 +60,7 @@ export function MorphingModal({
     };
   }, [open, onClose]);
 
-  if (!mounted) return null;
+  if (!host) return null;
 
   return createPortal(
     <AnimatePresence>
@@ -66,7 +74,8 @@ export function MorphingModal({
         >
           <motion.button
             type="button"
-            aria-label="Close modal"
+            aria-label="Close dialog"
+            tabIndex={-1}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -77,9 +86,11 @@ export function MorphingModal({
 
           <motion.div
             key="panel"
+            ref={panelRef}
             layout
             role="dialog"
             aria-modal="true"
+            aria-label={ariaLabel}
             initial={{ opacity: 0, y: enterY, scale: enterScale }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{
@@ -90,8 +101,8 @@ export function MorphingModal({
             }}
             transition={SPRING_PANEL}
             className={cn(
-              // Near-black card like beUI dark demos — darker than Studio canvas-elevated.
-              "pointer-events-auto relative w-full max-w-sm overflow-visible rounded-3xl border border-white/[0.08] bg-[#0b0b0d] text-ink shadow-[0_24px_80px_rgba(0,0,0,0.65)] will-change-transform",
+              // Canvas, not canvas-elevated: near-black in dark themes like the beUI demos.
+              "pointer-events-auto relative w-full max-w-sm overflow-visible rounded-3xl border border-ink/[0.08] bg-canvas text-ink shadow-[0_24px_80px_rgba(0,0,0,0.4)] will-change-transform",
               className,
             )}
           >
@@ -139,6 +150,6 @@ export function MorphingModal({
         </div>
       ) : null}
     </AnimatePresence>,
-    document.body,
+    host,
   );
 }

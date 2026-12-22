@@ -301,6 +301,7 @@ export function ChatComposer({
                       ? "Message…  (/ for commands)"
                       : "Message…"
               }
+              aria-label="Chat message"
               enterKeyHint="send"
               className="vt-chat-composer__field"
               spellCheck={false}

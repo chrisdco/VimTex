@@ -1,15 +1,25 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { AppLoadingShell } from "@/components/shells/AppLoadingShell";
-import { StudioShell } from "@/components/shells/StudioShell";
-import { ForgeShell } from "@/components/shells/ForgeShell";
+import { preloadPanelsWhenIdle } from "@/components/lazy-dialogs";
 import {
   DEFAULT_UI_VARIANT,
   loadUiVariant,
   saveUiVariant,
   type UiVariant,
 } from "@/lib/ui-variant";
+
+const StudioShell = dynamic(
+  () => import("@/components/shells/StudioShell").then((m) => m.StudioShell),
+  { ssr: false, loading: () => <AppLoadingShell /> },
+);
+
+const ForgeShell = dynamic(
+  () => import("@/components/shells/ForgeShell").then((m) => m.ForgeShell),
+  { ssr: false, loading: () => <AppLoadingShell /> },
+);
 
 export function AppRoot() {
   const [hydrated, setHydrated] = useState(false);
@@ -18,6 +28,7 @@ export function AppRoot() {
   useEffect(() => {
     setUiVariant(loadUiVariant());
     setHydrated(true);
+    return preloadPanelsWhenIdle();
   }, []);
 
   const handleVariantChange = (variant: UiVariant) => {

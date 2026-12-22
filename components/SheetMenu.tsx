@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SafeSvg } from "@/components/SafeSvg";
-import { PreferencesDialog } from "@/components/PreferencesDialog";
+import { PreferencesDialog } from "@/components/lazy-dialogs";
 import { openNoteImport, subscribeOpenPreferences } from "@/lib/ui-events";
 import { exportAsMd, exportAsPdf, exportAsTex } from "@/lib/export";
 import { copyVimtexSourceToClipboard } from "@/lib/copy-note";

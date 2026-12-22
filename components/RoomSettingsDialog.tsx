@@ -106,13 +106,13 @@ export function RoomSettingsPanel({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="inline-flex h-7 w-7 items-center justify-center rounded-full text-mute hover:bg-white/[0.06]"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-full text-mute hover:bg-ink/[0.06]"
         >
           ×
         </button>
       </div>
       <p className="mb-4 text-sm leading-relaxed text-mute">
-        Optional PIN and absolute expiry (independent of idle GC).
+        Optional password and expiry. Idle rooms are still cleaned up on their own.
       </p>
 
       {loadError ? (
@@ -133,7 +133,7 @@ export function RoomSettingsPanel({
         id="room-settings-ttl-label"
         className="mb-1.5 text-xs font-medium uppercase tracking-[0.04em] text-mute"
       >
-        Time to live
+        Expires
       </p>
       <Select
         value={ttl}
@@ -143,16 +143,16 @@ export function RoomSettingsPanel({
       >
         <SelectTrigger
           aria-labelledby="room-settings-ttl-label"
-          className="rounded-2xl border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 text-ink hover:border-white/20 focus-visible:ring-white/15"
+          className="rounded-2xl border-ink/[0.08] bg-ink/[0.04] px-3.5 py-2.5 text-ink hover:border-ink/20 focus-visible:ring-ink/15"
         >
           <SelectValue placeholder="Choose expiry" />
         </SelectTrigger>
-        <SelectContent className="border-white/[0.08] bg-[#121214] shadow-[0_16px_40px_rgba(0,0,0,0.55)]">
+        <SelectContent className="border-ink/[0.08] bg-canvas-elevated shadow-[0_16px_40px_rgba(0,0,0,0.35)]">
           {roomTtlOptions(meta).map((opt) => (
             <SelectItem
               key={opt.value}
               value={opt.value}
-              className="rounded-xl text-mute hover:bg-white/[0.08] hover:text-ink [[aria-selected=true]]:bg-white/[0.1] [[aria-selected=true]]:text-ink"
+              className="rounded-xl text-mute hover:bg-ink/[0.08] hover:text-ink [[aria-selected=true]]:bg-ink/[0.1] [[aria-selected=true]]:text-ink"
             >
               {opt.label}
             </SelectItem>
@@ -176,7 +176,7 @@ export function RoomSettingsPanel({
           if (e.target.value) setClearPassword(false);
         }}
         placeholder="Leave blank to keep current"
-        className="mb-3 w-full rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-mute/70 focus:border-white/20 disabled:opacity-45"
+        className="mb-3 w-full rounded-2xl border border-ink/[0.08] bg-ink/[0.04] px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-mute/70 focus:border-ink/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-45"
         disabled={busy || clearPassword}
       />
 
@@ -190,7 +190,7 @@ export function RoomSettingsPanel({
               if (e.target.checked) setPassword("");
             }}
             disabled={busy}
-            className="size-3.5 rounded border-white/20"
+            className="size-3.5 rounded border-ink/20"
           />
           Remove password
         </label>
@@ -202,7 +202,7 @@ export function RoomSettingsPanel({
         {onBack ? (
           <button
             type="button"
-            className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-white/[0.06] text-sm font-medium text-ink hover:bg-white/[0.1]"
+            className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-ink/[0.06] text-sm font-medium text-ink hover:bg-ink/[0.1]"
             onClick={onBack}
             disabled={busy}
           >
@@ -211,7 +211,7 @@ export function RoomSettingsPanel({
         ) : (
           <button
             type="button"
-            className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-white/[0.06] text-sm font-medium text-ink hover:bg-white/[0.1]"
+            className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-ink/[0.06] text-sm font-medium text-ink hover:bg-ink/[0.1]"
             onClick={onClose}
             disabled={busy}
           >
@@ -245,7 +245,11 @@ export function RoomSettingsDialog({
   onSaved,
 }: RoomSettingsDialogProps) {
   return (
-    <MorphingModal viewId={open ? "settings" : null} onClose={onClose}>
+    <MorphingModal
+      viewId={open ? "settings" : null}
+      onClose={onClose}
+      ariaLabel="Room settings"
+    >
       <RoomSettingsPanel
         roomId={roomId}
         active={open}

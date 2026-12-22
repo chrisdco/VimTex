@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useRef, useCallback, useEffect, useState } from "react";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { useWorkspace } from "@/components/workspace/WorkspaceContext";
 import {
   createRoomSnapshot,
@@ -42,6 +43,9 @@ export function RoomSnapshotsDialog({
     setLabel("");
     void refresh();
   }, [open, refresh]);
+
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, dialogRef);
 
   if (!open) return null;
 
@@ -122,6 +126,7 @@ export function RoomSnapshotsDialog({
     >
       <div
         className="flex max-h-[min(80vh,32rem)] w-full max-w-md flex-col rounded-lg border border-hairline bg-[color:var(--canvas)] p-4 shadow-xl"
+        ref={dialogRef}
         role="dialog"
         aria-labelledby="room-snapshots-title"
         onPointerDown={(e) => e.stopPropagation()}
@@ -163,7 +168,7 @@ export function RoomSnapshotsDialog({
         </div>
 
         {loadError ? (
-          <p className="mt-2 text-xs text-[color:var(--danger,#ee6352)]">{loadError}</p>
+          <p className="mt-2 text-xs text-error">{loadError}</p>
         ) : null}
 
         <ul className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto">

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useRef, useEffect, useId, useState } from "react";
+import { useDialogFocus } from "@/lib/use-dialog-focus";
 import {
   extractTemplateVariables,
   type SessionTemplate,
@@ -51,6 +52,9 @@ export function TemplateVariablesDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open && !!template, dialogRef);
+
   if (!open || !template) return null;
 
   const variables = extractTemplateVariables(template.content);
@@ -64,6 +68,7 @@ export function TemplateVariablesDialog({
   return (
     <div
       className="vt-overlay fixed inset-0 z-[80] flex items-center justify-center bg-canvas/80 px-4 backdrop-blur-sm"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -101,7 +106,7 @@ export function TemplateVariablesDialog({
                   setValues((prev) => ({ ...prev, [v]: e.target.value }))
                 }
                 placeholder={`{{${v}}}`}
-                className="mt-1 min-h-[var(--touch-min)] w-full rounded-[var(--radius-sm)] border border-hairline bg-canvas-soft px-3 py-2 text-base text-ink outline-none placeholder:text-mute focus:border-body-mid focus:shadow-[var(--glow-breeze)]"
+                className="mt-1 min-h-[var(--touch-min)] w-full rounded-[var(--radius-sm)] border border-hairline bg-canvas-soft px-3 py-2 text-base text-ink outline-none placeholder:text-mute focus:border-body-mid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
                 spellCheck={false}
               />
             </label>

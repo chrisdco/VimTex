@@ -35,6 +35,7 @@ export default {
         ok: true,
         service: "vimtex-collab",
         version: env.WORKER_VERSION || "dev",
+        originsConfigured: Boolean(env.ALLOWED_ORIGINS?.trim()),
       });
     }
 

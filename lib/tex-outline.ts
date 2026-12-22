@@ -51,6 +51,10 @@ const LEVEL_RANK: Record<OutlineLevel, number> = {
 const SECTION_RE =
   /^\\(part|chapter|section|subsection|subsubsection)\*?(?=[\s{\[])/;
 
+/** `# Heading` lines count too — same mapping as the LaTeX export. */
+const ATX_RE = /^(#{1,6})\s+(.+)$/;
+const ATX_LEVELS: OutlineLevel[] = ["section", "subsection", "subsubsection"];
+
 const TODO_MACRO_RE = /\\todo\*?\s*(?:\[[^\]]*\])?\s*\{/gi;
 
 const MAX_TITLE = 120;
@@ -127,6 +131,13 @@ function findSectionAt(
   code: string,
 ): { level: OutlineLevel; title: string } | null {
   const trimmed = code.trimStart();
+  const atx = ATX_RE.exec(code.trimEnd());
+  if (atx) {
+    return {
+      level: ATX_LEVELS[Math.min(atx[1]!.length, ATX_LEVELS.length) - 1]!,
+      title: truncate(atx[2]!, MAX_TITLE),
+    };
+  }
   const m = SECTION_RE.exec(trimmed);
   if (!m) return null;
   const level = m[1] as OutlineLevel;
