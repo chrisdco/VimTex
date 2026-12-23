@@ -33,3 +33,11 @@ export function day(time: number): string {
     year: "numeric",
   });
 }
+
+/** One true sentence for each role. The full table is on the People page. */
+export const ROLE_NOTES: Record<TeamRole, string> = {
+  owner: "Owners can do everything, including changing other owners and deleting the team.",
+  admin: "Admins manage people, rooms and settings, and can open every room.",
+  member: "Members see the rooms that are open to the team, and rooms shared with them.",
+  guest: "Guests see only the rooms shared with them, and no list of people.",
+};

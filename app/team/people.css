@@ -1,0 +1,137 @@
+/* Rooms, People, Activity and Settings. */
+
+.vt-team .vt-people-row {
+  grid-template-columns: minmax(0, 1fr) 88px 108px;
+}
+
+.vt-people-row > :last-child {
+  justify-self: end;
+}
+
+.vt-team-guest {
+  color: var(--warning);
+}
+
+.vt-team .vt-room-row {
+  grid-template-columns: minmax(0, 1fr) 150px 76px 84px;
+}
+
+.vt-room-row > span {
+  color: var(--body);
+  font-size: 13px;
+}
+
+.vt-room-row a {
+  font-weight: 500;
+}
+
+.vt-room-row a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A thousand rooms: only draw the rows on screen. */
+.vt-team-rooms > li {
+  /* Room for the focus ring, which skipping would cut off. */
+  margin: 0 -6px;
+  padding: 0 6px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+
+/* A long list of people stays inside the room's panel. */
+.vt-access {
+  max-height: 380px;
+  margin: 8px 0 16px;
+  overflow-y: auto;
+}
+
+.vt-activity-tools {
+  margin-bottom: 8px;
+}
+
+.vt-activity-tools > .vt-team-field {
+  flex: 1 1 150px;
+}
+
+.vt-activity-day {
+  margin: 28px 0;
+}
+
+.vt-activity-day h2 {
+  margin-bottom: 8px;
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.vt-activity-day li {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  padding: 7px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.vt-activity-day li span {
+  overflow-wrap: anywhere;
+}
+
+.vt-activity-day time {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.vt-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 8px 32px;
+  padding: 16px 0;
+}
+
+.vt-setting label {
+  font-weight: 500;
+}
+
+.vt-setting p {
+  max-width: 56ch;
+  color: var(--body);
+}
+
+.vt-setting-control {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.vt-setting-control .vt-team-status {
+  position: absolute;
+  top: 100%;
+  margin: 2px 0 0;
+}
+
+.vt-setting-ask {
+  padding: 0 0 16px;
+}
+
+@media (max-width: 760px) {
+  .vt-setting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vt-team .vt-people-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .vt-team .vt-room-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .vt-room-row > p {
+    grid-column: 1 / -1;
+  }
+
+  .vt-room-row > span:nth-of-type(2) {
+    display: none;
+  }
+}

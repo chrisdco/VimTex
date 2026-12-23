@@ -66,6 +66,33 @@ export function TeamApp({ teamId, section }: { teamId: string | null; section: s
     );
   }
 
+  // For example a guest whose time is up. There is nothing to put in a menu.
+  if (problem && !team) {
+    return (
+      <TeamFrame>
+        <main className="vt-team-start">
+          <Link href="/rooms" className="vt-brand vt-team-brand">
+            VimTex
+          </Link>
+          <div className="vt-team-stack">
+            <h1>{problem.status === 403 ? "You can’t open this team" : "The team didn’t load"}</h1>
+            <p className="vt-team-note" role="alert">
+              {problem.text}
+            </p>
+            <div className="vt-team-actions">
+              <button type="button" className="vt-team-btn" onClick={load}>
+                Try again
+              </button>
+              <Link href="/rooms" className="vt-team-btn vt-team-btn--quiet">
+                Go to your own rooms
+              </Link>
+            </div>
+          </div>
+        </main>
+      </TeamFrame>
+    );
+  }
+
   const shown = team ? SECTIONS.filter((s) => can(team.me.role, s.needs, team.settings)) : [];
   const current = shown.find((s) => s.id === section) ?? shown[0];
   return (

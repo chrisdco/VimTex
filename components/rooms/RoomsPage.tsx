@@ -206,7 +206,11 @@ export function RoomsPage() {
             <h1>Your rooms</h1>
             <p className="vt-rooms__intro">
               This list is kept in this browser only. There are no accounts, so
-              if you clear your browser data the list and its keys are gone.
+              if you clear your browser data the list and its keys are gone.{" "}
+              <Link href="/team" className="vt-rooms__teams">
+                Teams
+              </Link>{" "}
+              keep a shared list.
             </p>
           </div>
           <div className="vt-rooms__head-actions">
