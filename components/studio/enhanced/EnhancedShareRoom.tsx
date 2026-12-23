@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Check,
+  CodeXml,
   Eye,
   Link2,
   type LucideIcon,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import { DockItem } from "@/components/beui/motion/dock";
 import { MorphingModal } from "@/components/beui/motion/morphing-modal";
+import { EmbedPanel } from "@/components/connect/EmbedPanel";
 import { RoomSettingsPanel } from "@/components/RoomSettingsDialog";
 import {
   buildRoomUrl,
@@ -22,7 +24,7 @@ import type { RoomMetaPublic } from "@/lib/room-meta";
 import { notify } from "@/lib/toasts";
 import { subscribeOpenShare } from "@/lib/ui-events";
 
-type ShareView = "options" | "link" | "settings" | null;
+type ShareView = "options" | "link" | "embed" | "settings" | null;
 
 type EnhancedShareRoomProps = {
   roomId: string;
@@ -45,6 +47,7 @@ export function EnhancedShareRoom({
   const [view, setView] = useState<ShareView>(null);
   const [linkKind, setLinkKind] = useState<"edit" | "view">("edit");
   const [linkHref, setLinkHref] = useState<string | null>(null);
+  const [embedToken, setEmbedToken] = useState<string | null>(null);
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -119,6 +122,22 @@ export function EnhancedShareRoom({
     }
   };
 
+  const openEmbed = async () => {
+    setBusy(true);
+    try {
+      const { viewToken } = await ensureEdit(true);
+      if (!viewToken) throw new Error("View token missing");
+      setEmbedToken(viewToken);
+      setView("embed");
+    } catch (err) {
+      notify.error(
+        err instanceof Error ? err.message : "Could not make the embed code",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="relative inline-flex">
       <DockItem
@@ -150,6 +169,7 @@ export function EnhancedShareRoom({
             onClose={close}
             onCopyEdit={() => void openEditLink()}
             onCopyView={() => void openViewLink()}
+            onEmbed={() => void openEmbed()}
             onOpenSettings={() => setView("settings")}
           />
         ) : view === "link" && linkHref ? (
@@ -160,6 +180,15 @@ export function EnhancedShareRoom({
             onDone={close}
             onCopyAgain={() => void copyHref(linkHref, linkKind)}
           />
+        ) : view === "embed" && embedToken ? (
+          <div>
+            <ShareHeader title="Embed this note" onClose={close} />
+            <EmbedPanel
+              roomId={roomId}
+              viewToken={embedToken}
+              onBack={() => setView("options")}
+            />
+          </div>
         ) : view === "settings" ? (
           <RoomSettingsPanel
             roomId={roomId}
@@ -189,12 +218,14 @@ function ShareOptions({
   onClose,
   onCopyEdit,
   onCopyView,
+  onEmbed,
   onOpenSettings,
 }: {
   busy: boolean;
   onClose: () => void;
   onCopyEdit: () => void;
   onCopyView: () => void;
+  onEmbed: () => void;
   onOpenSettings: () => void;
 }) {
   return (
@@ -213,6 +244,12 @@ function ShareOptions({
           label="Copy view-only link"
           disabled={busy}
           onClick={onCopyView}
+        />
+        <ShareRow
+          icon={CodeXml}
+          label="Embed on a page…"
+          disabled={busy}
+          onClick={onEmbed}
         />
         <ShareRow
           icon={Settings2}
