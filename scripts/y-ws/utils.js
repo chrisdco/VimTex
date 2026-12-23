@@ -39,8 +39,10 @@ const idleGcTimers = new Map()
 /**
  * @type {{bindState: function(string,WSSharedDoc):void, writeState:function(string,WSSharedDoc):Promise<any>, provider: any}|null}
  */
-let persistence = null
-if (typeof persistenceDir === 'string' && persistenceDir.length > 0) {
+let persistence = globalThis.__vimtexYjsPersistence ?? null
+// The database can be open once, so the copies of this file that Next.js bundles
+// use the one server.mjs opened.
+if (!persistence && typeof persistenceDir === 'string' && persistenceDir.length > 0) {
   let LeveldbPersistence
   try {
     // Optional durable store — package is declared; fail clearly if install skipped.
@@ -68,6 +70,7 @@ if (typeof persistenceDir === 'string' && persistenceDir.length > 0) {
     },
     writeState: async (docName, ydoc) => {}
   }
+  globalThis.__vimtexYjsPersistence = persistence
 }
 
 /**

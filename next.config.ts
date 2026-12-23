@@ -20,6 +20,8 @@ function localLanHosts(): string[] {
 const nextConfig: NextConfig = {
   // Custom server binds 0.0.0.0; browsers use 127.0.0.1/LAN IPs for HMR websockets.
   allowedDevOrigins: localLanHosts(),
+  // Has a native part, which can't be bundled. Used when YPERSISTENCE is set.
+  serverExternalPackages: ["y-leveldb"],
   async headers() {
     return [
       {
