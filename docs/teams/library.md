@@ -41,7 +41,7 @@ page's shared time.
 ### People without the team
 
 Someone with a plain link has no session, so they don't get the team's macros: they see the
-command name in red. The share menu and the command palette then offer "Write \norm into the
+command name in red. The Share panel and the command palette then offer "Write \norm into the
 note". This puts the definitions the note uses at its end, as comments:
 
 ```

@@ -17,7 +17,7 @@ async function newTeam(request: APIRequestContext): Promise<string> {
 async function openTeamRoom(page: Page, team: string, text: string) {
   const made = await page.request.post(`/api/teams/${team}/rooms`, {
     headers: HEADERS,
-    data: { title: "Scratch" },
+    data: { title: "Scratch", linkPolicy: "view" },
   });
   const { room } = (await made.json()) as { room: { id: string } };
   await page.goto(`/?room=${room.id}&team=${team}`, { waitUntil: "domcontentloaded" });
@@ -26,6 +26,7 @@ async function openTeamRoom(page: Page, team: string, text: string) {
   await page.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText(text);
+  return room.id;
 }
 
 test.beforeEach(async ({ page }) => {
@@ -63,7 +64,7 @@ test("a macro defined in the library is drawn in a team room, and follows change
   await page.getByRole("button", { name: "Add 2 macros" }).click();
   await expect(page.getByRole("list", { name: "Macros" }).getByRole("listitem")).toHaveCount(3);
 
-  await openTeamRoom(page, team, "Let \\norm{x} be small.");
+  const room = await openTeamRoom(page, team, "Let \\norm{x} be small.");
   const drawn = page.locator(".cm-math-widget .katex, .latex-preview .katex").first();
   await expect(drawn).toContainText("∥");
   await expect(page.locator(".cm-math-error, .latex-preview .math-error")).toHaveCount(0);
@@ -83,11 +84,11 @@ test("a macro defined in the library is drawn in a team room, and follows change
   await expect(page.locator(".cm-content")).toContainText("% \\newcommand{\\norm}[1]{|#1|}");
 
   // Someone with only the link, and no team, can now read it too.
-  const link = new URL(page.url());
-  link.searchParams.delete("team");
+  const links = await page.request.post(`/api/teams/${team}/rooms/${room}/links`, { headers: HEADERS });
+  const { view } = (await links.json()) as { view: string };
   const stranger = await (await browser.newContext()).newPage();
   await prepareApp(stranger, { displayName: "Sol" });
-  await stranger.goto(link.toString());
+  await stranger.goto(`/?room=${room}&view=${encodeURIComponent(view)}`);
   await expect(
     stranger.locator(".cm-math-widget .katex, .latex-preview .katex").first(),
   ).toContainText("∣x∣", { timeout: 30_000 });

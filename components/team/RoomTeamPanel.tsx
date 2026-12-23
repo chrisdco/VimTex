@@ -2,6 +2,7 @@
 
 import { useCallback, useState, type ReactNode } from "react";
 import { EmbedPanel } from "@/components/connect/EmbedPanel";
+import { useWorkspace } from "@/components/workspace/WorkspaceContext";
 import { roomHref } from "@/lib/collab";
 import { deriveDocumentTitle } from "@/lib/document-title";
 import {
@@ -11,6 +12,7 @@ import {
   resolveEditSecret,
 } from "@/lib/room-auth";
 import { updateRoomEntry } from "@/lib/room-library-storage";
+import { noteMacrosOffer, writeTeamMacros } from "@/lib/team/note-macros";
 import { savedTeams, teamFetch } from "@/lib/team/client";
 import type { LinkPolicy, TeamInfo, TeamRoom } from "@/lib/team/contract";
 import { can } from "@/lib/team/policy";
@@ -115,6 +117,30 @@ function LinkRule({
         );
       })}
     </fieldset>
+  );
+}
+
+/** Only when the note uses macros that people with a link don't have. */
+function WriteMacros({ onDone }: { onDone: () => void }) {
+  const offer = noteMacrosOffer(useWorkspace()?.getText() ?? "");
+  if (!offer) return null;
+  return (
+    <div className="mb-4">
+      <button
+        type="button"
+        className={`${SOFT} mb-1.5 w-full`}
+        onClick={() => {
+          writeTeamMacros();
+          onDone();
+        }}
+      >
+        {offer}
+      </button>
+      <p className="text-xs text-mute">
+        People who open a link don&rsquo;t have the team&rsquo;s macros. This puts the definitions at
+        the end of the note, as comments.
+      </p>
+    </div>
   );
 }
 
@@ -239,6 +265,7 @@ export function TeamSharePanel({
         </p>
       )}
 
+      {linkPolicy !== "off" && room.access === "edit" ? <WriteMacros onDone={onClose} /> : null}
       {canManage && linkPolicy !== "off" ? (
         links ? (
           <div className="grid gap-2">
