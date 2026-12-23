@@ -15,6 +15,7 @@ import {
   buildVimTexCommands,
   type CommandCatalogInput,
 } from "@/lib/command-catalog";
+import { useReadingWidth } from "@/lib/reading-width-prefs";
 import type { UiVariant } from "@/lib/ui-variant";
 import type { EditorMode } from "@/lib/editor-mode";
 import type { NewRoomOptions, ViewMode } from "@/lib/types";
@@ -97,6 +98,7 @@ export function CommandPalette({
   const titleId = useId();
   const paletteLabel = "Command palette";
 
+  const readingWidth = useReadingWidth();
   const runAndClose = useCallback(
     (run: () => void) => {
       run();
@@ -115,6 +117,7 @@ export function CommandPalette({
         uiVariant,
         chatOpen,
         outlineOpen,
+        readingWidth,
         onNewRoom,
         onOpenSheetPicker,
         onViewModeChange,
@@ -136,6 +139,7 @@ export function CommandPalette({
       uiVariant,
       chatOpen,
       outlineOpen,
+      readingWidth,
       onNewRoom,
       onOpenSheetPicker,
       onViewModeChange,

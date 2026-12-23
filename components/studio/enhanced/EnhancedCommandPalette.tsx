@@ -31,6 +31,7 @@ import {
   buildVimTexCommands,
   type VimTexCommandIcon,
 } from "@/lib/command-catalog";
+import { useReadingWidth } from "@/lib/reading-width-prefs";
 
 const COMMAND_ICONS: Record<VimTexCommandIcon, LucideIcon> = {
   link: Link,
@@ -76,6 +77,7 @@ export function EnhancedCommandPalette({
   onSaveAsTemplate,
   onUiVariantChange,
 }: CommandPaletteProps) {
+  const readingWidth = useReadingWidth();
   const runAndClose = useCallback(
     (run: () => void) => {
       run();
@@ -93,6 +95,7 @@ export function EnhancedCommandPalette({
       uiVariant,
       chatOpen,
       outlineOpen,
+      readingWidth,
       onNewRoom,
       onOpenSheetPicker,
       onViewModeChange,
@@ -122,6 +125,7 @@ export function EnhancedCommandPalette({
     uiVariant,
     chatOpen,
     outlineOpen,
+    readingWidth,
     onNewRoom,
     onOpenSheetPicker,
     onViewModeChange,

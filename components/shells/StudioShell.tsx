@@ -52,6 +52,7 @@ import type { SelectionAiAction } from "@/lib/selection-ai-actions";
 import { useAiChromePrefs } from "@/lib/use-ai-chrome-prefs";
 import { useStudioExperience } from "@/lib/use-studio-experience";
 import { useStudioColorTheme } from "@/lib/use-studio-color-theme";
+import { useReadingWidth } from "@/lib/reading-width-prefs";
 import {
   createCollabUser,
   createRoomId,
@@ -473,6 +474,7 @@ export function StudioShell({
   const selfClientId = workspace?.getClientId() ?? null;
   const readOnly = Boolean(viewToken);
   const { prefs: chromePrefs } = useAiChromePrefs();
+  const readingWidth = useReadingWidth();
 
   const { layout: paneLayout, resizePane, resizeMobileBottom, resetPane } =
     usePaneLayout({
@@ -704,6 +706,7 @@ export function StudioShell({
                   ref={editorRef}
                   vimEnabled={editorMode === "vim"}
                   inlineMath={viewMode === "realtime"}
+                  readingWidth={readingWidth && viewMode === "realtime"}
                   relativeLineNumbers={relativeLineNumbers && editorMode === "vim"}
                   showPlaceholder={false}
                 ghostText={

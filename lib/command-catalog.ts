@@ -4,6 +4,7 @@ import { openNoteImport, openRoomsPage, runLiveAction } from "./ui-events";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
 import type { EditorMode } from "./editor-mode";
 import type { NewRoomOptions, ViewMode } from "./types";
+import { saveReadingWidth } from "./reading-width-prefs";
 
 export type VimTexCommandGroup = "Room" | "Note" | "View" | "Settings" | "Help";
 
@@ -57,6 +58,8 @@ export type CommandCatalogInput = {
   onTogglePreview?: () => void;
   outlineOpen?: boolean;
   onToggleOutline?: () => void;
+  /** Studio Live view at a readable width. */
+  readingWidth?: boolean;
 };
 
 export async function copyRoomLink(): Promise<void> {
@@ -82,6 +85,7 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
     uiVariant,
     chatOpen,
     outlineOpen,
+    readingWidth,
     onNewRoom,
     onOpenSheetPicker,
     onViewModeChange,
@@ -221,6 +225,21 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
       group: "View",
       icon: "columns",
       run: () => onViewModeChange(viewMode === "split" ? "realtime" : "split"),
+    });
+  }
+  if (viewMode && onViewModeChange && uiVariant === "studio") {
+    list.push({
+      id: "toggle-reading-width",
+      label: readingWidth ? "Turn off reading width" : "Turn on reading width",
+      keywords: "reading width page centre center margin comments live view",
+      hint: "View",
+      group: "View",
+      icon: "file-text",
+      run: () => {
+        saveReadingWidth(!readingWidth);
+        // It only shows in Live view, so go there when turning it on.
+        if (!readingWidth && viewMode === "split") onViewModeChange("realtime");
+      },
     });
   }
   if (onTogglePreview) {
