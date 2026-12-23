@@ -1,7 +1,6 @@
 import {
   INVITE_TTL_MS,
   SIGN_IN_LINK_TTL_MS,
-  TEAM_LIMITS,
   type TeamInvite,
   type TeamSession,
 } from "../../contract.ts";
@@ -15,6 +14,7 @@ import {
   text,
   type Route,
 } from "../http.ts";
+import { requireSpace } from "../limits.ts";
 import { addMember, dropFromRooms, findMember, listMembers, startSession } from "../members.ts";
 import type { TeamContext, TeamFeature } from "../types.ts";
 
@@ -178,9 +178,7 @@ const routes: Route[] = [
       if (!canAssign(actor.role, role)) {
         throw new TeamError(403, "You can't invite someone to a role above yours.");
       }
-      if (openInvites(ctx).length >= TEAM_LIMITS.openInvites) {
-        throw new TeamError(409, "Too many open invites. Cancel some first.");
-      }
+      requireSpace(ctx, "invites");
       const uses = Number(body.maxUses ?? 1);
       // A shared link that makes admins is too easy to pass on.
       const most = role === "owner" || role === "admin" ? 1 : 50;

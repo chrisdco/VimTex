@@ -323,6 +323,36 @@ exports.closeRoomSockets = (roomId, match) => {
   }
 }
 
+/**
+ * The note as it is now: from memory, else from disk. Null when neither has it.
+ * @param {string} roomId
+ * @returns {Promise<string | null>}
+ */
+exports.readRoomText = async (roomId) => {
+  const live = docs.get(roomId)?.getText('codemirror').toString()
+  // A room that was just opened may still be loading, so empty is checked on disk too.
+  if (live || !persistence?.provider) return live ?? null
+  const saved = await persistence.provider.getYDoc(roomId)
+  const text = saved.getText('codemirror').toString()
+  const known = saved.store.clients.size > 0
+  saved.destroy()
+  return known ? text : (live ?? null)
+}
+
+/**
+ * Forgets the note in memory and on disk, for good.
+ * @param {string} roomId
+ */
+exports.eraseRoomText = async (roomId) => {
+  exports.closeRoomSockets(roomId, () => true)
+  cancelIdleGc(roomId)
+  const doc = docs.get(roomId)
+  docs.delete(roomId)
+  // Destroying first also stops late edits from being written after the clear.
+  doc?.destroy()
+  await persistence?.provider?.clearDocument(roomId)
+}
+
 const pingTimeout = 30000
 
 /**

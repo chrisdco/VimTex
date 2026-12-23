@@ -13,6 +13,26 @@ export type Sql = {
 
 export type RoomResult = { ok: true } | { ok: false; status: number; error: string };
 
+export type RoomVersion = {
+  id: string;
+  label: string;
+  createdAt: number;
+  kind: string | null;
+  pinned: boolean;
+  characters: number | null;
+  by: string | null;
+};
+export type RoomAbout = {
+  /** Last time the note changed or someone was in it; null when the room can't tell. */
+  usedAt: number | null;
+  /** The note and its versions. */
+  bytes: number;
+  /** When the server removes the room by itself if nobody opens it. */
+  expiresAt: number | null;
+  versions: RoomVersion[];
+};
+type Refused = Exclude<RoomResult, { ok: true }>;
+
 /** What a team asks of rooms. Rooms trust these calls; only a team makes them. */
 export type RoomGateway = {
   /** Hands the room to the team. `edit` proves the caller could edit it. */
@@ -34,6 +54,15 @@ export type RoomGateway = {
   /** Refuses passes issued to the member up to `at` (the team's clock), and closes their
    *  sockets. False means the room could not be told and must be asked again. */
   dropMember(roomId: string, teamId: string, memberId: string, at: number): Promise<boolean>;
+  readText(roomId: string, teamId: string): Promise<{ ok: true; text: string } | Refused>;
+  about(roomId: string, teamId: string): Promise<({ ok: true } & RoomAbout) | Refused>;
+  /** For the trash: links and every pass issued up to `at` stop, everyone is disconnected, and
+   *  the text is kept until `until` at least. False means ask again. */
+  shut(roomId: string, teamId: string, at: number, until: number): Promise<boolean>;
+  /** Out of the trash, with the links it had. */
+  reopen(roomId: string, teamId: string, policy: LinkPolicy): Promise<RoomResult>;
+  /** Removes the text and every version for good. True also when it was already gone. */
+  erase(roomId: string, teamId: string): Promise<boolean>;
 };
 
 export type Actor = {
@@ -64,6 +93,10 @@ export type TeamContext = {
   /** Runs the features' jobs no later than this time. */
   wakeAt(time: number): void;
   settings(): TeamSettings;
+  /** What every feature adds to the team export. */
+  exportData(): Record<string, unknown>;
+  /** Removes this team's database. Nothing can be asked of the team afterwards. */
+  destroy(): Promise<void>;
   /** Writes the audit log. Every change goes through here, once, after it worked. */
   record(actor: Pick<Actor, "id" | "name"> | null, event: TeamEvent): void;
 };
@@ -77,6 +110,8 @@ export type TeamFeature = {
   authenticate?(ctx: TeamContext, request: Request): Actor | null;
   /** Called after an event is in the log. Must not throw, and must be quick. */
   onEvent?(ctx: TeamContext, entry: AuditEntry): void;
+  /** JSON files for the team export, by file name. Never put a secret or its hash in one. */
+  exportData?(ctx: TeamContext): Record<string, unknown>;
   /** Background work. Returns when it next wants to run, or null. */
   job?(ctx: TeamContext): Promise<number | null>;
 };

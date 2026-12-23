@@ -18,14 +18,6 @@ export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const SIGN_IN_LINK_TTL_MS = 15 * 60 * 1000;
 
-export const TEAM_LIMITS = {
-  members: 200,
-  rooms: 1000,
-  openInvites: 100,
-  sessionsPerMember: 20,
-  auditDays: 365,
-} as const;
-
 /** What people holding a plain room link can still do in a team room. */
 export type LinkPolicy = "off" | "view" | "edit";
 

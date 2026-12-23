@@ -10,7 +10,6 @@ import {
 import type { RoomGateway, RoomResult, Sql, TeamContext } from "../../../lib/team/server/types";
 import { requireRoomSecret } from "./auth";
 import { json, originAllowed } from "./cors";
-import { logEvent } from "./constants";
 
 /** One object per team: its own database, so no query can cross into another. */
 export class TeamObject extends DurableObject<Env> {
@@ -24,6 +23,11 @@ export class TeamObject extends DurableObject<Env> {
       rooms: roomGateway(this.env),
       later: (work) => this.ctx.waitUntil(work.catch(() => {})),
       wakeAt: (time) => this.ctx.waitUntil(this.wakeNoLaterThan(time)),
+      destroy: async () => {
+        this.context = null;
+        await this.ctx.storage.deleteAlarm();
+        await this.ctx.storage.deleteAll();
+      },
     }));
   }
 
@@ -39,6 +43,10 @@ export class TeamObject extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/healthz") {
+      this.ctx.storage.sql.exec(`SELECT 1`).toArray();
+      return new Response("ok");
+    }
     const teamId = request.headers.get("x-vimtex-team-id") ?? "";
     const context = this.open(teamId);
     const path = url.pathname.slice(`${TEAM_API}/${teamId}`.length);
@@ -59,11 +67,21 @@ export async function routeTeam(request: Request, env: Env, url: URL): Promise<R
   if (!TEAM_ID_PATTERN.test(teamId)) return json(env, request, { error: "Not found." }, 404);
   const headers = new Headers(request.headers);
   headers.set("x-vimtex-team-id", teamId);
-  const response = await env.TEAM.get(env.TEAM.idFromName(teamId)).fetch(
-    new Request(request, { headers }),
-  );
-  logEvent("vimtex.team", { method: request.method, status: response.status, creating });
-  return response;
+  // The team object logs the request itself, with an id the answer carries too.
+  return env.TEAM.get(env.TEAM.idFromName(teamId)).fetch(new Request(request, { headers }));
+}
+
+let lastCheck = { at: 0, ok: false };
+
+/** Whether a team database answers. Asked at most every ten seconds, as anyone may call it. */
+export async function storageAnswers(env: Env): Promise<boolean> {
+  if (Date.now() - lastCheck.at > 10_000) {
+    const ok = await env.TEAM.get(env.TEAM.idFromName("healthz"))
+      .fetch("https://team/healthz")
+      .then((res) => res.ok, () => false);
+    lastCheck = { at: Date.now(), ok };
+  }
+  return lastCheck.ok;
 }
 
 function durableSql(storage: DurableObjectStorage): Sql {
@@ -104,6 +122,16 @@ function roomGateway(env: Env): RoomGateway {
       const result = await send(roomId, { op: "drop", teamId, memberId, at });
       // Gone or moved on: there is nothing of this team left to close.
       return result.ok || result.status === 409 || result.status === 410;
+    },
+    readText: (roomId, teamId) => send(roomId, { op: "text", teamId }),
+    about: (roomId, teamId) => send(roomId, { op: "about", teamId }),
+    shut: async (roomId, teamId, at, until) => {
+      const result = await send(roomId, { op: "shut", teamId, at, until });
+      return result.ok || result.status === 409 || result.status === 410;
+    },
+    reopen: (roomId, teamId, linkPolicy) => send(roomId, { op: "reopen", teamId, linkPolicy }),
+    erase: async (roomId, teamId) => {
+      return (await send(roomId, { op: "erase", teamId })).ok;
     },
   };
 }

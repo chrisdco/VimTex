@@ -92,6 +92,9 @@ export function migrateSchema(sql: SqlStorage): void {
   }
 }
 
+/** Stands for every member, for a room in the team's trash. */
+export const EVERYONE = "*";
+
 /** Passes issued to this member up to now are refused from here on. */
 export function raisePassFloor(sql: SqlStorage, memberId: string, now: number, keepMs: number): void {
   sql.exec(`DELETE FROM pass_floor WHERE issued_after < ?`, now - keepMs);
@@ -105,9 +108,13 @@ export function raisePassFloor(sql: SqlStorage, memberId: string, now: number, k
 
 export function passFloor(sql: SqlStorage, memberId: string): number {
   const row = sql
-    .exec(`SELECT issued_after FROM pass_floor WHERE member_id = ?`, memberId)
+    .exec(
+      `SELECT MAX(issued_after) AS issued_after FROM pass_floor WHERE member_id IN (?, ?)`,
+      memberId,
+      EVERYONE,
+    )
     .toArray()[0];
-  return row ? Number(row.issued_after) : 0;
+  return Number(row?.issued_after ?? 0);
 }
 
 export function readMeta(sql: SqlStorage): RoomMetaRow | null {

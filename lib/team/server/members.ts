@@ -1,7 +1,10 @@
 /** Reads and writes about people that more than one route needs. */
-import { SESSION_TTL_MS, TEAM_LIMITS, type TeamMember } from "../contract.ts";
+import { SESSION_TTL_MS, type TeamMember } from "../contract.ts";
+import { CURRENT_PLAN, limit } from "../plans.ts";
 import type { TeamRole } from "../policy.ts";
-import { deviceName, hashSecret, newId, newSecret, sessionCookie, TeamError } from "./http.ts";
+import { countFirstToday } from "./daily.ts";
+import { deviceName, hashSecret, newId, newSecret, sessionCookie } from "./http.ts";
+import { requireSpace } from "./limits.ts";
 import type { TeamContext } from "./types.ts";
 
 type Row = {
@@ -37,9 +40,7 @@ export function findMember(ctx: TeamContext, id: string): TeamMember | null {
 }
 
 export function addMember(ctx: TeamContext, name: string, role: TeamRole): TeamMember {
-  if (listMembers(ctx).length >= TEAM_LIMITS.members) {
-    throw new TeamError(409, `This team is full (${TEAM_LIMITS.members} people).`);
-  }
+  requireSpace(ctx, "people");
   const member = { id: newId("m"), name, role, joinedAt: ctx.now(), lastSeenAt: ctx.now() };
   ctx.sql.run(
     `INSERT INTO members (id, name, role, joined_at, last_seen_at) VALUES (?, ?, ?, ?, ?)`,
@@ -49,6 +50,7 @@ export function addMember(ctx: TeamContext, name: string, role: TeamRole): TeamM
     member.joinedAt,
     member.lastSeenAt,
   );
+  countFirstToday(ctx, "people_active", null);
   return member;
 }
 
@@ -63,7 +65,7 @@ export function startSession(ctx: TeamContext, request: Request, memberId: strin
        (SELECT id FROM sessions WHERE member_id = ? ORDER BY last_seen_at DESC LIMIT ?)`,
       memberId,
       memberId,
-      TEAM_LIMITS.sessionsPerMember - 1,
+      (limit(CURRENT_PLAN, "devices") ?? 100) - 1,
     );
     ctx.sql.run(
       `INSERT INTO sessions (id, token_hash, member_id, device, created_at, last_seen_at, expires_at)

@@ -228,7 +228,8 @@ function verifyTeamPass (roomId, pass, secret = getRoomSecret()) {
 function teamPassAccess (roomId, meta, pass) {
   const claims = verifyTeamPass(roomId, pass)
   if (!claims || !meta?.teamId || claims.t !== meta.teamId) return null
-  if (claims.i <= (meta.passFloor?.[claims.m] ?? 0)) return null
+  // "*" is everyone: the room was put in the team's trash.
+  if (claims.i <= Math.max(meta.passFloor?.[claims.m] ?? 0, meta.passFloor?.['*'] ?? 0)) return null
   return { role: claims.a, memberId: claims.m }
 }
 
