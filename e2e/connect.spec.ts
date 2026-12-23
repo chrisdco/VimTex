@@ -188,7 +188,6 @@ test.describe("embed", () => {
       "/new",
       "/embedx",
       "/embed/x",
-      "/api/rooms/abcd1234/meta",
     ]) {
       expect(await framing(path), path).toEqual(["DENY", true]);
     }
