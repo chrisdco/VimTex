@@ -2,7 +2,7 @@
  * What one assistant reply does to the note. Pure, so the chat hook and the
  * evals in /evals run the same code.
  */
-import { parseAssistantReply } from "./ai-chat.ts";
+import { earliestEditMarkerIndex, parseAssistantReply } from "./ai-chat.ts";
 import { applyAiPatch, type AppliedAiPatchHunk } from "./ai-patch.ts";
 import type { AiChatMode } from "./ai-room-prefs.ts";
 
@@ -53,6 +53,15 @@ export function resolveAiTurn(input: {
       kind: "patch",
       hunks: applied.hunks,
     };
+  }
+  // Markers left in the chat text mean the edit block never ended.
+  const marker = earliestEditMarkerIndex(parsed.message);
+  if (parsed.documentEdit === null && marker !== -1) {
+    const said = parsed.message.slice(0, marker).trim();
+    return refused(
+      { ...result, message: said || EDIT_ONLY_MESSAGE },
+      "the reply was cut off before the edit was finished",
+    );
   }
   if (parsed.documentEdit !== null && input.truncated) {
     // Accepting this would delete the part the model never saw.
