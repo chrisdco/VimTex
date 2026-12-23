@@ -46,6 +46,13 @@ import {
 import { useStudioExperience } from "@/lib/use-studio-experience";
 import { useStudioColorTheme } from "@/lib/use-studio-color-theme";
 import { ThemePicker } from "@/components/studio/ThemePicker";
+import {
+  PrefMatch,
+  PrefSearchInput,
+  PrefSearchProvider,
+  usePrefMatch,
+} from "@/components/preferences/PrefSearch";
+import { PreferencesBackup } from "@/components/preferences/PreferencesBackup";
 
 type PrefSection = "editor" | "workspace" | "ai";
 
@@ -110,12 +117,13 @@ function PrefRow({
   children: ReactNode;
   stack?: boolean;
 }) {
+  if (!usePrefMatch(title, description)) return null;
   return (
     <div
       className={
         stack
-          ? "flex flex-col gap-3"
-          : "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+          ? "vt-pref-row flex flex-col gap-3"
+          : "vt-pref-row flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
       }
     >
       <div className="min-w-0 flex-1">
@@ -228,6 +236,9 @@ export function PreferencesDialog({
   const { theme, appearance, setTheme, setAppearance } = useStudioColorTheme();
   const roomId = workspace?.roomId ?? null;
   const [section, setSection] = useState<PrefSection>("workspace");
+  const [search, setSearch] = useState("");
+  /** While searching, matching settings from every section are shown. */
+  const searching = search.trim() !== "";
   const [temperature, setTemperature] = useState<AiTemperaturePreset>(
     DEFAULT_AI_TEMPERATURE as AiTemperaturePreset,
   );
@@ -237,6 +248,7 @@ export function PreferencesDialog({
 
   useEffect(() => {
     if (!open) return;
+    setSearch("");
     setHistoryPrefs(loadHistoryPrefs());
   }, [open]);
 
@@ -341,6 +353,7 @@ export function PreferencesDialog({
             </button>
           ) : null}
         </div>
+        <PrefSearchInput value={search} onChange={setSearch} />
         <div
           className="vt-segment vt-prefs-dialog__nav"
           role="tablist"
@@ -351,10 +364,16 @@ export function PreferencesDialog({
               key={s.id}
               type="button"
               role="tab"
-              aria-selected={section === s.id}
-              onClick={() => setSection(s.id)}
+              aria-selected={!searching && section === s.id}
+              // Opening focuses the tab, not the search box: on a phone that
+              // would bring up the keyboard over the settings.
+              data-autofocus={section === s.id || undefined}
+              onClick={() => {
+                setSearch("");
+                setSection(s.id);
+              }}
               className={
-                section === s.id
+                !searching && section === s.id
                   ? "vt-segment__btn vt-segment__btn--active"
                   : "vt-segment__btn"
               }
@@ -372,8 +391,11 @@ export function PreferencesDialog({
             : "vt-prefs-dialog__body"
         }
         role="tabpanel"
+        data-searching={searching || undefined}
       >
-          {section === "editor" ? (
+        <PrefSearchProvider value={search.trim()}>
+          <p className="vt-prefs-none">No setting matches “{search.trim()}”.</p>
+          {searching || section === "editor" ? (
             <div className="space-y-5">
               <PrefRow
                 title="Editor keys"
@@ -409,7 +431,7 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {section === "workspace" ? (
+          {searching || section === "workspace" ? (
             <div className="space-y-5">
               <PrefRow
                 title="Workspace style"
@@ -534,16 +556,24 @@ export function PreferencesDialog({
                     />
                   </PrefRow>
                 </>
-              ) : (
+              ) : searching ? null : (
                 <p className="text-[11px] leading-relaxed text-[var(--mute)]">
                   Live editing still syncs with the room. Versions are only
                   saved when you name them in History.
                 </p>
               )}
+
+              <PrefRow
+                title="Your settings"
+                description="Save them to a file, load them in another browser, or reset them. The file holds no keys, notes or rooms."
+                stack
+              >
+                <PreferencesBackup />
+              </PrefRow>
             </div>
           ) : null}
 
-          {section === "ai" && showAiReviewPrefs ? (
+          {(searching || section === "ai") && showAiReviewPrefs ? (
             <div className="space-y-5">
               {review ? (
                 <>
@@ -658,6 +688,7 @@ export function PreferencesDialog({
                     />
                   </PrefRow>
 
+                  <PrefMatch text="Slash commands custom extra">
                   <div className="flex flex-col gap-2">
                     <div>
                       <p className="text-sm font-medium text-ink">
@@ -736,6 +767,7 @@ export function PreferencesDialog({
                       />
                     </div>
                   </div>
+                  </PrefMatch>
                 </>
               ) : null}
 
@@ -774,6 +806,7 @@ export function PreferencesDialog({
               </PrefRow>
             </div>
           ) : null}
+        </PrefSearchProvider>
         </div>
 
       {surface === "dialog" ? (

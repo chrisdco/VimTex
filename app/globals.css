@@ -1913,6 +1913,56 @@ body[data-pane-resizing] * {
   outline-offset: 2px;
 }
 
+.vt-prefs-search {
+  width: 100%;
+  min-height: 36px;
+  margin-top: var(--space-md);
+  padding: 0 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--canvas-card);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.vt-prefs-search::placeholder {
+  color: var(--mute);
+}
+
+.vt-prefs-search:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  /* 16px stops iOS zooming into the field. */
+  .vt-prefs-search {
+    min-height: 40px;
+    font-size: 16px;
+  }
+}
+
+/* While searching: one flat list, so empty sections leave no gaps. */
+.vt-prefs-dialog__body[data-searching] > div:not(:has(.vt-pref-row)) {
+  display: none;
+}
+
+.vt-prefs-dialog__body[data-searching]
+  > div:has(.vt-pref-row)
+  ~ div:has(.vt-pref-row) {
+  margin-top: var(--space-xl);
+}
+
+.vt-prefs-none {
+  display: none;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.vt-prefs-dialog__body[data-searching]:not(:has(.vt-pref-row)) .vt-prefs-none {
+  display: block;
+}
+
 .vt-prefs-dialog__nav {
   margin-top: var(--space-md);
   width: fit-content;
