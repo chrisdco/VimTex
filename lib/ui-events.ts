@@ -12,6 +12,11 @@ export function subscribeOpenShare(handler: () => void): () => void {
   return () => window.removeEventListener(OPEN_SHARE_EVENT, listener);
 }
 
+/** Full page load, so the editor's unsaved-text warning still applies. */
+export function openRoomsPage(): void {
+  window.location.assign("/rooms");
+}
+
 export function openPreferences(): void {
   window.dispatchEvent(new CustomEvent(OPEN_PREFERENCES_EVENT));
 }

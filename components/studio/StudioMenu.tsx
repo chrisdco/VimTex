@@ -6,7 +6,7 @@ import { SafeSvg } from "@/components/SafeSvg";
 import type { EditorMode } from "@/lib/editor-mode";
 import { exportAsMd, exportAsPdf, exportAsTex } from "@/lib/export";
 import { copyVimtexSourceToClipboard } from "@/lib/copy-note";
-import { openNoteImport, subscribeOpenPreferences } from "@/lib/ui-events";
+import { openNoteImport, openRoomsPage, subscribeOpenPreferences } from "@/lib/ui-events";
 import type { UiVariant } from "@/lib/ui-variant";
 import type { RecentRoom } from "@/lib/recent-rooms";
 import type { NewRoomOptions } from "@/lib/types";
@@ -296,6 +296,15 @@ export function StudioMenu({
             No recent rooms
           </div>
         )}
+        <button
+          type="button"
+          role="menuitem"
+          className="vt-header-menu__item"
+          onClick={() => run(openRoomsPage)}
+        >
+          <span className="vt-header-menu__label">Your rooms</span>
+          <span className="vt-header-menu__hint">All rooms</span>
+        </button>
         {!compactTransfer ? (
           <>
             <div className="vt-header-menu__divider" role="separator" />

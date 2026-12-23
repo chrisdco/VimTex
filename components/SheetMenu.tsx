@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SafeSvg } from "@/components/SafeSvg";
 import { PreferencesDialog } from "@/components/lazy-dialogs";
-import { openNoteImport, subscribeOpenPreferences } from "@/lib/ui-events";
+import { openNoteImport, openRoomsPage, subscribeOpenPreferences } from "@/lib/ui-events";
 import { exportAsMd, exportAsPdf, exportAsTex } from "@/lib/export";
 import { copyVimtexSourceToClipboard } from "@/lib/copy-note";
 import type { EditorMode } from "@/lib/editor-mode";
@@ -322,6 +322,15 @@ export function SheetMenu({
                 No recent rooms
               </div>
             )}
+            <button
+              type="button"
+              role="menuitem"
+              className="vt-header-menu__item"
+              onClick={() => run(openRoomsPage)}
+            >
+              <span className="vt-header-menu__label">Your rooms</span>
+              <span className="vt-header-menu__hint">All rooms</span>
+            </button>
           </>
         ) : null}
         {showPreferences ? (

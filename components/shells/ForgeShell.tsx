@@ -86,6 +86,7 @@ import {
   saveRelativeLineNumbers,
 } from "@/lib/editor-settings";
 import { useRecentRoomsTracker } from "@/lib/use-recent-rooms-tracker";
+import { useRoomLibraryTracker } from "@/lib/use-room-library-tracker";
 import { useShellShortcuts } from "@/lib/use-shell-shortcuts";
 import type { UiVariant } from "@/lib/ui-variant";
 import { useEditorTabs } from "@/lib/use-editor-tabs";
@@ -521,6 +522,7 @@ export function ForgeShell({
     editSecret: effectiveViewToken ? null : editSecret,
     viewToken: effectiveViewToken,
   });
+  useRoomLibraryTracker(roomId, note, gate.meta);
   const ready =
     nameReady &&
     gate.checked &&

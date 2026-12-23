@@ -1,6 +1,6 @@
 import { exportAsMd, exportAsPdf, exportAsTex } from "./export";
 import { copyVimtexSourceToClipboard } from "./copy-note";
-import { openNoteImport } from "./ui-events";
+import { openNoteImport, openRoomsPage } from "./ui-events";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
 import type { EditorMode } from "./editor-mode";
 import type { NewRoomOptions, ViewMode } from "./types";
@@ -125,6 +125,15 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
     group: "Room",
     icon: "layout-template",
     run: () => onOpenSheetPicker(),
+  });
+  list.push({
+    id: "your-rooms",
+    label: "Your rooms",
+    keywords: "rooms list recent manage pin rename forget move browser export",
+    hint: "Room",
+    group: "Room",
+    icon: "panels",
+    run: () => openRoomsPage(),
   });
   list.push({
     id: "save-template",
