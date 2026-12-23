@@ -46,7 +46,7 @@ type Line = {
   /** A side note that could carry a condition ("since x = 2"). */
   note: boolean;
 };
-type Relation = { a: Expr | null; b: Expr | null; vars: string[] };
+type Relation = { a: Expr | null; b: Expr | null; vars: string[]; identity?: boolean };
 
 const HOLDS = "Holds at every point tried.";
 const cantSay = (why: string) => `Can't check this one: ${why}.`;
@@ -200,7 +200,8 @@ const root = (name: string) => name.split("_")[0]!;
 function tied(vars: string[], relations: Relation[]): boolean {
   let left = relations.filter((r) => {
     if (!r.a || !r.b) return true;
-    return compare(r.a, r.b).kind !== "same";
+    r.identity ??= compare(r.a, r.b).kind === "same";
+    return !r.identity;
   });
   for (;;) {
     const kept = left.filter(
@@ -266,7 +267,7 @@ function judgeEqual(a: Side, b: Side, ctx: Context): Verdict {
   }
   if (ctx.otherRules) return unknown(RULES_WHY);
   if (ctx.noted) return unknown("the note beside it may add a condition");
-  if (vars.some((v) => ctx.prose.has(root(v))) || tied(vars, ctx.relations)) {
+  if (vars.length && (vars.some((v) => ctx.prose.has(root(v))) || tied(vars, ctx.relations))) {
     return unknown("another line in the note says something about these letters");
   }
   return { result: "differs", words: `Does not hold, for example ${exampleWords(c.example)}.` };

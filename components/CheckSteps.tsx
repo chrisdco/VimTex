@@ -124,7 +124,7 @@ export function CheckSteps({
           aria-hidden
           style={{ right: tip.right, top: tip.top, bottom: tip.bottom }}
         >
-          {tip.words}
+          {tip.words.replace(/ = /g, "\u00a0=\u00a0")}
         </div>
       ) : null}
     </>

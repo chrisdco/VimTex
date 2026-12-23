@@ -208,14 +208,16 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
   }
   list.push({
     id: "toggle-check-steps",
-    label: "Turn step checks on or off",
+    label: "Check steps: turn on or off",
     keywords: "check steps derivation algebra maths lines follow verify",
     hint: "Preview",
     group: "View",
     icon: "eye",
     run: () => {
-      // The marks sit beside the preview, so Live view needs Split to show them.
-      if (toggleCheckSteps() && viewMode === "realtime") onViewModeChange?.("split");
+      // The marks sit in the preview, so turning them on opens it.
+      if (!toggleCheckSteps() || document.querySelector(".latex-preview")) return;
+      if (viewMode === "realtime") onViewModeChange?.("split");
+      else onTogglePreview?.();
     },
   });
   const otherMode = editorMode === "vim" ? "standard" : "vim";

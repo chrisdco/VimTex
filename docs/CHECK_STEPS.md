@@ -3,14 +3,14 @@
 Check steps looks at a derivation in the preview and says, beside each line, whether it seems to follow from the line
 before. It works by trying numbers. It runs in the browser: no AI, no network, and nothing leaves the page.
 
-It is off until you turn it on, with **Check steps** at the top of the preview or "Turn step checks on or off" in the
+It is off until you turn it on, with **Check steps** at the top of the preview or "Check steps: turn on or off" in the
 command palette. The choice stays on your device.
 
 ## What it reads
 
 A derivation is a run of display equations (`\[ … \]`), or the rows of an `align`, `aligned`, `gather` or `split` block
 inside one. Plain linking words between equations ("so", "then", "which gives") keep a derivation going. Any other
-sentence ends it. Inline maths and maths typed without `\[ \]` are not checked. Marks show in Split view, not Live view.
+sentence ends it. Inline maths and maths typed without `\[ \]` are not checked. Marks show in the preview, so not in Live view.
 
 The first line has nothing before it, so it gets no mark.
 
@@ -61,4 +61,4 @@ Notes over 60,000 characters are skipped, and checking stops after 150 lines. Li
 - `lib/check-steps/compare.ts`: tries two expressions at the same points.
 - `lib/check-steps/derivation.ts`: finds derivations and decides what may be said.
 - `lib/check-steps/marks.ts`, `components/CheckSteps.tsx`: the marks and their words.
-- `lib/check-steps/true-rewrites.test.mjs`: makes thousands of true steps, none of which may be marked as not holding.
+- `lib/check-steps-true-rewrites.test.mjs`: makes thousands of true steps, none of which may be marked as not holding.
