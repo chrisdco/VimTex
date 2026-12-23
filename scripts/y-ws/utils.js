@@ -39,8 +39,10 @@ const idleGcTimers = new Map()
 /**
  * @type {{bindState: function(string,WSSharedDoc):void, writeState:function(string,WSSharedDoc):Promise<any>, provider: any}|null}
  */
-let persistence = null
-if (typeof persistenceDir === 'string' && persistenceDir.length > 0) {
+let persistence = globalThis.__vimtexYjsPersistence ?? null
+// The database can be open once, so the copies of this file that Next.js bundles
+// use the one server.mjs opened.
+if (!persistence && typeof persistenceDir === 'string' && persistenceDir.length > 0) {
   let LeveldbPersistence
   try {
     // Optional durable store — package is declared; fail clearly if install skipped.
@@ -68,6 +70,7 @@ if (typeof persistenceDir === 'string' && persistenceDir.length > 0) {
     },
     writeState: async (docName, ydoc) => {}
   }
+  globalThis.__vimtexYjsPersistence = persistence
 }
 
 /**
@@ -321,6 +324,40 @@ exports.closeRoomSockets = (roomId, match) => {
       conn.close(4001, 'access changed')
     }
   }
+}
+
+/**
+ * The note as it is now: from memory, else from disk. Null when neither has it.
+ * @param {string} roomId
+ * @returns {Promise<string | null>}
+ */
+exports.readRoomText = async (roomId) => {
+  const live = docs.get(roomId)?.getText('codemirror').toString()
+  // A room that was just opened may still be loading, so empty is checked on disk too.
+  if (live || !persistence?.provider) return live ?? null
+  const saved = await persistence.provider.getYDoc(roomId)
+  const text = saved.getText('codemirror').toString()
+  const known = saved.store.clients.size > 0
+  saved.destroy()
+  return known ? text : (live ?? null)
+}
+
+/**
+ * Forgets the note in memory and on disk, for good.
+ * @param {string} roomId
+ */
+exports.eraseRoomText = async (roomId) => {
+  exports.closeRoomSockets(roomId, () => true)
+  cancelIdleGc(roomId)
+  const doc = docs.get(roomId)
+  docs.delete(roomId)
+  // Destroying first also stops late edits from being written after the clear.
+  doc?.destroy()
+  if (!persistence?.provider) return
+  // The disk works in order. Waiting for a read lets a room that was just loading
+  // write first, so the clear is the last thing that happens to it.
+  await persistence.provider.getYDoc(roomId)
+  await persistence.provider.clearDocument(roomId)
 }
 
 const pingTimeout = 30000

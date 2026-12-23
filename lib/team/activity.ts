@@ -59,6 +59,33 @@ const SENTENCES: Record<string, (d: Detail, entry: AuditEntry) => string> = {
   "room.access_changed": (d) => `changed what members can do in ${quote(d.title)} to ${access(d.to)}`,
   "room.links_changed": (d) => `changed links to ${quote(d.title)} from ${links(d.from)} to ${links(d.to)}`,
   "room.links_replaced": (d) => `replaced the links to ${quote(d.title)}`,
+  "room.trashed": (d) => `moved the room ${quote(d.title)} to trash`,
+  "room.restored": (d) => `restored the room ${quote(d.title)} from trash`,
+  "room.delete_asked": (d) => `chose to delete the room ${quote(d.title)} now`,
+  "room.deleted": (d) => `deleted the room ${quote(d.title)} for good`,
+  "room.unused_warning": (d) => `will move ${quote(d.title)} to trash soon, because nobody uses it`,
+  "room.read_by_token": (d) => `read ${quote(d.title)} with an API token`,
+  "team.unused_rule_changed": (d) =>
+    d.to ? `set unused rooms to go to trash after ${str(d.to)} days` : "stopped moving unused rooms to trash",
+  "team.exported": (d) => `exported the team’s data (${str(d.rooms)} rooms)`,
+  "team.deletion_asked": (d) => `asked to delete this team on ${day(Number(d.dueAt))}`,
+  "team.deletion_undone": () => "stopped the team from being deleted",
+  "recovery_codes.created": () => "made new recovery codes",
+  "sso.linked": (d) => `linked their sign-in with ${str(d.service)}`,
+  "sso.unlinked": (d) => `unlinked their sign-in with ${str(d.service)}`,
+  "sso.tested": (d) => `tested signing in with ${str(d.service)}`,
+  "sso.connected": (d) => `connected ${str(d.service)} for signing in`,
+  "sso.removed": (d) => `removed signing in with ${str(d.service)}`,
+  "sso.join_changed": (d) =>
+    d.role
+      ? `let new people from ${str(d.service)} join as ${role(d.role)}`
+      : `stopped new people from ${str(d.service)} joining by themselves`,
+  "sso.required_changed": (d) =>
+    d.required
+      ? `made everyone except owners sign in with ${str(d.service)}`
+      : `made signing in with ${str(d.service)} optional`,
+  "webhook.paused": (d) => `paused the webhook ${quote(d.name)} after it kept failing`,
+  "webhook.secret_changed": (d) => `changed the secret of the webhook ${quote(d.name)}`,
   "room.opened_by_role": (d) =>
     `opened ${quote(d.title)} as ${role(d.role)}. It is not shared with them by name`,
 };
@@ -95,6 +122,11 @@ const KINDS: Record<string, string> = {
   member: "People",
   invite: "Invites",
   room: "Rooms",
+  token: "API tokens",
+  webhook: "Webhooks",
+  sso: "Company sign-in",
+  passkey: "Passkeys",
+  recovery_codes: "Recovery codes",
   session: "Signing out",
   sign_in_link: "Sign-in links",
 };

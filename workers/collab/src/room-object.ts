@@ -16,6 +16,7 @@ import {
   type RoomCredentials,
 } from "./auth";
 import { PASS_TTL_MS } from "../../../lib/team/contract";
+import type { RoomAbout } from "../../../lib/team/server/types";
 import {
   CLOSE_AUTH,
   CLOSE_EXPIRED,
@@ -45,6 +46,7 @@ import {
   migrateSchema,
   passFloor,
   raisePassFloor,
+  EVERYONE,
   querySnapshots,
   readMeta,
   readSnapshot,
@@ -96,6 +98,7 @@ export class RoomObject extends DurableObject<Env> {
   private schemaReady = false;
   private unlockFailures = 0;
   private unlockBlockedUntil = 0;
+  private erased = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -357,6 +360,8 @@ export class RoomObject extends DurableObject<Env> {
       ws.close(CLOSE_POLICY, "binary required");
       return;
     }
+    // A socket that is still closing must not write the note back.
+    if (this.erased) return;
     const bytes = new Uint8Array(message);
     if (bytes.byteLength > MAX_MESSAGE_BYTES) {
       ws.close(CLOSE_TOO_LARGE, "message too large");
@@ -1044,13 +1049,16 @@ export class RoomObject extends DurableObject<Env> {
       return json(this.env, request, { error: "Unauthorized." }, 401);
     }
     const body = (await request.json()) as {
-      op: "create" | "attach" | "policy" | "links" | "detach" | "drop" | "text";
+      op:
+        | "create" | "attach" | "policy" | "links" | "detach" | "drop"
+        | "text" | "about" | "shut" | "reopen" | "erase";
       teamId: string;
       edit?: string;
       text?: string;
       linkPolicy?: RoomMetaRow["linkPolicy"];
       memberId?: string;
       at?: number;
+      until?: number;
     };
     const sql = this.ctx.storage.sql;
     const secret = requireRoomSecret(this.env);
@@ -1063,6 +1071,11 @@ export class RoomObject extends DurableObject<Env> {
       await this.joinTeam(body.teamId, body.linkPolicy ?? "off");
       this.ensureDoc().getText("codemirror").insert(0, body.text ?? "");
       await this.flush();
+      return reply({ ok: true });
+    }
+    if (body.op === "erase") {
+      // First, because an expired room can still hold more than its text.
+      if (meta?.teamId === body.teamId) await this.erase();
       return reply({ ok: true });
     }
     if (!meta || this.metaAuthShape(meta).expired) {
@@ -1080,9 +1093,6 @@ export class RoomObject extends DurableObject<Env> {
     if (meta.teamId !== body.teamId) {
       return reply({ error: "This room does not belong to that team." }, 409);
     }
-    if (body.op === "text") {
-      return reply({ ok: true, text: this.ensureDoc().getText("codemirror").toString() });
-    }
     if (body.op === "policy") {
       upsertMeta(sql, { linkPolicy: body.linkPolicy ?? "off" });
       this.closeLinksOver(body.linkPolicy ?? "off");
@@ -1092,6 +1102,29 @@ export class RoomObject extends DurableObject<Env> {
       const memberId = body.memberId ?? "";
       raisePassFloor(sql, memberId, body.at ?? Date.now(), PASS_TTL_MS);
       this.closeWhere((s) => s.memberId === memberId, "team access changed");
+      return reply({ ok: true });
+    }
+    if (body.op === "text") {
+      return reply({ ok: true, text: this.ensureDoc().getText("codemirror").toString() });
+    }
+    if (body.op === "about") {
+      // The size is read from storage, so store what was typed a moment ago first.
+      if (this.persistTimer) await this.flush();
+      return reply({ ok: true, ...this.about(meta) });
+    }
+    if (body.op === "shut") {
+      upsertMeta(sql, {
+        linkPolicy: "off",
+        // The team decides when a room in its trash goes, so its own clock must not be first.
+        ...(meta.expiresAt ? { expiresAt: Math.max(meta.expiresAt, body.until ?? 0) } : {}),
+      });
+      raisePassFloor(sql, EVERYONE, body.at ?? Date.now(), PASS_TTL_MS);
+      this.closeWhere(() => true, "room moved to trash");
+      return reply({ ok: true });
+    }
+    if (body.op === "reopen") {
+      upsertMeta(sql, { linkPolicy: body.linkPolicy ?? "off" });
+      this.renew();
       return reply({ ok: true });
     }
     // Both of these end every link that exists now.
@@ -1112,6 +1145,42 @@ export class RoomObject extends DurableObject<Env> {
     const expiresAt = ttl > 0 ? Date.now() + ttl : null;
     upsertMeta(this.ctx.storage.sql, { teamId, linkPolicy, expiresAt, autoRenew: true });
     if (expiresAt) await this.ctx.storage.setAlarm(expiresAt);
+  }
+
+  private about(meta: RoomMetaRow): RoomAbout {
+    const sql = this.ctx.storage.sql;
+    const note = sql.exec(`SELECT updated_at, byte_length FROM yjs_state WHERE id = 1`).toArray()[0];
+    const versions = listSnapshots(sql);
+    return {
+      usedAt:
+        this.ctx.getWebSockets().length > 0 ? Date.now() : note ? Number(note.updated_at) : null,
+      bytes: versions.reduce((sum, v) => sum + v.byteLength, Number(note?.byte_length ?? 0)),
+      expiresAt: meta.expiresAt,
+      versions: versions.map((v) => ({
+        id: v.id,
+        label: v.label,
+        createdAt: v.createdAt,
+        kind: v.kind,
+        pinned: v.pinned,
+        characters: v.charLength,
+        by: v.createdByName,
+      })),
+    };
+  }
+
+  /** Empties the whole database, then marks the id as used up so nobody can open it again. */
+  private async erase(): Promise<void> {
+    this.erased = true;
+    this.closeWhere(() => true, "room deleted");
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistTimer = null;
+    this.doc?.destroy();
+    this.doc = null;
+    this.awareness = null;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    migrateSchema(this.ctx.storage.sql);
+    upsertMeta(this.ctx.storage.sql, { expired: true });
   }
 
   /** Closes people who came by link when links may no longer do what they do. */

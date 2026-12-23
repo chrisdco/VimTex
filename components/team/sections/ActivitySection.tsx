@@ -4,7 +4,8 @@ import { useCallback, useMemo, useState } from "react";
 import { dateStamp, downloadFile } from "@/lib/download-file";
 import { activityKinds, describeEntry, entriesToCsv } from "@/lib/team/activity";
 import { teamFetch } from "@/lib/team/client";
-import { TEAM_LIMITS, type AuditEntry, type TeamMember } from "@/lib/team/contract";
+import type { AuditEntry, TeamMember } from "@/lib/team/contract";
+import { CURRENT_PLAN, limit } from "@/lib/team/plans";
 import { dateFrom } from "../dates";
 import "@/app/team/people.css";
 import type { SectionProps } from "../sections";
@@ -83,7 +84,7 @@ export default function ActivitySection({ team }: SectionProps) {
     <>
       <SectionHead
         title="Activity"
-        intro={`Who changed what in this team. Entries are kept for ${TEAM_LIMITS.auditDays} days. Notes, links and keys are never written here.`}
+        intro={`Who changed what in this team. Entries are kept for ${limit(CURRENT_PLAN, "logDays")} days. Notes, links and keys are never written here.`}
       >
         <button type="button" className="vt-team-btn" disabled={busy || entries.length === 0} onClick={() => void download()}>
           Download as CSV

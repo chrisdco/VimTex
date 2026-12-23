@@ -1,11 +1,13 @@
 import {
   DEFAULT_TEAM_SETTINGS,
   TEAM_HEADER,
-  TEAM_LIMITS,
   type TeamSettings,
 } from "../contract.ts";
 import { can, type TeamRole } from "../policy.ts";
+import { CURRENT_PLAN, limit } from "../plans.ts";
+import { countFirstToday } from "./daily.ts";
 import { bearer, hashSecret, readCookie, TeamError, text, type Reply, type Route } from "./http.ts";
+import { logRequest, newRequestId } from "./log.ts";
 import { addMember, mustNotHaveEnded, startSession } from "./members.ts";
 import { FEATURES } from "./features/index.ts";
 import { HELD } from "./proofs.ts";
@@ -28,7 +30,10 @@ export type TeamHost = {
   wakeAt?: (time: number) => void;
   outbound?: Outbound;
   web?: Web;
+  destroy?: () => Promise<void>;
 };
+/** Teams whose database is gone, so a job that is still running stops. */
+const destroyed = new WeakSet<TeamContext>();
 
 export function createContext(host: TeamHost): TeamContext {
   const { sql } = host;
@@ -42,8 +47,15 @@ export function createContext(host: TeamHost): TeamContext {
     web: host.web ?? { trusted: [], fetch: (url, init) => fetch(url, init) },
     now,
     later: host.later ?? ((work) => void work.catch(() => {})),
-    wakeAt: host.wakeAt ?? (() => {}),
     outbound: host.outbound ?? { local: false, post: postWithFetch },
+    wakeAt(time) {
+      if (!destroyed.has(ctx)) host.wakeAt?.(time);
+    },
+    exportData: () => Object.assign({}, ...FEATURES.map((f) => f.exportData?.(ctx) ?? {})),
+    async destroy() {
+      destroyed.add(ctx);
+      await host.destroy?.();
+    },
     settings() {
       const saved = Object.fromEntries(
         sql
@@ -72,7 +84,8 @@ export function createContext(host: TeamHost): TeamContext {
         JSON.stringify(entry.detail),
       )[0]!;
       for (const feature of FEATURES) feature.onEvent?.(ctx, { id, ...entry });
-      sql.run(`DELETE FROM audit WHERE at < ?`, now() - TEAM_LIMITS.auditDays * DAY);
+      const days = limit(CURRENT_PLAN, "logDays");
+      if (days !== null) sql.run(`DELETE FROM audit WHERE at < ?`, now() - days * DAY);
     },
   };
   return ctx;
@@ -85,8 +98,10 @@ export async function runTeamJobs(ctx: TeamContext): Promise<void> {
     if (!job) continue;
     try {
       const at = await job(ctx);
+      if (destroyed.has(ctx)) return;
       if (at !== null) next.push(at);
     } catch (err) {
+      if (destroyed.has(ctx)) return;
       console.error(`[vimtex] team job failed: ${name}`, err);
       next.push(ctx.now() + 5 * 60 * 1000);
     }
@@ -126,8 +141,10 @@ function whoIs(ctx: TeamContext, request: Request): Actor | null {
     role: TeamRole;
     last_seen_at: number;
     held: number;
+    person_seen_at: number | null;
   }>(
-    `SELECT s.id AS session_id, m.id, m.name, m.role, s.last_seen_at, ${HELD} AS held
+    `SELECT s.id AS session_id, m.id, m.name, m.role, s.last_seen_at, m.last_seen_at AS person_seen_at,
+       ${HELD} AS held
      FROM sessions s JOIN members m ON m.id = s.member_id
      WHERE s.token_hash = ? AND s.expires_at > ? AND m.removed_at IS NULL`,
     now,
@@ -138,6 +155,7 @@ function whoIs(ctx: TeamContext, request: Request): Actor | null {
   if (row.held) throw new TeamError(401, "Finish signing in with your team's own sign-in.");
   // Often enough for "last seen", without a write on every request.
   if (now - row.last_seen_at > 5 * 60 * 1000) {
+    countFirstToday(ctx, "people_active", row.person_seen_at);
     ctx.sql.run(`UPDATE sessions SET last_seen_at = ? WHERE id = ?`, now, row.session_id);
     ctx.sql.run(`UPDATE members SET last_seen_at = ? WHERE id = ?`, now, row.id);
   }
@@ -167,16 +185,28 @@ function guard(request: Request): void {
   }
 }
 
-async function answer(run: () => Promise<Response>): Promise<Response> {
+/** Answers, logs one line, and gives errors an id that can be quoted and looked up. */
+async function answer(
+  request: Request,
+  run: (setRoute: (name: string) => void) => Promise<Response>,
+): Promise<Response> {
+  const requestId = newRequestId();
+  const start = Date.now();
+  let route = "unmatched";
+  let crash: unknown;
+  let response: Response;
   try {
-    return await run();
+    response = await run((name) => (route = name));
   } catch (err) {
-    if (err instanceof TeamError) {
-      return respond({ status: err.status, body: { error: err.message }, headers: err.headers });
-    }
-    console.error("[vimtex] team request failed", err);
-    return respond({ status: 500, body: { error: "Something went wrong on the server." } });
+    if (!(err instanceof TeamError)) crash = err;
+    const status = err instanceof TeamError ? err.status : 500;
+    const error = err instanceof TeamError ? err.message : "Something went wrong on the server.";
+    const headers = err instanceof TeamError ? err.headers : undefined;
+    response = respond({ status, body: { error, requestId }, headers });
   }
+  response.headers.set("x-request-id", requestId);
+  logRequest({ method: request.method, route, status: response.status, ms: Date.now() - start, requestId }, crash);
+  return response;
 }
 
 /** `path` is what follows /api/teams/<id>/. `origin` must be one the host allows, or null. */
@@ -186,7 +216,7 @@ export function handleTeamRequest(
   path: string,
   origin: string | null = null,
 ): Promise<Response> {
-  return answer(async () => {
+  return answer(request, async (setRoute) => {
     guard(request);
     if (ctx.sql.all(`SELECT id FROM team`).length === 0) {
       throw new TeamError(404, "There is no such team.");
@@ -195,6 +225,8 @@ export function handleTeamRequest(
     for (const route of ROUTES) {
       const match = route.method === request.method ? clean.match(route.path) : null;
       if (!match) continue;
+      const ids = new Set(match.slice(1));
+      setRoute(clean.split("/").map((part) => (ids.has(part) ? ":id" : part)).join("/") || "team");
       let actor: Actor | null = null;
       if (route.can !== "anyone") {
         actor = whoIs(ctx, request);
@@ -223,7 +255,8 @@ export function handleTeamRequest(
 
 /** First request of a new team: writes it down and signs its owner in. */
 export function createTeam(ctx: TeamContext, request: Request): Promise<Response> {
-  return answer(async () => {
+  return answer(request, async (setRoute) => {
+    setRoute("create");
     guard(request);
     const body = await readBody(request);
     const name = text(body.name, "The team name", 60);

@@ -213,6 +213,10 @@ export default function RoomsSection({ team }: SectionProps) {
                       team={team}
                       room={room}
                       onChanged={reload}
+                      onTrashed={() => {
+                        setOpen(null);
+                        reload();
+                      }}
                       onRemoved={(title, url) => {
                         setOpen(null);
                         setTakenOut({ title, url });

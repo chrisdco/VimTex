@@ -13,6 +13,7 @@ import {
 } from "@/lib/team/contract";
 import { roomAccessFor, type RoomAccess } from "@/lib/team/policy";
 import { ACCESS_WORDS, LINK_WORDS, ROLE_WORDS } from "@/lib/team/words";
+import { MoveToTrash } from "./sections/Trash";
 import { ConfirmButton, CopyOnce, ErrorLine, Field, StatusLine, useAction, useLoad } from "./ui";
 
 type Detail = {
@@ -39,11 +40,13 @@ export function RoomPanel({
   room,
   onChanged,
   onRemoved,
+  onTrashed,
 }: {
   team: TeamInfo;
   room: TeamRoom;
   onChanged: () => void;
   onRemoved: (title: string, url: string) => void;
+  onTrashed: () => void;
 }) {
   const path = `/rooms/${room.id}`;
   const load = useCallback(
@@ -270,6 +273,7 @@ export function RoomPanel({
       </div>
 
       <div className="vt-team-actions">
+        <MoveToTrash teamId={team.id} room={room} onDone={onTrashed} />
         <ConfirmButton
           outlined
           question="Take this room out? Everyone in it is disconnected, and you get the only link to it."

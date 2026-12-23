@@ -7,7 +7,7 @@ import { postFromNode } from "./outbound-node.ts";
 import { splitList } from "./fetch-json.ts";
 import { nodeWeb } from "./node-web.ts";
 import { createContext, createTeam, handleTeamRequest, runTeamJobs } from "./service.ts";
-import type { RoomGateway, Sql, SqlValue, TeamContext } from "./types.ts";
+import type { RoomGateway, RoomVersion, Sql, SqlValue, TeamContext } from "./types.ts";
 
 type Meta = {
   editSecret: string | null;
@@ -34,9 +34,24 @@ const roomMeta = require("../../../scripts/y-ws/room-meta.js") as {
 };
 const sockets = require("../../../scripts/y-ws/utils.js") as {
   closeRoomSockets(roomId: string, match: (socket: Socket) => boolean): void;
-  docs: Map<string, Doc>;
+  readRoomText(roomId: string): Promise<string | null>;
+  eraseRoomText(roomId: string): Promise<void>;
+  docs: Map<string, { conns: Map<unknown, unknown> }>;
   getYDoc(roomId: string): Doc;
-  getPersistence(): { provider: { getYDoc(roomId: string): Promise<Doc> } } | null;
+};
+const versions = require("../../../scripts/y-ws/room-snapshots.js") as {
+  listSnapshots(roomId: string): {
+    id: string;
+    label: string;
+    createdAt: number;
+    byteLength: number;
+    kind?: string;
+    charLength?: number;
+    pinned?: boolean;
+    createdBy?: { name?: string };
+  }[];
+  readSnapshotText(roomId: string, id: string): string | null;
+  deleteAllSnapshots(roomId: string): void;
 };
 
 const closeLinksOver = (roomId: string, policy: LinkPolicy) => {
@@ -63,6 +78,14 @@ function newLinks(roomId: string, meta: Meta, patch: Record<string, unknown> = {
   return { ok: true as const, edit, view: auth.createViewToken(roomId, undefined, linkEpoch) };
 }
 
+/** Without YPERSISTENCE a note lives in memory only, so its newest version may be all that is left. */
+async function textOf(roomId: string): Promise<string | null> {
+  const text = await sockets.readRoomText(roomId);
+  if (text !== null) return text;
+  const newest = versions.listSnapshots(roomId)[0];
+  return newest ? versions.readSnapshotText(roomId, newest.id) : null;
+}
+
 const rooms: RoomGateway = {
   async create(roomId, { teamId, text, linkPolicy }) {
     if (roomMeta.readRoomMeta(roomId)) return fail(409, "That room exists already.");
@@ -70,16 +93,6 @@ const rooms: RoomGateway = {
     roomMeta.upsertRoomMeta(roomId, { editSecret: auth.createEditSecret(), teamId, linkPolicy });
     sockets.getYDoc(roomId).getText("codemirror").insert(0, text);
     return { ok: true };
-  },
-  async readText(roomId, teamId) {
-    const { error } = owned(roomId, teamId);
-    if (error) return error;
-    // Also waits for a room that is being opened right now.
-    const saved = await sockets.getPersistence()?.provider.getYDoc(roomId);
-    const doc = sockets.docs.get(roomId) ?? saved;
-    return doc
-      ? { ok: true, text: doc.getText("codemirror").toString() }
-      : fail(404, "This server has no saved text for that room.");
   },
   async attach(roomId, { teamId, edit, linkPolicy }) {
     const meta = roomMeta.readRoomMeta(roomId);
@@ -126,14 +139,72 @@ const rooms: RoomGateway = {
     sockets.closeRoomSockets(roomId, (s) => s.memberId === memberId);
     return true;
   },
+  async readText(roomId, teamId) {
+    const { error } = owned(roomId, teamId);
+    if (error) return error;
+    const text = await textOf(roomId);
+    return text === null ? fail(404, "The server no longer has this room's text.") : { ok: true, text };
+  },
+  async about(roomId, teamId) {
+    const { meta, error } = owned(roomId, teamId);
+    if (error) return error;
+    const saved = versions.listSnapshots(roomId);
+    const open = (sockets.docs.get(roomId)?.conns.size ?? 0) > 0;
+    const text = (await textOf(roomId)) ?? "";
+    return {
+      ok: true,
+      usedAt: open ? Date.now() : (saved[0]?.createdAt ?? null),
+      bytes: saved.reduce((sum, v) => sum + v.byteLength, Buffer.byteLength(text)),
+      expiresAt: meta.expiresAt,
+      versions: saved.map(
+        (v): RoomVersion => ({
+          id: v.id,
+          label: v.label,
+          createdAt: v.createdAt,
+          kind: v.kind ?? null,
+          pinned: Boolean(v.pinned),
+          characters: v.charLength ?? null,
+          by: v.createdBy?.name ?? null,
+        }),
+      ),
+    };
+  },
+  async shut(roomId, teamId, at, until) {
+    const { meta } = owned(roomId, teamId);
+    if (!meta) return true;
+    roomMeta.upsertRoomMeta(roomId, {
+      linkPolicy: "off",
+      passFloor: { "*": at },
+      ...(meta.expiresAt ? { expiresAt: Math.max(meta.expiresAt, until) } : {}),
+    });
+    sockets.closeRoomSockets(roomId, () => true);
+    return true;
+  },
+  async reopen(roomId, teamId, linkPolicy) {
+    const { error } = owned(roomId, teamId);
+    if (error) return error;
+    roomMeta.upsertRoomMeta(roomId, { linkPolicy });
+    return { ok: true };
+  },
+  async erase(roomId, teamId) {
+    if (roomMeta.readRoomMeta(roomId)?.teamId !== teamId) return true;
+    await sockets.eraseRoomText(roomId);
+    versions.deleteAllSnapshots(roomId);
+    // The id stays used up, so nobody can open a new room behind an old link.
+    roomMeta.upsertRoomMeta(roomId, {
+      teamId: null, linkPolicy: "off", passFloor: {}, editSecret: null, passwordHash: null, expiresAt: 1,
+    });
+    return true;
+  },
 };
 
 /** A team is one SQLite file next to the room files. */
-export function openTeamDb(file: string): Sql {
+export function openTeamDb(file: string): Sql & { close(): void } {
   // Asked for at run time: only this server needs it, and bundlers don't know it.
   const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as unknown as {
     DatabaseSync: new (file: string) => {
       exec(query: string): void;
+      close(): void;
       prepare(query: string): {
         run(...params: SqlValue[]): unknown;
         all(...params: SqlValue[]): unknown[];
@@ -146,6 +217,7 @@ export function openTeamDb(file: string): Sql {
   return {
     all: <T>(query: string, ...params: SqlValue[]) => db.prepare(query).all(...params) as T[],
     run,
+    close: () => db.close(),
     transaction(fn) {
       run("BEGIN IMMEDIATE");
       try {
@@ -171,10 +243,11 @@ function contextFor(teamId: string, create: boolean): TeamContext | null {
   const file = path.join(dir, `${teamId}.sqlite`);
   if (!create && !fs.existsSync(file)) return null;
   fs.mkdirSync(dir, { recursive: true });
+  const sql = openTeamDb(file);
   let timer: { at: number; id: NodeJS.Timeout } | null = null;
   const ctx = createContext({
     teamId,
-    sql: openTeamDb(file),
+    sql,
     secret: auth.getRoomSecret(),
     rooms,
     outbound: { local: process.env.TEAM_WEBHOOKS_ALLOW_LOCAL === "1", post: postFromNode },
@@ -190,10 +263,44 @@ function contextFor(teamId: string, create: boolean): TeamContext | null {
       id.unref();
       timer = { at: time, id };
     },
+    async destroy() {
+      if (timer) clearTimeout(timer.id);
+      contexts.delete(teamId);
+      sql.close();
+      for (const end of ["", "-wal", "-shm"]) fs.rmSync(file + end, { force: true });
+    },
   });
   contexts.set(teamId, ctx);
   if (!create) void runTeamJobs(ctx);
   return ctx;
+}
+
+/**
+ * Picks up every team's unfinished jobs when the server starts. Without this a
+ * deletion that is due would wait until somebody visits that team.
+ */
+export function resumeTeams(): void {
+  const dir = path.join(roomMeta.getRoomDataDir(), "..", "teams");
+  if (!fs.existsSync(dir)) return;
+  for (const file of fs.readdirSync(dir)) {
+    const teamId = file.replace(/\.sqlite$/, "");
+    if (TEAM_ID_PATTERN.test(teamId)) contextFor(teamId, false);
+  }
+}
+
+/** For /healthz: can this server write its data and use its database? */
+export function storageAnswers(): boolean {
+  try {
+    const dir = roomMeta.getRoomDataDir();
+    fs.mkdirSync(dir, { recursive: true });
+    fs.accessSync(dir, fs.constants.W_OK);
+    const db = openTeamDb(":memory:");
+    db.all("SELECT 1");
+    db.close();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const no = (status: number, error: string) => Response.json({ error }, { status });

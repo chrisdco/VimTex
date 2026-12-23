@@ -6,6 +6,7 @@ import { linksWider, type LinkPolicy, type TeamRoom, type TeamSettings } from "@
 import type { RoomAccess } from "@/lib/team/policy";
 import "@/app/team/people.css";
 import type { SectionProps } from "../sections";
+import { DeleteTeam } from "./DeleteTeam";
 import { SsoSettings } from "./SsoSettings";
 import { Ask, Block, ErrorLine, SectionHead, StatusLine, useAction, useLoad } from "../ui";
 
@@ -72,7 +73,7 @@ export default function SettingsSection({ team, reload }: SectionProps) {
         />
       </Block>
       <SsoSettings team={team} />
-      {/* The end of the page is kept for "Delete team", which brings its own Block. */}
+      <DeleteTeam team={team} reload={reload} />
     </>
   );
 }

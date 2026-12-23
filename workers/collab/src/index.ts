@@ -8,7 +8,7 @@ import { corsHeaders, json, originAllowed } from "./cors";
 import { logEvent } from "./constants";
 import { encodeCodemirror } from "./yjs-protocol";
 import { RoomObject } from "./room-object";
-import { routeTeam, TeamObject } from "./team-object";
+import { routeTeam, storageAnswers, TeamObject } from "./team-object";
 
 export { RoomObject, TeamObject };
 
@@ -32,12 +32,19 @@ export default {
     }
 
     if (url.pathname === "/healthz") {
-      return json(env, request, {
-        ok: true,
-        service: "vimtex-collab",
-        version: env.WORKER_VERSION || "dev",
-        originsConfigured: Boolean(env.ALLOWED_ORIGINS?.trim()),
-      });
+      const storage = await storageAnswers(env);
+      return json(
+        env,
+        request,
+        {
+          ok: storage,
+          service: "vimtex-collab",
+          version: env.WORKER_VERSION || "dev",
+          originsConfigured: Boolean(env.ALLOWED_ORIGINS?.trim()),
+          storage,
+        },
+        storage ? 200 : 503,
+      );
     }
 
     if (url.pathname === "/internal/ai/admit") {

@@ -2,7 +2,6 @@ import {
   LINK_POLICIES,
   linksWider,
   PASS_TTL_MS,
-  TEAM_LIMITS,
   type LinkPolicy,
   type RoomPass,
   type TeamRoom,
@@ -10,6 +9,8 @@ import {
 import { signPass } from "../../pass.ts";
 import { can, isRoomAccess, roomAccessFor, type RoomAccess } from "../../policy.ts";
 import { newId, TeamError, text, type Route } from "../http.ts";
+import { countFirstToday } from "../daily.ts";
+import { withRoomPlace } from "../limits.ts";
 import { dropFromRooms, findMember, listMembers, sendDrops } from "../members.ts";
 import type { Actor, RoomResult, TeamContext, TeamFeature } from "../types.ts";
 
@@ -165,24 +166,24 @@ const routes: Route[] = [
       if (fresh && body.text !== undefined && typeof body.text !== "string") {
         throw new TeamError(400, "The text must be a string.");
       }
-      const { n } = ctx.sql.all<{ n: number }>(`SELECT COUNT(*) AS n FROM rooms`)[0]!;
-      if (n >= TEAM_LIMITS.rooms) throw new TeamError(409, "This team has no space for more rooms.");
       const { teamId } = ctx;
-      must(
-        fresh
-          ? await ctx.rooms.create(id, { teamId, text: String(body.text ?? ""), linkPolicy: policy })
-          : await ctx.rooms.attach(id, { teamId, edit: String(body.edit ?? ""), linkPolicy: policy }),
-      );
-      ctx.sql.run(
-        `INSERT OR IGNORE INTO rooms (id, title, default_access, link_policy, added_by, added_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        id,
-        title,
-        settings.defaultRoomAccess,
-        policy,
-        actor.id,
-        ctx.now(),
-      );
+      await withRoomPlace(ctx, async () => {
+        must(
+          fresh
+            ? await ctx.rooms.create(id, { teamId, text: String(body.text ?? ""), linkPolicy: policy })
+            : await ctx.rooms.attach(id, { teamId, edit: String(body.edit ?? ""), linkPolicy: policy }),
+        );
+        ctx.sql.run(
+          `INSERT OR IGNORE INTO rooms (id, title, default_access, link_policy, added_by, added_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          id,
+          title,
+          settings.defaultRoomAccess,
+          policy,
+          actor.id,
+          ctx.now(),
+        );
+      });
       // Adding a room must not lock out the person who added it.
       ctx.sql.run(
         `INSERT OR REPLACE INTO room_grants (room_id, member_id, access) VALUES (?, ?, 'edit')`,
@@ -277,7 +278,7 @@ const routes: Route[] = [
       const { edit } = must(await ctx.rooms.detach(row.id, ctx.teamId));
       ctx.sql.transaction(() => {
         ctx.sql.run(`DELETE FROM rooms WHERE id = ?`, row.id);
-        for (const table of ["room_grants", "room_opens", "pending_drops"]) {
+        for (const table of ["room_grants", "room_opens", "pending_drops", "room_stats"]) {
           ctx.sql.run(`DELETE FROM ${table} WHERE room_id = ?`, row.id);
         }
       });
@@ -324,6 +325,7 @@ const routes: Route[] = [
         ctx.secret,
       );
       if (now - (row.opened_at ?? 0) > PASS_TTL_MS) {
+        countFirstToday(ctx, "rooms_opened", row.opened_at);
         ctx.sql.run(`UPDATE rooms SET opened_at = ? WHERE id = ?`, now, row.id);
       }
       return { body: { pass, access, expiresAt: now + PASS_TTL_MS } satisfies RoomPass };

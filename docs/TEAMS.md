@@ -23,6 +23,7 @@ browser ── /team pages ──► /api/teams/<id>/… ──► one team = on
 | Hosts | `workers/collab/src/team-object.ts` and `lib/team/server/node.ts` |
 | Pages | `app/team`, `components/team` |
 | Signing in | [teams/signin.md](teams/signin.md) |
+| Limits, export, deletion, health | [teams/data.md](teams/data.md) |
 
 ## Decisions
 

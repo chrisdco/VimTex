@@ -2,7 +2,10 @@ import type { TeamFeature } from "../types.ts";
 import { guests } from "./guests.ts";
 import { linkRules } from "./link-rules.ts";
 import { passkeys } from "./passkeys.ts";
+import { deletion } from "./deletion.ts";
+import { exporting } from "./export.ts";
 import { people } from "./people.ts";
+import { retention } from "./retention.ts";
 import { rooms } from "./rooms.ts";
 import { signin } from "./signin.ts";
 import { sso } from "./sso.ts";
@@ -10,6 +13,8 @@ import { team } from "./team.ts";
 import { mcp } from "./mcp.ts";
 import { tokens } from "./tokens.ts";
 import { webhooks } from "./webhooks.ts";
+import { trash } from "./trash.ts";
+import { usage } from "./usage.ts";
 
 /**
  * Everything a team can do, one module per feature. A feature brings its own
@@ -27,4 +32,9 @@ export const FEATURES: TeamFeature[] = [
   signin,
   passkeys,
   sso,
+  usage,
+  trash,
+  retention,
+  exporting,
+  deletion,
 ];

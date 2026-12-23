@@ -20,14 +20,6 @@ export const SSO_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const SIGN_IN_LINK_TTL_MS = 15 * 60 * 1000;
 
-export const TEAM_LIMITS = {
-  members: 200,
-  rooms: 1000,
-  openInvites: 100,
-  sessionsPerMember: 20,
-  auditDays: 365,
-} as const;
-
 /** Lives an API token can be given. */
 export const TOKEN_DAYS = [7, 30, 90, 365] as const;
 

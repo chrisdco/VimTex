@@ -22,9 +22,14 @@ export async function teamFetch<T>(
     headers: { [TEAM_HEADER]: "1", ...(init.body ? { "content-type": "application/json" } : {}) },
     ...(init.body ? { body: JSON.stringify(init.body) } : {}),
   });
-  const value = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  const value = (await res.json().catch(() => null)) as
+    | (T & { error?: string; requestId?: string })
+    | null;
   if (!res.ok || !value) {
-    throw new TeamRequestError(res.status, value?.error ?? "The team service did not answer.");
+    const message = value?.error ?? "The team service did not answer.";
+    // Whoever runs the server finds the matching log line with this.
+    const quote = res.status >= 500 && value?.requestId ? ` Reference: ${value.requestId}.` : "";
+    throw new TeamRequestError(res.status, message + quote);
   }
   return value;
 }

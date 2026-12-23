@@ -7,6 +7,7 @@ import type { TeamInfo } from "@/lib/team/contract";
 import { can } from "@/lib/team/policy";
 import { loadUiVariant, type UiVariant } from "@/lib/ui-variant";
 import { useStudioColorTheme } from "@/lib/use-studio-color-theme";
+import { DeletionNotice } from "./DeletionNotice";
 import { SECTIONS } from "./sections";
 import { SignIn } from "./SignIn";
 import { TeamStart } from "./TeamStart";
@@ -147,6 +148,7 @@ export function TeamApp({ teamId, section }: { teamId: string | null; section: s
         </nav>
         <main className="vt-team-main" key={current?.id}>
           <ErrorLine>{problem?.text}</ErrorLine>
+          {team ? <DeletionNotice team={team} reload={load} /> : null}
           {team && current ? <current.View team={team} reload={load} /> : null}
         </main>
       </div>

@@ -1,7 +1,6 @@
 import {
   INVITE_TTL_MS,
   SIGN_IN_LINK_TTL_MS,
-  TEAM_LIMITS,
   type TeamInvite,
   type TeamSession,
 } from "../../contract.ts";
@@ -16,6 +15,7 @@ import {
   type Route,
 } from "../http.ts";
 import { endDate } from "./guests.ts";
+import { requireSpace } from "../limits.ts";
 import { addMember, dropFromRooms, findMember, listMembers, startSession } from "../members.ts";
 import { countGuess } from "../proofs.ts";
 import type { TeamContext, TeamFeature } from "../types.ts";
@@ -209,9 +209,7 @@ const routes: Route[] = [
       }
       // A link can be passed on, so it never makes an owner.
       if (role === "owner") throw new TeamError(400, "Invite them as an admin, then make them an owner.");
-      if (openInvites(ctx).length >= TEAM_LIMITS.openInvites) {
-        throw new TeamError(409, "Too many open invites. Cancel some first.");
-      }
+      requireSpace(ctx, "invites");
       const uses = Number(body.maxUses ?? 1);
       // A shared link that makes admins is too easy to pass on.
       const most = role === "admin" ? 1 : 50;
