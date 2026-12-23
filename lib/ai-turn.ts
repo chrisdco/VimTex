@@ -6,6 +6,9 @@ import { parseAssistantReply } from "./ai-chat.ts";
 import { applyAiPatch, type AppliedAiPatchHunk } from "./ai-patch.ts";
 import type { AiChatMode } from "./ai-room-prefs.ts";
 
+/** What parseAssistantReply says when the reply held only an edit block. */
+const EDIT_ONLY_MESSAGE = "Updated the note.";
+
 export type AiTurnMode = AiChatMode | "coach";
 
 export type AiTurnResult = {
@@ -24,6 +27,8 @@ export function resolveAiTurn(input: {
   /** Note text from before the request. */
   before: string;
   mode: AiTurnMode;
+  /** True when the note was cut to fit the request. */
+  truncated?: boolean;
 }): AiTurnResult {
   const parsed = parseAssistantReply(input.raw);
   const result: AiTurnResult = {
@@ -33,11 +38,15 @@ export function resolveAiTurn(input: {
     error: null,
   };
   // Coach / Ask / Plan: never propose or attach note mutations.
-  if (input.mode !== "edit") return result;
+  if (input.mode !== "edit") {
+    return parsed.message === EDIT_ONLY_MESSAGE
+      ? { ...result, message: "I did not change the note. Switch to Edit to apply changes." }
+      : result;
+  }
 
   if (parsed.patch) {
     const applied = applyAiPatch(input.before, parsed.patch);
-    if (!applied.ok) return { ...result, error: applied.error };
+    if (!applied.ok) return refused(result, applied.error);
     return {
       ...result,
       proposedAfter: applied.after,
@@ -45,5 +54,17 @@ export function resolveAiTurn(input: {
       hunks: applied.hunks,
     };
   }
+  if (parsed.documentEdit !== null && input.truncated) {
+    // Accepting this would delete the part the model never saw.
+    return refused(result, "the note is too long to replace in one go");
+  }
   return { ...result, proposedAfter: parsed.documentEdit };
+}
+
+function refused(result: AiTurnResult, error: string): AiTurnResult {
+  const message =
+    result.message === EDIT_ONLY_MESSAGE
+      ? "Could not apply the proposed edit."
+      : result.message;
+  return { ...result, message, error };
 }

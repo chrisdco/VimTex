@@ -553,9 +553,10 @@ export function useRoomChat({
           raw: data.message ?? "",
           before: beforeSnapshot,
           mode: coach ? "coach" : effectiveMode,
+          truncated: packed.truncated,
         });
         if (turn.error) {
-          notify.error(`Could not apply AI patch: ${turn.error}`);
+          notify.error(`Could not apply AI edit: ${turn.error}`);
         }
         const { proposedAfter } = turn;
 
