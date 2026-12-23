@@ -8,8 +8,9 @@ import { can, type TeamRole } from "../policy.ts";
 import { hashSecret, readCookie, TeamError, text, type Reply, type Route } from "./http.ts";
 import { addMember, startSession } from "./members.ts";
 import { FEATURES } from "./features/index.ts";
+import { HELD } from "./proofs.ts";
 import { migrateTeam } from "./schema.ts";
-import type { Actor, RoomGateway, Sql, TeamContext, TeamRequest } from "./types.ts";
+import type { Actor, RoomGateway, Sql, TeamContext, TeamRequest, Web } from "./types.ts";
 
 const ROUTES: Route[] = FEATURES.flatMap((feature) => feature.routes ?? []);
 
@@ -24,6 +25,7 @@ export type TeamHost = {
   now?: () => number;
   later?: (work: Promise<unknown>) => void;
   wakeAt?: (time: number) => void;
+  web?: Web;
 };
 
 export function createContext(host: TeamHost): TeamContext {
@@ -35,6 +37,7 @@ export function createContext(host: TeamHost): TeamContext {
     sql,
     secret: host.secret,
     rooms: host.rooms,
+    web: host.web ?? { trusted: [], fetch: (url, init) => fetch(url, init) },
     now,
     later: host.later ?? ((work) => void work.catch(() => {})),
     wakeAt: host.wakeAt ?? (() => {}),
@@ -118,14 +121,17 @@ function whoIs(ctx: TeamContext, request: Request): Actor | null {
     name: string;
     role: TeamRole;
     last_seen_at: number;
+    held: number;
   }>(
-    `SELECT s.id AS session_id, m.id, m.name, m.role, s.last_seen_at
+    `SELECT s.id AS session_id, m.id, m.name, m.role, s.last_seen_at, ${HELD} AS held
      FROM sessions s JOIN members m ON m.id = s.member_id
      WHERE s.token_hash = ? AND s.expires_at > ? AND m.removed_at IS NULL`,
+    now,
     hashSecret(token),
     now,
   )[0];
   if (!row) return null;
+  if (row.held) throw new TeamError(401, "Finish signing in with your team's own sign-in.");
   // Often enough for "last seen", without a write on every request.
   if (now - row.last_seen_at > 5 * 60 * 1000) {
     ctx.sql.run(`UPDATE sessions SET last_seen_at = ? WHERE id = ?`, now, row.session_id);
@@ -167,11 +173,12 @@ async function answer(run: () => Promise<Response>): Promise<Response> {
   }
 }
 
-/** `path` is what follows /api/teams/<id>/. */
+/** `path` is what follows /api/teams/<id>/. `origin` must be one the host allows, or null. */
 export function handleTeamRequest(
   ctx: TeamContext,
   request: Request,
   path: string,
+  origin: string | null = null,
 ): Promise<Response> {
   return answer(async () => {
     guard(request);
@@ -195,6 +202,7 @@ export function handleTeamRequest(
       }
       const req: TeamRequest = {
         request,
+        origin,
         url: new URL(request.url),
         params: match.slice(1),
         body: await readBody(request),

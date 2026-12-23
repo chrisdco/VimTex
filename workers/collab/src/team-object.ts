@@ -7,6 +7,7 @@ import {
   handleTeamRequest,
   runTeamJobs,
 } from "../../../lib/team/server/service";
+import { splitList } from "../../../lib/team/server/fetch-json";
 import type { RoomGateway, RoomResult, Sql, TeamContext } from "../../../lib/team/server/types";
 import { requireRoomSecret } from "./auth";
 import { json, originAllowed } from "./cors";
@@ -22,6 +23,11 @@ export class TeamObject extends DurableObject<Env> {
       sql: durableSql(this.ctx.storage),
       secret: requireRoomSecret(this.env),
       rooms: roomGateway(this.env),
+      // Fetch on a Worker can't reach a private network, so the name needs no look-up.
+      web: {
+        trusted: splitList(this.env.TEAM_SSO_HOSTS),
+        fetch: (url, init) => fetch(url, init),
+      },
       later: (work) => this.ctx.waitUntil(work.catch(() => {})),
       wakeAt: (time) => this.ctx.waitUntil(this.wakeNoLaterThan(time)),
     }));
@@ -44,8 +50,14 @@ export class TeamObject extends DurableObject<Env> {
     const path = url.pathname.slice(`${TEAM_API}/${teamId}`.length);
     return url.pathname === TEAM_API
       ? createTeam(context, request)
-      : handleTeamRequest(context, request, path);
+      : handleTeamRequest(context, request, path, allowedOrigin(request, this.env));
   }
+}
+
+/** Behind the web app's rewrite our own address is not the page's, so the page's is read here. */
+function allowedOrigin(request: Request, env: Env): string | null {
+  const origin = request.headers.get("Origin");
+  return originAllowed(origin, env) ? origin : null;
 }
 
 export async function routeTeam(request: Request, env: Env, url: URL): Promise<Response> {

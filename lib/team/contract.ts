@@ -15,6 +15,8 @@ export const PASS_PARAM = "pass";
 
 export const PASS_TTL_MS = 5 * 60 * 1000;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** A login closed at the team's own sign-in service loses access within this time. */
+export const SSO_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const SIGN_IN_LINK_TTL_MS = 15 * 60 * 1000;
 

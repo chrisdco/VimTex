@@ -52,12 +52,20 @@ export type TeamEvent = {
   detail?: Record<string, unknown>;
 };
 
+/** How the team reads pages elsewhere. Go through fetchJson, which checks the address first. */
+export type Web = {
+  /** "host" or "host:port" the person running this server vouches for, even inside a network. */
+  trusted: string[];
+  fetch(url: string, init: RequestInit): Promise<Response>;
+};
+
 export type TeamContext = {
   teamId: string;
   sql: Sql;
   /** Signs passes; shared with the rooms. */
   secret: string;
   rooms: RoomGateway;
+  web: Web;
   now(): number;
   /** Keeps work going after the response is sent. */
   later(work: Promise<unknown>): void;
@@ -83,6 +91,8 @@ export type TeamFeature = {
 
 export type TeamRequest = {
   request: Request;
+  /** The page this came from, already checked by the host. Null when a browser sent none. */
+  origin: string | null;
   url: URL;
   params: string[];
   body: Record<string, unknown>;
