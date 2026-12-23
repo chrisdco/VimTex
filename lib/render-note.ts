@@ -489,9 +489,11 @@ function parseInlineAutoMath(line: string, baseOffset: number): NoteSegment[] {
       continue;
     }
 
-    const spanEnd = fromCommand
+    let spanEnd = fromCommand
       ? endOfTeXSpan(line, i)
       : endOfBareMathSpan(line, i);
+    // KaTeX drops trailing spaces, so leave them to the prose that follows.
+    while (spanEnd > i && line[spanEnd - 1] === " ") spanEnd -= 1;
     if (spanEnd <= i) {
       i += 1;
       continue;
