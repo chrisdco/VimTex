@@ -39,7 +39,8 @@ export type AppliedAiPatchHunk = AiPatchHunk & {
  * Returns null if the body has no valid hunks.
  */
 export function parsePatchBody(body: string): AiPatchProposal | null {
-  const normalized = body.replace(/^\r?\n/, "").replace(/\r?\n$/, "");
+  // Notes use \n; a \r\n reply would never match them.
+  const normalized = body.replace(/\r\n/g, "\n").replace(/^\n/, "");
   if (!normalized.trim()) return null;
 
   const hunks: AiPatchHunk[] = [];
@@ -90,7 +91,13 @@ export function parsePatchBody(body: string): AiPatchProposal | null {
     });
   }
 
-  if (hunks.length === 0) return null;
+  // A stray blank line before @@@END is common. It is only real when the FIND
+  // ends with a line break too; dropping it then would join two lines.
+  const last = hunks.at(-1);
+  if (!last) return null;
+  if (last.then.endsWith("\n") && !last.find.endsWith("\n")) {
+    last.then = last.then.slice(0, -1);
+  }
   return { hunks };
 }
 
