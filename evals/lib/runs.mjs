@@ -111,11 +111,12 @@ export function timing(items) {
   };
 }
 
-/** Same case in two runs, by share of answers that passed. */
+/** Same case in two runs, by share of answers that passed. Unsure ones are left out. */
 export function compareRuns(a, b) {
   const tally = (items) => {
     const out = new Map();
     for (const { testCase, verdict: v } of items) {
+      if (v === "unsure") continue;
       const row = out.get(testCase.id) ?? { passed: 0, total: 0 };
       row.total += 1;
       if (v === "pass") row.passed += 1;

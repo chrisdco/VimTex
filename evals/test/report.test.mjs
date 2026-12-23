@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { patch } from "../answers/format.mjs";
 import { htmlReport } from "../lib/html-report.mjs";
 import { agreement, compareRuns, gradeRun, likelyRange, loadRun } from "../lib/runs.mjs";
 import { HAND_NOTICE, textReport } from "../lib/text-report.mjs";
@@ -38,6 +39,14 @@ describe("reports", () => {
     assert.deepEqual(c.worse.map((r) => r.testCase.id), ["ask-wants-edit"]);
     assert.equal(c.onlyInOne, 1);
     assert.equal(c.promptChanged, true);
+  });
+
+  it("does not call an undecided answer worse", () => {
+    const answer = (value) => patch("Done.", ["\\text{?}", value]);
+    const a = model("a", [["matrix-determinant", answer("13")]]);
+    const b = model("b", [["matrix-determinant", answer("\\int_0^{13} 1 \\, dx")]]);
+    assert.equal(b.items[0].verdict, "unsure");
+    assert.equal(compareRuns(a, b).worse.length, 0);
   });
 
   it("counts a failed request and skips a deleted case", () => {
