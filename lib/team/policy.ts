@@ -16,6 +16,7 @@ export type TeamAction =
   | "invite.create"
   | "invite.list"
   | "room.list"
+  | "room.read"
   | "room.add"
   | "room.manage"
   | "library.read"
@@ -25,7 +26,7 @@ export type TeamAction =
   | "signin.manage"
   | "usage.read";
 
-const GUEST: TeamAction[] = ["team.read", "room.list", "library.read"];
+const GUEST: TeamAction[] = ["team.read", "room.list", "room.read", "library.read"];
 const MEMBER: TeamAction[] = [
   ...GUEST,
   "member.list",

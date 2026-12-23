@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { PASS_TTL_MS, TEAM_ID_PATTERN, type LinkPolicy } from "../contract.ts";
+import { postFromNode } from "./outbound-node.ts";
 import { createContext, createTeam, handleTeamRequest, runTeamJobs } from "./service.ts";
 import type { RoomGateway, Sql, SqlValue, TeamContext } from "./types.ts";
 
@@ -13,6 +14,7 @@ type Meta = {
   linkEpoch?: number;
   passFloor?: Record<string, number>;
 };
+type Doc = { getText(name: string): { insert(at: number, text: string): void; toString(): string } };
 type Socket = { memberId?: string; readOnly: boolean };
 
 const require = createRequire(import.meta.url);
@@ -30,6 +32,9 @@ const roomMeta = require("../../../scripts/y-ws/room-meta.js") as {
 };
 const sockets = require("../../../scripts/y-ws/utils.js") as {
   closeRoomSockets(roomId: string, match: (socket: Socket) => boolean): void;
+  docs: Map<string, Doc>;
+  getYDoc(roomId: string): Doc;
+  getPersistence(): { provider: { getYDoc(roomId: string): Promise<Doc> } } | null;
 };
 
 const closeLinksOver = (roomId: string, policy: LinkPolicy) => {
@@ -57,6 +62,23 @@ function newLinks(roomId: string, meta: Meta, patch: Record<string, unknown> = {
 }
 
 const rooms: RoomGateway = {
+  async create(roomId, { teamId, text, linkPolicy }) {
+    if (roomMeta.readRoomMeta(roomId)) return fail(409, "That room exists already.");
+    // Nobody has this secret; "New links" makes one people can use.
+    roomMeta.upsertRoomMeta(roomId, { editSecret: auth.createEditSecret(), teamId, linkPolicy });
+    sockets.getYDoc(roomId).getText("codemirror").insert(0, text);
+    return { ok: true };
+  },
+  async readText(roomId, teamId) {
+    const { error } = owned(roomId, teamId);
+    if (error) return error;
+    // Also waits for a room that is being opened right now.
+    const saved = await sockets.getPersistence()?.provider.getYDoc(roomId);
+    const doc = sockets.docs.get(roomId) ?? saved;
+    return doc
+      ? { ok: true, text: doc.getText("codemirror").toString() }
+      : fail(404, "This server has no saved text for that room.");
+  },
   async attach(roomId, { teamId, edit, linkPolicy }) {
     const meta = roomMeta.readRoomMeta(roomId);
     if (!meta || roomMeta.isRoomExpired(meta)) {
@@ -153,6 +175,7 @@ function contextFor(teamId: string, create: boolean): TeamContext | null {
     sql: openTeamDb(file),
     secret: auth.getRoomSecret(),
     rooms,
+    outbound: { local: process.env.TEAM_WEBHOOKS_ALLOW_LOCAL === "1", post: postFromNode },
     wakeAt(time) {
       if (timer && timer.at <= time) return;
       if (timer) clearTimeout(timer.id);
