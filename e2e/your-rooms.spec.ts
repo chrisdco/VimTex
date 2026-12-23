@@ -72,6 +72,19 @@ test("make a room from a template, manage it, and move it to another browser", a
   expect(csv).not.toContain(key);
 
   await page.getByRole("button", { name: "Move to another browser" }).click();
+  // Encrypted unless the person turns it off.
+  const saveSealed = page.getByRole("button", { name: "Download encrypted file" });
+  await expect(saveSealed).toBeDisabled();
+  await page.getByLabel("Passphrase", { exact: true }).fill("quiet green lamp");
+  await page.getByLabel("Passphrase again").fill("quiet green lamb");
+  await expect(page.getByText("The two passphrases are not the same.")).toBeVisible();
+  await expect(saveSealed).toBeDisabled();
+  await page.getByLabel("Passphrase again").fill("quiet green lamp");
+  const sealed = await readDownload(page, () => saveSealed.click());
+  expect(sealed).not.toContain(key);
+  expect(sealed).not.toContain("Week 3");
+
+  await page.getByLabel("Protect the file with a passphrase").uncheck();
   const save = page.getByRole("button", { name: "Download file with keys" });
   await expect(save).toBeDisabled();
   await page.getByLabel(/i understand/i).check();
@@ -94,6 +107,15 @@ test("make a room from a template, manage it, and move it to another browser", a
   await upload(moved.replace('"rooms"', '"extra": 1, "rooms"'));
   await expect(second.getByRole("alert").filter({ hasText: "Nothing was added" })).toBeVisible();
   await upload(moved);
+  await expect(second.getByText("1 room new here")).toBeVisible();
+
+  await upload(sealed);
+  const passphrase = second.getByLabel("Passphrase for this file");
+  await passphrase.fill("quiet green lamb");
+  await second.getByRole("button", { name: "Open file" }).click();
+  await expect(second.getByRole("alert").filter({ hasText: "did not open" })).toBeVisible();
+  await passphrase.fill("quiet green lamp");
+  await second.getByRole("button", { name: "Open file" }).click();
   await expect(second.getByText("1 room new here")).toBeVisible();
   await second.getByRole("button", { name: "Add to this browser" }).click();
   await second.getByRole("link", { name: "Week 3" }).click();

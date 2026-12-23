@@ -1,10 +1,18 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { dateStamp, downloadFile } from "@/lib/download-file";
 import {
-  buildMoveFile,
-  MAX_MOVE_FILE_BYTES,
+  countRooms as rooms,
+  SaveMoveFile,
+} from "@/components/rooms/SaveMoveFile";
+import {
+  canEncrypt,
+  decryptMoveFile,
+  MAX_ENCRYPTED_FILE_BYTES,
+  parseEncryptedMoveFile,
+  type EncryptedMoveFile,
+} from "@/lib/move-file-crypto";
+import {
   mergeMoveFile,
   parseMoveFile,
   type MergeResult,
@@ -20,10 +28,6 @@ type MoveRoomsDialogProps = {
   onClose: () => void;
   onImported: (message: string) => void;
 };
-
-function rooms(n: number): string {
-  return `${n} room${n === 1 ? "" : "s"}`;
-}
 
 /** Merge against storage as it is right now, not as the page last saw it. */
 function mergeWithBrowser(file: MoveFile): MergeResult {
@@ -43,21 +47,6 @@ function mergeWithBrowser(file: MoveFile): MergeResult {
   return mergeMoveFile({ library, keys: state.keys, known }, file);
 }
 
-function saveMoveFile(rows: RoomRow[]): void {
-  const now = Date.now();
-  const file = buildMoveFile({
-    rows,
-    keys: loadRoomsState().keys,
-    origin: window.location.origin,
-    now,
-  });
-  downloadFile(
-    `vimtex-rooms-${dateStamp(now)}.json`,
-    JSON.stringify(file, null, 2),
-    "application/json",
-  );
-}
-
 export function MoveRoomsDialog({
   rows,
   selectedIds,
@@ -68,9 +57,9 @@ export function MoveRoomsDialog({
   const errorId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [onlySelected, setOnlySelected] = useState(false);
-  const [understood, setUnderstood] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [locked, setLocked] = useState<EncryptedMoveFile | null>(null);
+  const [passphrase, setPassphrase] = useState("");
+  const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<{
     file: MoveFile;
@@ -86,34 +75,60 @@ export function MoveRoomsDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const chosen = onlySelected
-    ? rows.filter((row) => selectedIds.has(row.id))
-    : rows;
-  const { keys } = loadRoomsState();
-  const editKeys = chosen.filter((row) => keys[row.id]?.edit).length;
-
-  const download = () => {
-    saveMoveFile(chosen);
-    setSaved(true);
+  const showPreview = (text: string) => {
+    const result = parseMoveFile(text, Date.now());
+    if (result.ok) {
+      setPending({ file: result.file, preview: mergeWithBrowser(result.file) });
+    } else {
+      setError(`${result.error} Nothing was added.`);
+    }
   };
 
   const readFile = async (file: File | undefined) => {
-    setPending(null);
-    setError(null);
     if (!file) return;
-    if (file.size > MAX_MOVE_FILE_BYTES) {
+    setPending(null);
+    setLocked(null);
+    setPassphrase("");
+    setError(null);
+    if (file.size > MAX_ENCRYPTED_FILE_BYTES) {
       setError("This file is too large. Nothing was added.");
       return;
     }
     try {
-      const result = parseMoveFile(await file.text(), Date.now());
-      if (!result.ok) {
-        setError(`${result.error} Nothing was added.`);
-        return;
-      }
-      setPending({ file: result.file, preview: mergeWithBrowser(result.file) });
+      const text = await file.text();
+      const sealed = parseEncryptedMoveFile(text);
+      if (sealed.kind === "other") showPreview(text);
+      else if (sealed.kind === "error") {
+        setError(`${sealed.error} Nothing was added.`);
+      } else if (!canEncrypt()) {
+        setError(
+          "This file is encrypted. This page is not on a secure (https) address, so this browser cannot open it here. Nothing was added.",
+        );
+      } else setLocked(sealed.file);
     } catch {
       setError("This file could not be read. Nothing was added.");
+    }
+  };
+
+  const unlock = async () => {
+    if (!locked) return;
+    setOpening(true);
+    setError(null);
+    try {
+      const text = await decryptMoveFile(locked, passphrase);
+      if (text == null) {
+        setError(
+          "The file did not open. The passphrase is wrong, or the file is damaged or was changed. Nothing was added.",
+        );
+        return;
+      }
+      setLocked(null);
+      setPassphrase("");
+      showPreview(text);
+    } catch {
+      setError("This browser could not open the file. Nothing was added.");
+    } finally {
+      setOpening(false);
     }
   };
 
@@ -160,57 +175,7 @@ export function MoveRoomsDialog({
 
         <section>
           <h3>Save a file from this browser</h3>
-          {rows.length === 0 ? (
-            <p>This browser has no rooms to save yet.</p>
-          ) : (
-            <>
-              <p>
-                It holds {rooms(chosen.length)}: titles, private names, pins and
-                keys. The notes themselves are not in it.
-              </p>
-              <p className="vt-rooms-warning">
-                <strong>Treat this file like a password.</strong>{" "}
-                {editKeys > 0
-                  ? `It holds the edit key for ${rooms(editKeys)}. Anyone who gets the file can open and change ${editKeys === 1 ? "that room" : "those rooms"}.`
-                  : "Anyone who gets the file can open the rooms it has keys for."}{" "}
-                It is not encrypted. Delete it once you have moved.
-              </p>
-              {selectedIds.size > 0 ? (
-                <label className="vt-rooms-checkline">
-                  <input
-                    type="checkbox"
-                    checked={onlySelected}
-                    onChange={(e) => {
-                      setOnlySelected(e.target.checked);
-                      setSaved(false);
-                    }}
-                  />
-                  Only the {rooms(selectedIds.size)} I selected
-                </label>
-              ) : null}
-              <label className="vt-rooms-checkline">
-                <input
-                  type="checkbox"
-                  checked={understood}
-                  onChange={(e) => setUnderstood(e.target.checked)}
-                />
-                I understand that this file gives access to my rooms
-              </label>
-              <button
-                type="button"
-                className="vt-rooms-btn vt-rooms-btn--solid"
-                disabled={!understood || chosen.length === 0}
-                onClick={download}
-              >
-                Download file with keys
-              </button>
-              <p role="status" className="vt-rooms-status">
-                {saved
-                  ? "Your browser is saving the file. In the other browser, open Your rooms and add it there."
-                  : ""}
-              </p>
-            </>
-          )}
+          <SaveMoveFile rows={rows} selectedIds={selectedIds} />
         </section>
 
         <section>
@@ -236,11 +201,39 @@ export function MoveRoomsDialog({
           <button
             type="button"
             className="vt-rooms-btn"
+            disabled={opening}
             aria-describedby={error ? errorId : undefined}
             onClick={() => fileRef.current?.click()}
           >
             Choose file…
           </button>
+          {locked ? (
+            <form
+              className="vt-rooms-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (passphrase && !opening) void unlock();
+              }}
+            >
+              <p>This file is encrypted. Type the passphrase it was saved with.</p>
+              <input
+                autoFocus
+                type="password"
+                className="vt-rooms-input vt-rooms-wide"
+                aria-label="Passphrase for this file"
+                autoComplete="off"
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="vt-rooms-btn vt-rooms-btn--solid"
+                disabled={!passphrase || opening}
+              >
+                {opening ? "Opening…" : "Open file"}
+              </button>
+            </form>
+          ) : null}
           {error ? (
             <p id={errorId} role="alert" className="vt-rooms-error">
               {error}

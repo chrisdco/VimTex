@@ -425,6 +425,28 @@
   font-size: 14px;
 }
 
+.vt-rooms-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
+.vt-rooms-wide {
+  width: 100%;
+}
+
+.vt-rooms-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vt-rooms-dialog strong {
+  color: var(--ink);
+}
+
 .vt-rooms-status:empty {
   display: none;
 }
