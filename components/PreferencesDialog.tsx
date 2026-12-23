@@ -45,6 +45,7 @@ import {
 } from "@/lib/studio-experience-prefs";
 import { useStudioExperience } from "@/lib/use-studio-experience";
 import { useStudioColorTheme } from "@/lib/use-studio-color-theme";
+import { saveReadingWidth, useReadingWidth } from "@/lib/reading-width-prefs";
 import { ThemePicker } from "@/components/studio/ThemePicker";
 
 type PrefSection = "editor" | "workspace" | "ai";
@@ -225,6 +226,7 @@ export function PreferencesDialog({
   const chrome = useAiChromePrefs();
   const workspace = useWorkspace();
   const { experience, setExperience } = useStudioExperience();
+  const readingWidth = useReadingWidth();
   const { theme, appearance, setTheme, setAppearance } = useStudioColorTheme();
   const roomId = workspace?.roomId ?? null;
   const [section, setSection] = useState<PrefSection>("workspace");
@@ -440,6 +442,21 @@ export function PreferencesDialog({
                       }))}
                       value={experience}
                       onChange={setExperience}
+                    />
+                  </PrefRow>
+
+                  <PrefRow
+                    title="Reading width"
+                    description="Live view as a centred page, with a line's % comment beside its equation"
+                  >
+                    <Segment
+                      label="Reading width"
+                      options={[
+                        { value: "on", label: "On" },
+                        { value: "off", label: "Off" },
+                      ]}
+                      value={readingWidth ? "on" : "off"}
+                      onChange={(value) => saveReadingWidth(value === "on")}
                     />
                   </PrefRow>
 
