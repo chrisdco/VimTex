@@ -14,11 +14,8 @@ export function loadRelativeLineNumbers(): boolean {
 export function saveRelativeLineNumbers(enabled: boolean): void {
   if (typeof window === "undefined") return;
   try {
-    if (enabled) {
-      localStorage.setItem(RELATIVE_LINE_NUMBERS_KEY, "1");
-    } else {
-      localStorage.removeItem(RELATIVE_LINE_NUMBERS_KEY);
-    }
+    // Store "off" too: a missing value loads as the default, which is on.
+    localStorage.setItem(RELATIVE_LINE_NUMBERS_KEY, enabled ? "1" : "0");
   } catch {
     // Quota or private browsing — ignore.
   }

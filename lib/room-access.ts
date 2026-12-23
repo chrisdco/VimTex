@@ -51,6 +51,11 @@ function saveAll(all: Record<string, RoomAccessRecord>): void {
   }
 }
 
+/** Every room this browser holds a key for (used by /rooms). */
+export function loadAllRoomAccess(): Record<string, RoomAccessRecord> {
+  return loadAll();
+}
+
 export function loadRoomAccess(roomId: string): RoomAccessRecord | null {
   const id = roomId.trim();
   if (!id) return null;
@@ -82,6 +87,13 @@ export function saveRoomAccess(
     all[id] = next;
   }
   saveAll(all);
+}
+
+/** Set the keys of many rooms in one write. */
+export function saveManyRoomAccess(
+  rooms: Record<string, RoomAccessRecord>,
+): void {
+  saveAll({ ...loadAll(), ...rooms });
 }
 
 export function clearRoomAccess(roomId: string): void {

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { PaneResizeHandle } from "@/components/PaneResizeHandle";
 import { ReconnectBanner } from "@/components/ReconnectBanner";
+import { RoomExpiryNotice } from "@/components/RoomExpiryNotice";
 import { SnippetMenu } from "@/components/SnippetMenu";
 import { SidePanel } from "@/components/SidePanel";
 import { ViewToggle } from "@/components/ViewToggle";
@@ -86,6 +87,8 @@ import {
   type SessionTemplate,
 } from "@/lib/templates";
 import { useRecentRoomsTracker } from "@/lib/use-recent-rooms-tracker";
+import { takeStartNote } from "@/lib/room-library-storage";
+import { useRoomLibraryTracker } from "@/lib/use-room-library-tracker";
 import { useShellShortcuts } from "@/lib/use-shell-shortcuts";
 import type { UiVariant } from "@/lib/ui-variant";
 import type {
@@ -195,7 +198,8 @@ export function StudioShell({
     setViewToken(caps.viewToken);
     // An edit link means the room exists. If its note is empty, someone
     // cleared it, so a joiner must not type the starter note into it.
-    if (caps.editSecret) setSeed(null);
+    // The exception is a room just created on /rooms, which brings its template.
+    if (caps.editSecret) setSeed(takeStartNote(room));
 
     const finish = (edit: string | null) => {
       if (cancelled) return;
@@ -442,6 +446,7 @@ export function StudioShell({
     editSecret,
     viewToken,
   });
+  useRoomLibraryTracker(roomId, note, gate.meta);
   const ready =
     nameReady &&
     gate.checked &&
@@ -647,6 +652,11 @@ export function StudioShell({
 
       <ReconnectBanner status={collabStatus} localBuffer={false} />
       <LiveFollow />
+      <RoomExpiryNotice
+        roomId={roomId}
+        meta={gate.meta}
+        onExtend={readOnly ? undefined : () => setRoomSettingsOpen(true)}
+      />
 
       <div
         // Enhanced floats a dock over the workspace; CSS reserves room for it.

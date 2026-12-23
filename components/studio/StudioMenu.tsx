@@ -6,8 +6,9 @@ import { SafeSvg } from "@/components/SafeSvg";
 import type { EditorMode } from "@/lib/editor-mode";
 import { exportAsMd, exportAsPdf, exportAsTex } from "@/lib/export";
 import { copyVimtexSourceToClipboard } from "@/lib/copy-note";
-import { openNoteImport, subscribeOpenPreferences } from "@/lib/ui-events";
+import { openNoteImport, openRoomsPage, subscribeOpenPreferences } from "@/lib/ui-events";
 import type { UiVariant } from "@/lib/ui-variant";
+import { RecentRoomLabel } from "@/components/rooms/RecentRoomLabel";
 import type { RecentRoom } from "@/lib/recent-rooms";
 import type { NewRoomOptions } from "@/lib/types";
 import {
@@ -283,7 +284,7 @@ export function StudioMenu({
                 title={`Last visited ${new Date(r.at).toLocaleString()}`}
                 onClick={() => run(() => onNewRoom({ roomId: r.id }))}
               >
-                <span className="vt-header-menu__label font-mono">{r.id}</span>
+                <RecentRoomLabel id={r.id} />
                 <span className="vt-header-menu__hint">Open</span>
               </button>
             ))}
@@ -296,6 +297,15 @@ export function StudioMenu({
             No recent rooms
           </div>
         )}
+        <button
+          type="button"
+          role="menuitem"
+          className="vt-header-menu__item"
+          onClick={() => run(openRoomsPage)}
+        >
+          <span className="vt-header-menu__label">Your rooms</span>
+          <span className="vt-header-menu__hint">See all</span>
+        </button>
         {!compactTransfer ? (
           <>
             <div className="vt-header-menu__divider" role="separator" />
