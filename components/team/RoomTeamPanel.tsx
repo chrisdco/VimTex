@@ -312,7 +312,7 @@ export function MoveToTeamPanel({
 }) {
   const [teams] = useState(savedTeams);
   const [teamId, setTeamId] = useState(teams[0]?.id ?? "");
-  const [title, setTitle] = useState(() => deriveDocumentTitle(note).slice(0, 120));
+  const [title, setTitle] = useState(() => deriveDocumentTitle(note));
   const [picked, setPicked] = useState<LinkPolicy | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -418,7 +418,7 @@ export function MoveToTeamPanel({
           <p className="mb-4 text-mute">Loading the team…</p>
         )}
         <Problem>{problem}</Problem>
-        <div className="flex gap-2">
+        <div className="sticky -bottom-5 -mx-5 -mb-5 flex gap-2 rounded-b-3xl border-t border-hairline bg-canvas p-5">
           <button type="button" className={`${SOFT} flex-1`} disabled={busy} onClick={onBack}>
             Back
           </button>
