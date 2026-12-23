@@ -8,12 +8,14 @@ import {
   Link2,
   type LucideIcon,
   Settings2,
+  Sigma,
   SquarePen,
 } from "lucide-react";
 import { DockItem } from "@/components/beui/motion/dock";
 import { MorphingModal } from "@/components/beui/motion/morphing-modal";
 import { EmbedPanel } from "@/components/connect/EmbedPanel";
 import { RoomSettingsPanel } from "@/components/RoomSettingsDialog";
+import { useWorkspace } from "@/components/workspace/WorkspaceContext";
 import {
   buildRoomUrl,
   ensureRoomCapabilities,
@@ -21,6 +23,7 @@ import {
 } from "@/lib/room-auth";
 import { writeRoomToLocation } from "@/lib/collab";
 import type { RoomMetaPublic } from "@/lib/room-meta";
+import { noteMacrosOffer, writeTeamMacros } from "@/lib/team/note-macros";
 import { notify } from "@/lib/toasts";
 import { subscribeOpenShare } from "@/lib/ui-events";
 
@@ -228,6 +231,7 @@ function ShareOptions({
   onEmbed: () => void;
   onOpenSettings: () => void;
 }) {
+  const macros = noteMacrosOffer(useWorkspace()?.getText() ?? "");
   return (
     <div>
       <ShareHeader title="Share room" onClose={onClose} />
@@ -257,6 +261,22 @@ function ShareOptions({
           disabled={busy}
           onClick={onOpenSettings}
         />
+        {macros ? (
+          <>
+            <ShareRow
+              icon={Sigma}
+              label={macros}
+              onClick={() => {
+                writeTeamMacros();
+                onClose();
+              }}
+            />
+            <p className="px-4 text-xs leading-relaxed text-mute">
+              People who open a link don&rsquo;t have the team&rsquo;s macros. This puts the
+              definitions at the end of the note, as comments.
+            </p>
+          </>
+        ) : null}
       </div>
     </div>
   );

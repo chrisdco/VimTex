@@ -37,6 +37,10 @@ browser ── /team pages ──► /api/teams/<id>/… ──► one team = on
 - **Secrets are stored as hashes** and shown once.
 - **The log is written by `ctx.record`,** after the change worked, and never contains a secret.
 
+## Features in detail
+
+- [Library](teams/library.md): shared macros and room templates
+
 ## Add a feature
 
 1. Write `lib/team/server/features/<name>.ts` exporting a `TeamFeature`: its tables, routes, and
