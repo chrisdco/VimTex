@@ -5181,6 +5181,13 @@ div[class*="go"] > div.vt-toast-confirm-host {
   gap: 10px;
   min-width: min(18rem, calc(100vw - 4rem));
   max-width: min(22rem, calc(100vw - 3rem));
+  /* toast.custom skips the toaster's own style, so the surface is set here. */
+  padding: 12px 14px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--canvas-elevated);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
 }
 
 .vt-toast-confirm__message {
