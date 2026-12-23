@@ -232,6 +232,10 @@ const routes: Route[] = [
       const row = readSso(ctx);
       if (!row || !hasSsoAccount(ctx, actor.id)) throw new TeamError(404, "No account is linked.");
       if (row.required) throw new TeamError(409, `This team requires ${row.name}, so your account stays linked.`);
+      // Else someone who is removed later could come back in as a new person.
+      if (row.join_role) {
+        throw new TeamError(409, `Anyone with a ${row.name} account can join this team, so yours stays linked.`);
+      }
       if (ownWaysIn(ctx, actor.id) === 0) {
         throw new TeamError(409, "This is your last way in. Add a passkey or make recovery codes first.");
       }

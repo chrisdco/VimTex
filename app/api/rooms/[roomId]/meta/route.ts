@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { NextResponse } from "next/server";
+import { TEAM_KEEPS_SETTINGS } from "@/lib/team/contract";
 
 export const runtime = "nodejs";
 
@@ -104,6 +105,9 @@ export async function PATCH(req: Request, context: RouteContext) {
   const auth = authorizeSnapshotWrite(roomId, creds);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  if (readRoomMeta(roomId)?.teamId) {
+    return NextResponse.json({ error: TEAM_KEEPS_SETTINGS }, { status: 403 });
   }
 
   let body: MetaBody;

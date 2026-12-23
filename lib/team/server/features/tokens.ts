@@ -5,6 +5,7 @@ import { bearer, hashSecret, newId, newSecret, TeamError, text, type Route } fro
 import { limitCalls } from "../rate.ts";
 import { findMember } from "../members.ts";
 import type { TeamContext, TeamFeature } from "../types.ts";
+import { hasSsoAccount, readSso } from "./signin.ts";
 
 const PREFIX = "vtx_";
 const DAY = 24 * 60 * 60 * 1000;
@@ -124,6 +125,9 @@ export const tokens: TeamFeature = {
     )[0];
     const maker = row && findMember(ctx, row.member_id);
     if (!row || !maker) throw new TeamError(401, "This token is wrong, revoked or has expired.");
+    if (maker.role !== "owner" && readSso(ctx)?.required && !hasSsoAccount(ctx, maker.id)) {
+      throw new TeamError(401, "Whoever made this token must first sign in with the team's sign-in service.");
+    }
     limitCalls(ctx, row.id, CALLS_A_MINUTE);
     if (now - (row.last_used_at ?? 0) > 60 * 1000) {
       ctx.sql.run(`UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, now, row.id);

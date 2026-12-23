@@ -229,6 +229,8 @@ exports.getYDoc = getYDoc
  * @param {Uint8Array} message
  */
 const messageListener = (conn, doc, message) => {
+  // Closing needs the other side's answer. Until then nothing it sends may count.
+  if (conn.__vimtexRevoked) return
   try {
     const encoder = encoding.createEncoder()
     const decoder = decoding.createDecoder(message)
@@ -321,6 +323,7 @@ exports.closeRoomSockets = (roomId, match) => {
   if (!doc) return
   for (const conn of [...doc.conns.keys()]) {
     if (match({ memberId: conn.__vimtexMemberId, readOnly: Boolean(conn.__vimtexReadOnly) })) {
+      conn.__vimtexRevoked = true
       conn.close(4001, 'access changed')
     }
   }

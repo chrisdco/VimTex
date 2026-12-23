@@ -66,3 +66,8 @@ enter the client secret again, and until they do, people who only sign in that w
 - The length of a sign-in is fixed; a team can't change it yet.
 - A passkey works on the site name it was made on. If a team moves to another domain, people need a
   recovery code or a link once.
+
+## Tokens when the sign-in is required
+
+An API token works only if its maker linked an account at the required service (owners are exempt). Closing that
+account at the service does not stop the token: remove the person from the team, or revoke the token.

@@ -4,7 +4,8 @@ import type { TeamContext } from "./types.ts";
 
 const MINUTE = 60 * 1000;
 const ONCE_TTL_MS = 5 * MINUTE;
-const MAX_OPEN = 500;
+/** High enough that a stranger cannot easily fill it and keep everyone out. */
+const MAX_OPEN = 10_000;
 
 /** Remembers something under a new random secret, for one use within five minutes. */
 export function keepOnce(ctx: TeamContext, kind: string, data: object, ttl = ONCE_TTL_MS): string {

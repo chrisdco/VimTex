@@ -308,14 +308,27 @@ export function storageAnswers(): boolean {
 
 const no = (status: number, error: string) => Response.json({ error }, { status });
 
+let made: number[] = [];
+
+/** One count for everyone, as on the Worker. */
+function mayMakeTeam(): boolean {
+  const now = Date.now();
+  made = made.filter((at) => at > now - 60 * 1000);
+  if (made.length >= (Number(process.env.TEAM_CREATE_PER_MINUTE) || 10)) return false;
+  made.push(now);
+  return true;
+}
+
 export async function teamRequest(request: Request, parts: string[]): Promise<Response> {
   const origin = request.headers.get("origin");
-  if (origin && new URL(origin).host !== request.headers.get("host")) {
+  // "null" is what a sandboxed page sends. It is nobody's address.
+  if (origin && (!URL.canParse(origin) || new URL(origin).host !== request.headers.get("host"))) {
     return no(403, "Origin not allowed.");
   }
   if (parts.length === 0) {
     if (request.method !== "POST") return no(404, "Not found.");
     if (process.env.TEAM_CREATE === "off") return no(403, TEAMS_CLOSED);
+    if (!mayMakeTeam()) return no(429, "Many teams are being made right now. Try again in a minute.");
     return createTeam(contextFor(`t${randomBytes(10).toString("hex")}`, true)!, request);
   }
   const [teamId, ...rest] = parts;

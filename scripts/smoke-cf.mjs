@@ -9,6 +9,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import * as Y from "yjs";
+import * as encoding from "lib0/encoding";
+import * as syncProtocol from "y-protocols/sync";
 import { WebsocketProvider } from "y-websocket";
 import { smokeConnect } from "./smoke-connect.mjs";
 import { MAX_READERS } from "../workers/collab/src/constants.ts";
@@ -340,11 +342,35 @@ async function runTeam() {
   a.text.insert(0, "team note");
   await waitFor(() => b.text.toString(), "team note", "members edit together");
 
+  // A program that never answers the close frame, so its socket stays open.
+  const stubborn = new WebSocket(
+    `ws://127.0.0.1:${CONFIGURED_PORT}/${room}?pass=${encodeURIComponent(await pass(bo.cookie))}`,
+    { origin: APP_ORIGIN },
+  );
+  await once(stubborn, "open");
+  stubborn._receiver.removeAllListeners("conclude");
+
+  const expire = await fetch(`http://127.0.0.1:${CONFIGURED_PORT}/api/rooms/${room}/meta`, {
+    method: "PATCH",
+    headers: { "x-vimtex-pass": await pass(bo.cookie), origin: APP_ORIGIN },
+    body: JSON.stringify({ expiresAt: Date.now() + 1000 }),
+  });
+  assert.equal(expire.status, 403, "someone who may edit can't let a team's room expire");
+
   assert.equal((await ada("DELETE", `/members/${bo.member.id}`)).status, 200);
   await waitFor(() => b.provider.wsconnected, false, "a removed member is disconnected");
   await sleep(2500);
   assert.equal(b.provider.wsconnected, false, "and their pass no longer lets them in");
   assert.equal(a.provider.wsconnected, true, "others stay");
+  const late = new Y.Doc();
+  late.getText("codemirror").insert(0, "too late ");
+  const update = encoding.createEncoder();
+  encoding.writeVarUint(update, 0);
+  syncProtocol.writeUpdate(update, Y.encodeStateAsUpdate(late));
+  stubborn.send(encoding.toUint8Array(update));
+  await sleep(500);
+  assert.equal(a.text.toString(), "team note", "nothing they still send counts");
+  stubborn.terminate();
   a.close();
   b.close();
 }

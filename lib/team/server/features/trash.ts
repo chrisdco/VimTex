@@ -11,6 +11,7 @@ import { can } from "../../policy.ts";
 import { TeamError, type Route } from "../http.ts";
 import { requireSpace } from "../limits.ts";
 import type { Actor, SqlValue, TeamContext, TeamFeature } from "../types.ts";
+import { recheckLinks } from "../links.ts";
 import { findRoom, mayManageRoom } from "./rooms.ts";
 
 /** A Durable Object may only make so many calls per run; the rest wait for the next. */
@@ -180,8 +181,8 @@ const routes: Route[] = [
     path: new RegExp(`^rooms/${ID}/trash$`),
     can: "room.list",
     async run({ ctx, params }, actor) {
-      const { row } = findRoom(ctx, actor, params[0]!);
-      if (!mayManageRoom(actor, row)) {
+      const { row, access } = findRoom(ctx, actor, params[0]!);
+      if (!mayManageRoom(actor, row, access)) {
         throw new TeamError(403, "Only an admin or the person who added this room can move it to trash.");
       }
       await moveToTrash(ctx, actor, row.id);
@@ -220,6 +221,7 @@ const routes: Route[] = [
         ctx.sql.run(`UPDATE room_stats SET used_at = ? WHERE room_id = ?`, ctx.now(), row.room_id);
         ctx.sql.run(`DELETE FROM trash WHERE room_id = ?`, row.room_id);
       });
+      recheckLinks(ctx, row.room_id);
       ctx.record(actor, { action: "room.restored", target: row.room_id, detail: { title: row.title } });
       return { body: { ok: true } };
     },

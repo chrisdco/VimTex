@@ -44,6 +44,8 @@ export default defineConfig({
       NODE_ENV: "production",
       // Where e2e/team-signin.spec.ts runs its own sign-in service.
       TEAM_SSO_HOSTS: "127.0.0.1:5339",
+      // The tests make a new team each.
+      TEAM_CREATE_PER_MINUTE: "1000",
     },
   },
 });

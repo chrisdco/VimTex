@@ -38,3 +38,13 @@ The everyday team pages, and the links that bring people in.
 - A room has one view link and one edit link. Replacing them replaces both, and they have no end date.
 - Rooms are searched by title, person and date, not by their text.
 - The CSV file is built in the browser, 200 entries per request.
+
+## When a role changes
+
+- Invites someone made for a role they can no longer give are cancelled. Removing someone cancels all of theirs.
+- One-time sign-in links by or for someone stop working when their role changes, they are removed, or they are
+  signed out everywhere.
+- Whoever added a room can manage it only while they can edit it.
+- A socket whose access ended is ignored from that moment, even if the other side never closes it.
+- In a team room nobody can set the room's own expiry or password. Else someone who may only edit could let it
+  expire, past the trash.

@@ -11,6 +11,7 @@ import { can, isRoomAccess, roomAccessFor, type RoomAccess } from "../../policy.
 import { newId, TeamError, text, type Route } from "../http.ts";
 import { countFirstToday } from "../daily.ts";
 import { withRoomPlace } from "../limits.ts";
+import { recheckLinks } from "../links.ts";
 import { dropFromRooms, findMember, listMembers, sendDrops } from "../members.ts";
 import type { Actor, RoomResult, TeamContext, TeamFeature } from "../types.ts";
 
@@ -63,9 +64,10 @@ export function findRoom(
   return { row, access };
 }
 
-/** Whoever added a room may manage it, and so may admins. */
-export function mayManageRoom(actor: Actor, row: RoomRow): boolean {
-  return can(actor.role, "room.manage") || (actor.role === "member" && row.added_by === actor.id);
+/** Admins may manage a room, and so may whoever added it, for as long as they can edit it. */
+export function mayManageRoom(actor: Actor, row: RoomRow, access: RoomAccess): boolean {
+  if (can(actor.role, "room.manage")) return true;
+  return actor.role === "member" && row.added_by === actor.id && access === "edit";
 }
 
 function toRoom(row: RoomRow, access: RoomAccess): TeamRoom {
@@ -114,8 +116,8 @@ export async function readRoom(
 }
 
 function managed(ctx: TeamContext, actor: Actor, id: string): RoomRow {
-  const { row } = findRoom(ctx, actor, id);
-  if (!mayManageRoom(actor, row)) {
+  const { row, access } = findRoom(ctx, actor, id);
+  if (!mayManageRoom(actor, row, access)) {
     throw new TeamError(403, "Only an admin or the person who added this room can change it.");
   }
   return row;
@@ -168,6 +170,10 @@ const routes: Route[] = [
       if (ctx.sql.all(`SELECT room_id FROM trash WHERE room_id = ?`, id).length > 0) {
         throw new TeamError(409, "This room is in the team's trash. Restore it from there.");
       }
+      // A room added while the team goes would belong to nobody.
+      if (ctx.sql.all(`SELECT 1 FROM team_deletion`).length > 0) {
+        throw new TeamError(409, "This team is waiting to be deleted, so it takes no new rooms.");
+      }
       const title = text(body.title, "The title", 120);
       const settings = ctx.settings();
       const policy = linkPolicy(ctx, body.linkPolicy ?? settings.defaultLinkPolicy);
@@ -198,6 +204,7 @@ const routes: Route[] = [
         id,
         actor.id,
       );
+      recheckLinks(ctx, id);
       ctx.record(actor, { action: "room.added", target: id, detail: { title, linkPolicy: policy } });
       const { row, access } = findRoom(ctx, actor, id);
       return { status: 201, body: { room: toRoom(row, access) } };
@@ -209,7 +216,7 @@ const routes: Route[] = [
     can: "room.list",
     run({ ctx, params }, actor) {
       const { row, access } = findRoom(ctx, actor, params[0]!);
-      const manage = mayManageRoom(actor, row);
+      const manage = mayManageRoom(actor, row, access);
       const grants = manage
         ? ctx.sql.all(`SELECT member_id AS memberId, access FROM room_grants WHERE room_id = ?`, row.id)
         : [];
@@ -231,6 +238,7 @@ const routes: Route[] = [
         const policy = linkPolicy(ctx, body.linkPolicy);
         must(await ctx.rooms.setLinkPolicy(row.id, ctx.teamId, policy));
         ctx.sql.run(`UPDATE rooms SET link_policy = ? WHERE id = ?`, policy, row.id);
+        recheckLinks(ctx, row.id);
         ctx.record(actor, {
           action: "room.links_changed",
           target: row.id,
@@ -286,7 +294,7 @@ const routes: Route[] = [
       const { edit } = must(await ctx.rooms.detach(row.id, ctx.teamId));
       ctx.sql.transaction(() => {
         ctx.sql.run(`DELETE FROM rooms WHERE id = ?`, row.id);
-        for (const table of ["room_grants", "room_opens", "pending_drops", "room_stats"]) {
+        for (const table of ["room_grants", "room_opens", "pending_drops", "room_stats", "trash"]) {
           ctx.sql.run(`DELETE FROM ${table} WHERE room_id = ?`, row.id);
         }
       });

@@ -17,7 +17,7 @@ import {
   type RoomCredentials,
   type SnapshotAuthor,
 } from "./auth";
-import { PASS_TTL_MS } from "../../../lib/team/contract";
+import { PASS_TTL_MS, TEAM_KEEPS_SETTINGS } from "../../../lib/team/contract";
 import type { RoomAbout } from "../../../lib/team/server/types";
 import {
   CLOSE_AUTH,
@@ -362,8 +362,8 @@ export class RoomObject extends DurableObject<Env> {
       ws.close(CLOSE_POLICY, "binary required");
       return;
     }
-    // A socket that is still closing must not write the note back.
-    if (this.erased) return;
+    // Closing needs the other side's answer. Until then nothing it sends may count.
+    if (this.erased || att.revoked) return;
     const bytes = new Uint8Array(message);
     if (bytes.byteLength > MAX_MESSAGE_BYTES) {
       ws.close(CLOSE_TOO_LARGE, "message too large");
@@ -571,6 +571,9 @@ export class RoomObject extends DurableObject<Env> {
   ): Promise<Response> {
     const auth = this.authorize(roomId, creds, "write");
     if (!auth.ok) return json(this.env, request, { error: auth.error }, auth.status);
+    if (readMeta(this.ctx.storage.sql)?.teamId) {
+      return json(this.env, request, { error: TEAM_KEEPS_SETTINGS }, 403);
+    }
     let body: {
       password?: string | null;
       clearPassword?: boolean;
@@ -1036,7 +1039,9 @@ export class RoomObject extends DurableObject<Env> {
 
   private closeWhere(match: (socket: SocketAttachment) => boolean, reason: string): void {
     for (const ws of this.ctx.getWebSockets()) {
-      if (!match((ws.deserializeAttachment() || {}) as SocketAttachment)) continue;
+      const socket = (ws.deserializeAttachment() || {}) as SocketAttachment;
+      if (!match(socket)) continue;
+      ws.serializeAttachment({ ...socket, revoked: true });
       try {
         ws.close(CLOSE_AUTH, reason);
       } catch {

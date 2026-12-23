@@ -254,8 +254,8 @@ export function handleTeamRequest(
 }
 
 /** First request of a new team: writes it down and signs its owner in. */
-export function createTeam(ctx: TeamContext, request: Request): Promise<Response> {
-  return answer(request, async (setRoute) => {
+export async function createTeam(ctx: TeamContext, request: Request): Promise<Response> {
+  const reply = await answer(request, async (setRoute) => {
     setRoute("create");
     guard(request);
     const body = await readBody(request);
@@ -273,4 +273,7 @@ export function createTeam(ctx: TeamContext, request: Request): Promise<Response
       headers: { "set-cookie": startSession(ctx, request, owner.id) },
     });
   });
+  // A request that made no team leaves no database behind.
+  if (ctx.sql.all(`SELECT id FROM team`).length === 0) await ctx.destroy();
+  return reply;
 }

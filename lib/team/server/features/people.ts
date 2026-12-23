@@ -72,11 +72,24 @@ function keepAnOwner(ctx: TeamContext, leavingId: string): void {
   }
 }
 
+/** One-time sign-in links by or for someone. They must not outlive a change to either person. */
+function forgetSignInLinks(ctx: TeamContext, id: string): void {
+  ctx.sql.run(`DELETE FROM sign_in_links WHERE member_id = ? OR created_by = ?`, id, id);
+}
+
+/** Closes the invites someone made for roles they may no longer give. */
+function cancelInvitesAbove(ctx: TeamContext, id: string, role: TeamRole): void {
+  for (const invite of openInvites(ctx, "created_by = ?", id)) {
+    if (can(role, "invite.create") && canAssign(role, invite.role)) continue;
+    ctx.sql.run(`UPDATE invites SET cancelled_at = ? WHERE id = ?`, ctx.now(), invite.id);
+  }
+}
+
 async function removeMember(ctx: TeamContext, id: string): Promise<void> {
   ctx.sql.transaction(() => {
     ctx.sql.run(`UPDATE members SET removed_at = ? WHERE id = ?`, ctx.now(), id);
     ctx.sql.run(`DELETE FROM sessions WHERE member_id = ?`, id);
-    ctx.sql.run(`DELETE FROM sign_in_links WHERE member_id = ?`, id);
+    forgetSignInLinks(ctx, id);
     ctx.sql.run(`DELETE FROM room_grants WHERE member_id = ?`, id);
     ctx.sql.run(
       `UPDATE invites SET cancelled_at = ? WHERE created_by = ? AND cancelled_at IS NULL`,
@@ -112,6 +125,7 @@ const SCHEMA = [
     `ALTER TABLE invites ADD COLUMN guest_until INTEGER`,
     `ALTER TABLE invites ADD COLUMN cancelled_at INTEGER`,
   ],
+  [`ALTER TABLE sign_in_links ADD COLUMN created_by TEXT`],
 ];
 
 const routes: Route[] = [
@@ -148,7 +162,11 @@ const routes: Route[] = [
         }
         if (member.role === "owner") keepAnOwner(ctx, member.id);
         // An end date belongs to being a guest.
-        ctx.sql.run(`UPDATE members SET role = ?, ends_at = NULL WHERE id = ?`, role, member.id);
+        ctx.sql.transaction(() => {
+          ctx.sql.run(`UPDATE members SET role = ?, ends_at = NULL WHERE id = ?`, role, member.id);
+          forgetSignInLinks(ctx, member.id);
+          cancelInvitesAbove(ctx, member.id, role);
+        });
         ctx.record(actor, {
           action: "member.role_changed",
           target: member.id,
@@ -357,6 +375,7 @@ const routes: Route[] = [
         member.id,
         actor.sessionId ?? "",
       ).length;
+      forgetSignInLinks(ctx, member.id);
       ctx.record(actor, { action: "session.ended", target: member.id, detail: { name: member.name, devices: ended } });
       await dropFromRooms(ctx, member.id);
       return { body: { ended } };
@@ -378,10 +397,11 @@ const routes: Route[] = [
       const expiresAt = ctx.now() + SIGN_IN_LINK_TTL_MS;
       ctx.sql.run(`DELETE FROM sign_in_links WHERE member_id = ? OR expires_at <= ?`, member.id, ctx.now());
       ctx.sql.run(
-        `INSERT INTO sign_in_links (token_hash, member_id, expires_at) VALUES (?, ?, ?)`,
+        `INSERT INTO sign_in_links (token_hash, member_id, expires_at, created_by) VALUES (?, ?, ?, ?)`,
         hashSecret(token),
         member.id,
         expiresAt,
+        actor.id,
       );
       ctx.record(actor, { action: "sign_in_link.created", target: member.id, detail: { name: member.name } });
       return { status: 201, body: { token, expiresAt } };

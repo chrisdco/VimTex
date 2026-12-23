@@ -14,6 +14,8 @@ export type SocketAttachment = {
   awarenessIds: number[];
   /** The team member behind this socket, when they came with a pass. */
   memberId?: string;
+  /** Their access ended and the socket is closing. */
+  revoked?: boolean;
 };
 
 /**

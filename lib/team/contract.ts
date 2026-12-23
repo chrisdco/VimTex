@@ -129,3 +129,7 @@ export function teamPath(teamId: string, suffix = ""): string {
 
 /** For a server where TEAM_CREATE is "off". Teams that exist keep working. */
 export const TEAMS_CLOSED = "New teams are switched off on this server.";
+
+/** Else someone who may only edit could let the room expire, past the team's trash. */
+export const TEAM_KEEPS_SETTINGS =
+  "This room belongs to a team, so its password and expiry can't be changed here.";
