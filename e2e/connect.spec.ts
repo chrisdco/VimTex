@@ -198,6 +198,39 @@ test.describe("embed", () => {
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
   });
 
+  test("a view-only visitor to a full room is told, and gets in later", async ({
+    page,
+    request,
+  }) => {
+    const { room, viewToken } = await makeRoom(request);
+    await prepareApp(page, { displayName: "Reader" });
+    await page.clock.install();
+    let full = true;
+    let joins = 0;
+    await page.routeWebSocket(new RegExp(`/${room}\\?`), (ws) => {
+      joins += 1;
+      if (full) void ws.close();
+      else ws.connectToServer();
+    });
+    await page.route(`**/api/rooms/${room}/snapshots`, (route) =>
+      route.fulfill({ json: { snapshots: [], readersFull: full } }),
+    );
+    await page.goto(`/?room=${room}#view=${viewToken}`);
+    const banner = page.getByText("This room is full of readers.");
+    await expect(async () => {
+      await page.clock.runFor(500);
+      await expect(banner).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 20_000 });
+    await page.clock.runFor(2_000);
+    const before = joins;
+    await page.clock.runFor(8_000);
+    expect(joins, "no retries every few seconds").toBe(before);
+
+    full = false;
+    await page.clock.runFor(60_000);
+    await expect(banner).toBeHidden();
+  });
+
   test("only /embed may be framed", async ({ request }) => {
     const framing = async (path: string) => {
       const headers = (await request.get(path)).headers();

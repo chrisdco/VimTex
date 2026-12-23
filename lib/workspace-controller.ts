@@ -2,7 +2,9 @@ import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { getCollabWsBase } from "@/lib/collab";
 import { cleanAwarenessUser } from "@/lib/awareness-user";
+import { embedRetryDelay } from "@/lib/embed-retry";
 import { applyTextDiff, mergeTextEdit } from "@/lib/merge-text-edit";
+import { whyReaderRefused } from "@/lib/readers-full";
 import { isRoomChatMessage, type RoomChatMessage } from "@/lib/room-chat";
 import type { CollabStatus, CollabUser, PeerInfo } from "@/lib/types";
 
@@ -104,6 +106,14 @@ export class WorkspaceController {
   /** The server refused the note for its size; retrying would only repeat it. */
   tooLargeToSync = false;
 
+  /** Every reader place is taken. Kept until a join works, so the message stays put. */
+  readersFull = false;
+  private readonly viewToken: string | null;
+  private fullTimer: ReturnType<typeof setTimeout> | null = null;
+  private fullChecks = 0;
+  private checkingFull = false;
+  private destroyed = false;
+
   private callbacks: WorkspaceCallbacks = {
     onTextChange: () => {},
     onCollabStatus: () => {},
@@ -128,6 +138,7 @@ export class WorkspaceController {
       this.hiddenTimer = setTimeout(() => {
         this.hiddenTimer = null;
         this.pausedWhileHidden = true;
+        if (this.fullTimer) clearTimeout(this.fullTimer);
         this.provider.disconnect();
       }, HIDDEN_DISCONNECT_MS);
       return;
@@ -152,16 +163,22 @@ export class WorkspaceController {
     if (transaction.local && !this.provider.synced) this.unsynced = true;
   };
   private readonly onSync = (synced: boolean) => {
-    if (synced) this.unsynced = false;
+    if (!synced) return;
+    this.unsynced = false;
+    this.readersFull = false;
+    this.fullChecks = 0;
   };
   /** Closing or reloading the tab now would lose text, so let the browser ask. */
   private readonly onBeforeUnload = (event: BeforeUnloadEvent) => {
     if (this.unsynced) event.preventDefault();
   };
   private readonly onConnectionClose = (event: CloseEvent | null) => {
-    if (event?.code !== CLOSE_TOO_LARGE) return;
-    this.tooLargeToSync = true;
-    this.unsynced = true;
+    if (event?.code === CLOSE_TOO_LARGE) {
+      this.tooLargeToSync = true;
+      this.unsynced = true;
+    } else if (this.viewToken && !this.provider.synced) {
+      void this.checkReadersFull();
+    }
   };
   private readonly textObserve: () => void;
   private readonly onStatus: (event: { status: string }) => void;
@@ -179,7 +196,8 @@ export class WorkspaceController {
     } = options;
     this.roomId = roomId;
     this.collaborationEnabled = collaborationEnabled;
-    this.readOnly = Boolean(viewToken?.trim());
+    this.viewToken = viewToken?.trim() || null;
+    this.readOnly = this.viewToken !== null;
     this.localSeed = options.localSeed?.trim() ?? null;
     this.emptyRoomSeed = options.emptyRoomSeed?.trim() ?? null;
 
@@ -324,9 +342,39 @@ export class WorkspaceController {
     }
   }
 
+  /**
+   * A refused join looks like any lost connection, so ask why. If the reader
+   * places are taken, stop the few-second retries and come back slowly.
+   */
+  private async checkReadersFull(): Promise<void> {
+    if (this.checkingFull || !this.viewToken) return;
+    this.checkingFull = true;
+    const reason = await whyReaderRefused(this.roomId, this.viewToken).catch(
+      () => null,
+    );
+    this.checkingFull = false;
+    if (this.destroyed || this.provider.synced) return;
+    if (reason !== "full") {
+      // A place may have come free; go back to the normal retries.
+      if (this.readersFull && !this.provider.shouldConnect) this.provider.connect();
+      return;
+    }
+    this.readersFull = true;
+    this.fullChecks += 1;
+    this.provider.disconnect();
+    this.collabStatus = "disconnected";
+    this.callbacks.onCollabStatus("disconnected");
+    if (this.fullTimer) clearTimeout(this.fullTimer);
+    this.fullTimer = setTimeout(
+      () => this.provider.connect(),
+      embedRetryDelay(this.fullChecks, true),
+    );
+  }
+
   /** Force the collab transport to re-establish (used by reconnect CTA). */
   reconnect(): void {
     this.tooLargeToSync = false;
+    if (this.fullTimer) clearTimeout(this.fullTimer);
     this.provider.disconnect();
     this.provider.connect();
   }
@@ -466,6 +514,8 @@ export class WorkspaceController {
   }
 
   destroy(): void {
+    this.destroyed = true;
+    if (this.fullTimer) clearTimeout(this.fullTimer);
     if (this.peersTimer) {
       clearTimeout(this.peersTimer);
       this.peersTimer = null;

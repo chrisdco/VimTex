@@ -111,6 +111,7 @@ Local fallback: node server.mjs :3001 (do not dual-serve the same room ids)
 | AI diff accept/reject (Studio) | ✅ | `AiReviewStore` + compact diff, #27 |
 | AI streaming + cancel | ✅ | `/api/chat` stream + Stop, #29 |
 | AI review prefs (Confirm/Auto, preview) | ✅ | `lib/ai-review-prefs.ts` |
+| Front page `/welcome`, manual `/manual` | ✅ | `site/` (source), `npm run build:site` writes `public/*.html`; `/` still opens a room |
 | Accounts / claim guest room | ❌ | M5 (#37, #78) |
 
 ## Critical technical debt

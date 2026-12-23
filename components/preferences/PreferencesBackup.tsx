@@ -125,6 +125,12 @@ export function PreferencesBackup() {
               can turn it on yourself under AI apply.
             </p>
           ) : null}
+          {pending.kind === "load" && pending.snapshotTurnsOff ? (
+            <p className="text-xs text-body">
+              This turns off “Snapshot on Accept”, which saves a copy before
+              each AI edit. You can turn it on again under AI.
+            </p>
+          ) : null}
           {pending.kind === "load" && pending.added.length > 0 ? (
             <div className="w-full text-xs text-body">
               <p>

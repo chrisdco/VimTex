@@ -12,6 +12,7 @@ import {
 } from "./slash-commands.ts";
 
 const APPLY_MODE_KEY = "vimtex:aiApplyMode";
+const SNAPSHOT_KEY = "vimtex:aiSnapshotOnAccept";
 const CUSTOM_COMMANDS_KEY = "vimtex:aiChromeSlashCustom";
 export const MAX_PREFS_FILE_BYTES = 200_000;
 const MAX_CUSTOM_COMMANDS = 50;
@@ -84,7 +85,7 @@ const SETTINGS: Record<string, (raw: string) => boolean> = {
   "vimtex:historyIntervalMinutes": oneOf("5", "10", "15"),
   [APPLY_MODE_KEY]: oneOf("confirm", "auto"),
   "vimtex:aiShowInPreview": flag,
-  "vimtex:aiSnapshotOnAccept": flag,
+  [SNAPSHOT_KEY]: flag,
   "vimtex:aiChromeSlash": flag,
   "vimtex:aiChromeDocPills": flag,
   "vimtex:aiChromeGhost": flag,
@@ -173,12 +174,19 @@ function newCommands(storage: PrefsStorage, values: PrefValues) {
 export function reviewPrefs(
   storage: PrefsStorage,
   values: PrefValues,
-): { added: CustomSlashCommand[]; autoApplyLeftOut: boolean } {
+): {
+  added: CustomSlashCommand[];
+  autoApplyLeftOut: boolean;
+  snapshotTurnsOff: boolean;
+} {
   return {
     added: newCommands(storage, values).added,
     autoApplyLeftOut:
       values[APPLY_MODE_KEY] === "auto" &&
       storage.getItem(APPLY_MODE_KEY) !== "auto",
+    // A safety net going away should never be a surprise.
+    snapshotTurnsOff:
+      storage.getItem(SNAPSHOT_KEY) === "1" && values[SNAPSHOT_KEY] !== "1",
   };
 }
 
