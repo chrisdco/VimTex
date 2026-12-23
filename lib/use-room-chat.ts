@@ -558,6 +558,11 @@ export function useRoomChat({
         if (turn.error) {
           notify.error(`Could not apply AI edit: ${turn.error}`);
         }
+        if (turn.skipped > 0) {
+          notify.error(
+            `This edit is incomplete: ${turn.skipped} of ${turn.hunks?.length} changes did not match the note.`,
+          );
+        }
         const { proposedAfter } = turn;
 
         const clientId = ws.getClientId() ?? userMsg.clientId;

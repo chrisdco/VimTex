@@ -18,6 +18,8 @@ export type AiTurnResult = {
   proposedAfter: string | null;
   kind: "document" | "patch";
   hunks?: AppliedAiPatchHunk[];
+  /** Changes left out because their FIND did not match exactly once. */
+  skipped: number;
   /** Why a proposed edit was not used. */
   error: string | null;
 };
@@ -35,6 +37,7 @@ export function resolveAiTurn(input: {
     message: parsed.message,
     proposedAfter: null,
     kind: "document",
+    skipped: 0,
     error: null,
   };
   // Coach / Ask / Plan: never propose or attach note mutations.
@@ -52,6 +55,7 @@ export function resolveAiTurn(input: {
       proposedAfter: applied.after,
       kind: "patch",
       hunks: applied.hunks,
+      skipped: applied.hunks.filter((hunk) => !hunk.applied).length,
     };
   }
   // Markers left in the chat text mean the edit block never ended.
