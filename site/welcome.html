@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VimTex: two people, one page of maths</title>
+<meta name="description" content="A shared scratchpad for working through equations, with Vim keys and live LaTeX. No account.">
+<style>
+{{katex}}
+{{font "Bricolage" BricolageGrotesque-Bold 700}}
+{{font "Instrument" InstrumentSans-Regular 400}}
+{{font "Instrument" InstrumentSans-Bold 700}}
+{{font "JB" JetBrainsMono-Regular 400}}
+{{font "JB" JetBrainsMono-Bold 700}}
+:root{color-scheme:light dark;--src:#1a31a8;--src-deep:#142789;--src-line:#2743c4;--src-text:#eaeeff;--src-dim:#a9b7f5;--src-cmd:#ffe08a;--src-brace:#9fd8ff;--page:#fff;--ink:#12183a;--soft:#4b5377;--rule:#d5daee;--hit:#eef1fd;--go:#1a31a8;--go-text:#fff;--p1:#ffc93c;--p2:#ff9fb2;--bar:3.25rem}
+@media (prefers-color-scheme:dark){:root{--src:#172a8f;--src-deep:#111f70;--src-line:#2440b8;--page:#0e1230;--ink:#eef0ff;--soft:#b3bae0;--rule:#2b3264;--hit:#181e48;--go:#ffc93c;--go-text:#12183a}}
+*{box-sizing:border-box}html{scroll-padding-top:5rem}body{margin:0;background:var(--page);color:var(--ink);font:400 1.125rem/1.6 Instrument,system-ui,sans-serif}
+a{color:inherit;text-underline-offset:.18em}
+:focus-visible{outline:3px solid var(--p1);outline-offset:3px}
+.page :focus-visible{outline-color:var(--go)}
+.split{display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr)}
+.source{position:sticky;top:0;height:100vh;height:100dvh;background:var(--src);color:var(--src-text);display:flex;flex-direction:column;min-width:0}
+.top{height:var(--bar);display:flex;align-items:center;gap:1rem;padding:0 1.25rem;flex:none}
+.brand{font:700 1.05rem JB,monospace;text-decoration:none;letter-spacing:-.02em}
+.people{margin-left:auto;display:flex;gap:.9rem;font-size:.9rem;align-items:center}
+.people span::before{content:"";display:inline-block;width:.62em;height:.62em;border-radius:50%;background:var(--c);margin-right:.4em}
+.ed{flex:1;min-height:0;background:var(--src)}
+.cm-editor{height:100%;font:400 .97rem/1.72 JB,monospace;outline:none!important}
+.cm-scroller{font:inherit!important;line-height:inherit!important;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--src-line) transparent}
+.cm-content{caret-color:var(--src-text);padding:.5rem 0 40vh!important}.cm-line{padding:0 1.25rem 0 .75rem!important}
+.cm-gutters{background:transparent!important;border:0!important;color:var(--src-dim)!important}.cm-lineNumbers .cm-gutterElement{padding:0 .4rem 0 1.25rem!important;min-width:3.4rem!important}
+.cm-line.here{background:var(--src-deep)}
+.cm-selectionBackground{background:#4d68e6!important}
+.cm-fat-cursor{background:var(--src-text)!important;color:var(--src)!important}
+.cm-editor:not(.cm-focused) .cm-fat-cursor{background:none!important;outline:1px solid var(--src-dim)!important;color:inherit!important}
+.cm-vim-panel,.cm-panels{background:var(--src-deep)!important;color:var(--src-text)!important;border:0!important;font:.9rem JB,monospace}.cm-vim-panel{padding:.35rem 1.25rem!important}.cm-vim-panel input{color:inherit;font:inherit}
+.hd{color:#fff;font-weight:700}.cmd{color:var(--src-cmd)}.br{color:var(--src-brace)}.cmt{color:var(--src-dim)}
+.peer{position:relative;border-left:2px solid var(--c);margin:0 -1px}
+.peer b{position:absolute;left:-2px;bottom:100%;background:var(--c);color:#12183a;font:700 .74rem/1.35 Instrument,sans-serif;padding:0 .4em;white-space:nowrap;pointer-events:none;z-index:3}
+.peer.low b{bottom:auto;top:100%}
+.cm-tooltip{background:#fff!important;color:#12183a!important;border:0!important;box-shadow:0 0 0 2px var(--src-deep)}
+.cm-tooltip li{font:.88rem JB,monospace;padding:.2rem .7rem!important}.cm-tooltip li[aria-selected]{background:var(--p1)!important;color:#12183a!important}
+.cm-completionDetail{color:#4b5377;font-style:normal!important}
+.status{flex:none;background:var(--src-deep);display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;padding:.55rem 1.25rem;font-size:.9rem}
+.mode{font:700 .88rem JB,monospace;min-width:4.6em;color:var(--p1)}
+.status button{font:inherit;color:inherit;background:none;border:0;padding:.25rem 0;text-decoration:underline;text-underline-offset:.2em;cursor:pointer}
+.status .say{flex:1 1 100%;color:var(--src-text)}
+.status .push{margin-left:auto}
+.nav{position:sticky;top:0;z-index:4;height:var(--bar);display:flex;align-items:center;justify-content:flex-end;gap:1.4rem;padding:0 clamp(1.25rem,4vw,3.5rem);background:var(--page);font-size:.97rem}
+.nav a{white-space:nowrap}.nav a:not(.go){text-decoration:none}.nav a:not(.go):hover{text-decoration:underline}
+.go{background:var(--go);color:var(--go-text);text-decoration:none;font-weight:700;padding:.45rem .95rem;border-radius:3px}
+.go:hover{filter:brightness(1.12)}
+.page{min-width:0;padding:0 clamp(1.25rem,4vw,3.5rem) 6rem}
+.blk{position:relative;padding:.1rem .9rem;margin:0 -.9rem;cursor:text}
+.blk.here{background:var(--hit)}
+.page p{margin:.55rem 0;max-width:34em}
+.page h1{font:700 clamp(2.7rem,5.4vw,5rem)/.98 Bricolage,sans-serif;letter-spacing:-.035em;margin:clamp(1rem,5vh,3.2rem) 0 1rem;max-width:9.5em;text-wrap:balance}
+.page h2{font:700 1.75rem/1.15 Bricolage,sans-serif;letter-spacing:-.02em;margin:3.6rem 0 .4rem}
+.page h3{font-size:1.1rem;margin:1.6rem 0 .2rem}
+.page .katex-display{margin:.55rem 0;overflow-x:auto;overflow-y:hidden;padding:.2rem 0;text-align:left}.page .katex-display>.katex{text-align:left;font-size:1.3em}
+.math-error{font:.95rem JB,monospace;color:var(--soft);overflow-wrap:anywhere}
+.act+.blk{margin-top:1.1rem}
+.act{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 1.3rem;margin:1.3rem 0 0}
+.act .go{font-size:1.15rem;padding:.75rem 1.35rem}.act span{color:var(--soft);font-size:1rem}
+.act button{font:inherit;color:inherit;background:none;border:0;padding:.4rem 0;text-decoration:underline;text-underline-offset:.2em;cursor:pointer}
+.blk .sub{color:var(--soft)}
+.end{margin-top:4rem;padding-top:1.4rem;border-top:2px solid var(--ink)}
+.end p{max-width:36em}
+@media (max-width:800px){
+ body{font-size:1.06rem}.split{display:block}
+ .source{height:17.5rem;z-index:5}
+ .nav{display:none}.top{--bar:2.9rem;padding:0 1rem}.people{gap:.7rem;font-size:.85rem}
+ .cm-editor{font-size:.86rem;line-height:1.6}.cm-gutters{display:none!important}.cm-line{padding:0 1rem!important}
+ .status{padding:.4rem 1rem;font-size:.85rem;gap:0 .9rem}.status button{padding:.3rem 0}
+ .page h1{font-size:2.85rem;margin-top:1.4rem}html{scroll-padding-top:18.5rem}
+}
+@media (max-width:800px) and (max-height:600px){.source{position:relative}}
+</style></head><body>
+<div class="split">
+<section class="source" aria-label="Source of this page, editable">
+ <div class="top"><a class="brand" href="#">VimTex</a><div class="people" aria-label="In this demo"><span style="--c:var(--p1)">Noor</span><span style="--c:var(--p2)">Tomas</span></div></div>
+ <div class="ed" id="ed"></div>
+ <div class="status"><span class="mode" id="mode" aria-live="polite">Normal</span><button id="keys" type="button">Turn Vim keys off</button><button id="play" type="button" class="push">Pause demo</button><button id="reset" type="button">Reset</button><span class="say" id="say" role="status">Scripted demo, not real people.</span></div>
+</section>
+<main class="page"><nav class="nav" aria-label="Page"><a href="#" data-go="Send the link">Sharing</a><a href="#" data-go="What happens to your note">Your data</a><a href="#" data-go="What it is not">What it is not</a><a href="/manual">Keys</a><a class="go" href="/" data-room>Open a room</a></nav>
+<div id="out"></div>
+<footer class="end"><p><a class="go" href="/" data-room>Open a room</a></p><p>The page you just read is an ordinary VimTex note, about 70 lines long. <button id="copy" type="button" style="font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer">Copy its source</button> and paste it into a room.</p></footer>
+</main></div>
+<script>{{js welcome.ts}}</script></body></html>

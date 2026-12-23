@@ -11,6 +11,7 @@
     "start": "cross-env NODE_ENV=production HOST=0.0.0.0 PORT=3001 node server.mjs",
     "start:next": "next start -H 127.0.0.1 -p 3001",
     "lint": "eslint",
+    "build:site": "node site/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test --test-force-exit \"lib/**/*.test.mjs\"",
     "test:cf": "node --experimental-strip-types --test \"workers/collab/test/**/*.test.mjs\"",
