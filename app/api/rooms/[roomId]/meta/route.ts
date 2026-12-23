@@ -31,10 +31,11 @@ const {
     edit?: string;
     view?: string;
     auth?: string;
+    pass?: string;
   };
   authorizeSnapshotWrite: (
     roomId: string,
-    creds: { edit?: string; view?: string; auth?: string },
+    creds: { edit?: string; view?: string; auth?: string; pass?: string },
   ) => { ok: true } | { ok: false; status: number; error: string };
 };
 
@@ -45,6 +46,7 @@ type RoomMeta = {
   expiresAt: number | null;
   passwordHash: string | null;
   editSecret: string | null;
+  teamId?: string | null;
 };
 
 const ROOM_ID_PATTERN = /^[a-zA-Z0-9_-]{4,64}$/;
@@ -81,6 +83,7 @@ export async function GET(_req: Request, context: RouteContext) {
     expired: isRoomExpired(meta),
     createdAt: meta?.createdAt ?? null,
     ttlNeverAllowed,
+    teamId: meta?.teamId ?? null,
   });
 }
 

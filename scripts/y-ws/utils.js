@@ -10,7 +10,7 @@ const debounce = require('lodash.debounce')
 
 const callbackHandler = require('./callback.js').callbackHandler
 const isCallbackSet = require('./callback.js').isCallbackSet
-const { verifyViewToken, verifyAuthToken, verifyEditSecret } = require('./room-auth.js')
+const { verifyViewToken, verifyAuthToken, verifyEditSecret, teamPassAccess, linkPolicyOf } = require('./room-auth.js')
 const { readRoomMeta, isRoomExpired, hasEditAcl } = require('./room-meta.js')
 
 const CALLBACK_DEBOUNCE_WAIT = parseInt(process.env.CALLBACK_DEBOUNCE_WAIT) || 2000
@@ -308,6 +308,21 @@ const send = (doc, conn, m) => {
   }
 }
 
+/**
+ * Closes this room's sockets that match, telling them access changed.
+ * @param {string} roomId
+ * @param {(socket: { memberId?: string, readOnly: boolean }) => boolean} match
+ */
+exports.closeRoomSockets = (roomId, match) => {
+  const doc = docs.get(roomId)
+  if (!doc) return
+  for (const conn of [...doc.conns.keys()]) {
+    if (match({ memberId: conn.__vimtexMemberId, readOnly: Boolean(conn.__vimtexReadOnly) })) {
+      conn.close(4001, 'access changed')
+    }
+  }
+}
+
 const pingTimeout = 30000
 
 /**
@@ -340,7 +355,13 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
     conn.close()
     return
   }
-  if (meta?.passwordHash) {
+  const pass = searchParams.get('pass')
+  const member = meta?.teamId && pass ? teamPassAccess(resolvedDocName, meta, pass) : null
+  if (meta?.teamId && pass && !member) {
+    conn.close(4001, 'team pass no longer valid')
+    return
+  }
+  if (!member && meta?.passwordHash) {
     const auth = searchParams.get('auth')
     if (!verifyAuthToken(resolvedDocName, auth)) {
       console.warn('[vimtex] Rejected WS join — missing/invalid auth for room', resolvedDocName)
@@ -352,8 +373,13 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
   const viewToken = searchParams.get('view')
   const editParam = searchParams.get('edit')
 
-  if (viewToken) {
-    if (!verifyViewToken(resolvedDocName, viewToken)) {
+  const links = linkPolicyOf(meta)
+
+  if (member) {
+    conn.__vimtexReadOnly = member.role === 'view'
+    conn.__vimtexMemberId = member.memberId
+  } else if (viewToken) {
+    if (links === 'off' || !verifyViewToken(resolvedDocName, viewToken, undefined, meta?.linkEpoch)) {
       console.warn('[vimtex] Rejected WS join with invalid view token for room', resolvedDocName)
       conn.close()
       return
@@ -361,7 +387,7 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
     conn.__vimtexReadOnly = true
   } else if (hasEditAcl(meta)) {
     // Guest ACL: writes require the opaque edit secret; bare room id is not enough.
-    if (!verifyEditSecret(editParam, meta.editSecret)) {
+    if (links !== 'edit' || !verifyEditSecret(editParam, meta.editSecret)) {
       console.warn('[vimtex] Rejected WS join — missing/invalid edit capability for room', resolvedDocName)
       conn.close()
       return

@@ -8,8 +8,9 @@ import { corsHeaders, json, originAllowed } from "./cors";
 import { logEvent } from "./constants";
 import { encodeCodemirror } from "./yjs-protocol";
 import { RoomObject } from "./room-object";
+import { routeTeam, TeamObject } from "./team-object";
 
-export { RoomObject };
+export { RoomObject, TeamObject };
 
 const ROOM_ID = /^[a-zA-Z0-9_-]{4,64}$/;
 const SNAP_ID = /^[a-zA-Z0-9_-]{4,64}$/;
@@ -56,6 +57,8 @@ export default {
       return stub.fetch(request);
     }
 
+    if (/^\/api\/teams(\/|$)/.test(url.pathname)) return routeTeam(request, env, url);
+
     const api = url.pathname.match(
       /^\/api\/rooms\/([a-zA-Z0-9_-]{4,64})(?:\/(.*))?$/,
     );
@@ -64,6 +67,11 @@ export default {
     }
     const roomId = api[1];
     const rest = api[2] ?? "";
+
+    // Only this Worker's own objects use these, and they don't come through here.
+    if (rest.startsWith("internal/")) {
+      return json(env, request, { error: "Not found." }, 404);
+    }
 
     const forkMatch = rest.match(/^snapshots\/([a-zA-Z0-9_-]{4,64})\/fork$/);
     if (forkMatch && request.method === "POST") {

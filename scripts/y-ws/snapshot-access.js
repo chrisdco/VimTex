@@ -6,6 +6,8 @@ const {
   verifyViewToken,
   verifyEditSecret,
   verifyAuthToken,
+  teamPassAccess,
+  linkPolicyOf,
 } = require('./room-auth.js')
 const {
   readRoomMeta,
@@ -18,6 +20,7 @@ const {
  *   edit?: string,
  *   view?: string,
  *   auth?: string,
+ *   pass?: string,
  * }} SnapshotCredentials
  */
 
@@ -31,7 +34,26 @@ function parseSnapshotCredentials (req) {
     edit: h.get('x-vimtex-edit')?.trim() || undefined,
     view: h.get('x-vimtex-view')?.trim() || undefined,
     auth: h.get('x-vimtex-auth')?.trim() || undefined,
+    pass: h.get('x-vimtex-pass')?.trim() || undefined,
   }
+}
+
+/**
+ * The answer for someone holding a team pass, or null to go on to links.
+ * @param {string} roomId
+ * @param {any} meta
+ * @param {SnapshotCredentials} creds
+ * @param {boolean} write
+ * @returns {{ ok: true } | { ok: false, status: number, error: string } | null}
+ */
+function authorizeByPass (roomId, meta, creds, write) {
+  if (!meta?.teamId || !creds.pass) return null
+  const access = teamPassAccess(roomId, meta, creds.pass)
+  if (!access) return { ok: false, status: 401, error: 'This team pass is no longer valid.' }
+  if (write && access.role !== 'edit') {
+    return { ok: false, status: 403, error: 'You can read this room, not edit it.' }
+  }
+  return { ok: true }
 }
 
 /**
@@ -44,16 +66,19 @@ function authorizeSnapshotRead (roomId, creds) {
   if (isRoomExpired(meta)) {
     return { ok: false, status: 410, error: 'This room has expired.' }
   }
+  const byPass = authorizeByPass(roomId, meta, creds, false)
+  if (byPass) return byPass
   if (meta?.passwordHash && !verifyAuthToken(roomId, creds.auth)) {
     return { ok: false, status: 401, error: 'Room password required.' }
   }
   if (!hasEditAcl(meta)) {
     return { ok: true }
   }
-  if (verifyEditSecret(creds.edit, meta.editSecret)) {
+  const links = linkPolicyOf(meta)
+  if (links === 'edit' && verifyEditSecret(creds.edit, meta.editSecret)) {
     return { ok: true }
   }
-  if (verifyViewToken(roomId, creds.view)) {
+  if (links !== 'off' && verifyViewToken(roomId, creds.view, undefined, meta.linkEpoch)) {
     return { ok: true }
   }
   return {
@@ -73,13 +98,15 @@ function authorizeSnapshotWrite (roomId, creds) {
   if (isRoomExpired(meta)) {
     return { ok: false, status: 410, error: 'This room has expired.' }
   }
+  const byPass = authorizeByPass(roomId, meta, creds, true)
+  if (byPass) return byPass
   if (meta?.passwordHash && !verifyAuthToken(roomId, creds.auth)) {
     return { ok: false, status: 401, error: 'Room password required.' }
   }
   if (!hasEditAcl(meta)) {
     return { ok: true }
   }
-  if (verifyEditSecret(creds.edit, meta.editSecret)) {
+  if (linkPolicyOf(meta) === 'edit' && verifyEditSecret(creds.edit, meta.editSecret)) {
     return { ok: true }
   }
   return {

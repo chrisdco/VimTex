@@ -1,0 +1,87 @@
+import { DurableObject } from "cloudflare:workers";
+import { randomBytes } from "node:crypto";
+import { TEAM_API, TEAM_ID_PATTERN } from "../../../lib/team/contract";
+import { createContext, createTeam, handleTeamRequest } from "../../../lib/team/server/service";
+import type { RoomGateway, RoomResult, Sql, TeamContext } from "../../../lib/team/server/types";
+import { requireRoomSecret } from "./auth";
+import { json, originAllowed } from "./cors";
+import { logEvent } from "./constants";
+
+/** One object per team: its own database, so no query can cross into another. */
+export class TeamObject extends DurableObject<Env> {
+  private context: TeamContext | null = null;
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const teamId = request.headers.get("x-vimtex-team-id") ?? "";
+    this.context ??= createContext({
+      teamId,
+      sql: durableSql(this.ctx.storage),
+      secret: requireRoomSecret(this.env),
+      rooms: roomGateway(this.env),
+      later: (work) => this.ctx.waitUntil(work.catch(() => {})),
+    });
+    const path = url.pathname.slice(`${TEAM_API}/${teamId}`.length);
+    return url.pathname === TEAM_API
+      ? createTeam(this.context, request)
+      : handleTeamRequest(this.context, request, path);
+  }
+}
+
+export async function routeTeam(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!originAllowed(request.headers.get("Origin"), env)) {
+    return json(env, request, { error: "Origin not allowed." }, 403);
+  }
+  const creating = url.pathname === TEAM_API && request.method === "POST";
+  const teamId = creating
+    ? `t${randomBytes(10).toString("hex")}`
+    : (url.pathname.split("/")[3] ?? "");
+  if (!TEAM_ID_PATTERN.test(teamId)) return json(env, request, { error: "Not found." }, 404);
+  const headers = new Headers(request.headers);
+  headers.set("x-vimtex-team-id", teamId);
+  const response = await env.TEAM.get(env.TEAM.idFromName(teamId)).fetch(
+    new Request(request, { headers }),
+  );
+  logEvent("vimtex.team", { method: request.method, status: response.status, creating });
+  return response;
+}
+
+function durableSql(storage: DurableObjectStorage): Sql {
+  return {
+    all: <T>(query: string, ...params: Parameters<Sql["run"]>[1][]) =>
+      storage.sql.exec(query, ...params).toArray() as T[],
+    run: (query, ...params) => void storage.sql.exec(query, ...params),
+    transaction: (fn) => storage.transactionSync(fn),
+  };
+}
+
+function roomGateway(env: Env): RoomGateway {
+  const send = async <T extends { ok: true }>(
+    roomId: string,
+    body: object,
+  ): Promise<T | Exclude<RoomResult, { ok: true }>> => {
+    const res = await env.ROOM.get(env.ROOM.idFromName(roomId)).fetch(
+      new Request(`https://room/api/rooms/${roomId}/internal/team`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-vimtex-internal": env.AI_ADMISSION_SECRET?.trim() || requireRoomSecret(env),
+        },
+        body: JSON.stringify(body),
+      }),
+    );
+    const value = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+    return res.ok && value
+      ? value
+      : { ok: false, status: res.status, error: value?.error ?? "The room did not answer." };
+  };
+  return {
+    attach: (roomId, opts) => send(roomId, { op: "attach", ...opts }),
+    setLinkPolicy: (roomId, teamId, linkPolicy) => send(roomId, { op: "policy", teamId, linkPolicy }),
+    newLinks: (roomId, teamId) => send(roomId, { op: "links", teamId }),
+    detach: (roomId, teamId) => send(roomId, { op: "detach", teamId }),
+    dropMember: async (roomId, teamId, memberId) => {
+      await send(roomId, { op: "drop", teamId, memberId });
+    },
+  };
+}

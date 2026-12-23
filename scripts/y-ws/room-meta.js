@@ -38,6 +38,10 @@ function metaPath (roomId) {
  *   expiresAt: number | null,
  *   passwordHash: string | null,
  *   editSecret: string | null,
+ *   teamId?: string | null,
+ *   linkPolicy?: 'off' | 'view' | 'edit',
+ *   linkEpoch?: number,
+ *   passFloor?: Record<string, number>,
  * }} RoomMeta
  */
 
@@ -66,6 +70,10 @@ function readRoomMeta (roomId) {
         typeof data.editSecret === 'string' && data.editSecret
           ? data.editSecret
           : null,
+      teamId: typeof data.teamId === 'string' && data.teamId ? data.teamId : null,
+      linkPolicy: data.linkPolicy ?? 'edit',
+      linkEpoch: Number(data.linkEpoch) || 0,
+      passFloor: data.passFloor ?? {},
     }
   } catch (err) {
     if (err && err.code === 'ENOENT') return null
@@ -113,6 +121,10 @@ function upsertRoomMeta (roomId, patch) {
       patch.editSecret !== undefined
         ? patch.editSecret
         : (existing?.editSecret ?? null),
+    teamId: patch.teamId !== undefined ? patch.teamId : (existing?.teamId ?? null),
+    linkPolicy: patch.linkPolicy ?? existing?.linkPolicy ?? 'edit',
+    linkEpoch: patch.linkEpoch ?? existing?.linkEpoch ?? 0,
+    passFloor: patch.passFloor ?? existing?.passFloor ?? {},
   }
   return writeRoomMeta(next)
 }

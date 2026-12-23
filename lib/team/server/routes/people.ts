@@ -1,0 +1,320 @@
+import {
+  INVITE_TTL_MS,
+  SIGN_IN_LINK_TTL_MS,
+  TEAM_LIMITS,
+  type TeamInvite,
+  type TeamSession,
+} from "../../contract.ts";
+import { can, canAssign, isTeamRole, type TeamRole } from "../../policy.ts";
+import {
+  hashSecret,
+  newId,
+  newSecret,
+  sessionCookie,
+  TeamError,
+  text,
+  type Route,
+} from "../http.ts";
+import { addMember, dropFromRooms, findMember, listMembers, startSession } from "../members.ts";
+import type { TeamContext } from "../types.ts";
+
+type InviteRow = {
+  id: string;
+  role: TeamRole;
+  note: string;
+  created_by: string;
+  created_at: number;
+  expires_at: number;
+  max_uses: number;
+  uses: number;
+};
+
+const openInvites = (ctx: TeamContext, where = "1 = 1", ...params: string[]) =>
+  ctx.sql.all<InviteRow>(
+    `SELECT * FROM invites WHERE expires_at > ? AND uses < max_uses AND ${where}
+     ORDER BY created_at DESC`,
+    ctx.now(),
+    ...params,
+  );
+
+const toInvite = (row: InviteRow): TeamInvite => ({
+  id: row.id,
+  role: row.role,
+  note: row.note,
+  createdBy: row.created_by,
+  createdAt: row.created_at,
+  expiresAt: row.expires_at,
+  maxUses: row.max_uses,
+  uses: row.uses,
+});
+
+/** A team must always have an owner, or nobody could manage it again. */
+function keepAnOwner(ctx: TeamContext, leavingId: string): void {
+  const others = listMembers(ctx).filter((m) => m.role === "owner" && m.id !== leavingId);
+  if (others.length === 0) {
+    throw new TeamError(409, "Make someone else an owner first.");
+  }
+}
+
+async function removeMember(ctx: TeamContext, id: string): Promise<void> {
+  ctx.sql.transaction(() => {
+    ctx.sql.run(`UPDATE members SET removed_at = ? WHERE id = ?`, ctx.now(), id);
+    ctx.sql.run(`DELETE FROM sessions WHERE member_id = ?`, id);
+    ctx.sql.run(`DELETE FROM sign_in_links WHERE member_id = ?`, id);
+    ctx.sql.run(`DELETE FROM room_grants WHERE member_id = ?`, id);
+    ctx.sql.run(`DELETE FROM invites WHERE created_by = ?`, id);
+  });
+  await dropFromRooms(ctx, id);
+}
+
+export const peopleRoutes: Route[] = [
+  {
+    method: "GET",
+    path: /^members$/,
+    can: "member.list",
+    run: ({ ctx }) => ({ body: { members: listMembers(ctx) } }),
+  },
+  {
+    method: "PATCH",
+    path: /^members\/(\w+)$/,
+    can: "member",
+    async run({ ctx, params, body }, actor) {
+      const member = findMember(ctx, params[0]!);
+      if (!member) throw new TeamError(404, "That person is not in this team.");
+      const self = member.id === actor.id;
+      if (body.name !== undefined) {
+        if (!self) throw new TeamError(403, "People choose their own name.");
+        const name = text(body.name, "Your name", 60);
+        ctx.sql.run(`UPDATE members SET name = ? WHERE id = ?`, name, member.id);
+        ctx.record(actor, { action: "member.renamed", target: member.id, detail: { from: member.name, to: name } });
+      }
+      if (body.role !== undefined && body.role !== member.role) {
+        const role = body.role;
+        if (!isTeamRole(role)) throw new TeamError(400, "Unknown role.");
+        if (
+          !can(actor.role, "member.manage") ||
+          !canAssign(actor.role, member.role) ||
+          !canAssign(actor.role, role)
+        ) {
+          throw new TeamError(403, "Your role can't make that change.");
+        }
+        if (member.role === "owner") keepAnOwner(ctx, member.id);
+        ctx.sql.run(`UPDATE members SET role = ? WHERE id = ?`, role, member.id);
+        ctx.record(actor, {
+          action: "member.role_changed",
+          target: member.id,
+          detail: { name: member.name, from: member.role, to: role },
+        });
+        // Their open rooms reconnect with what the new role allows.
+        await dropFromRooms(ctx, member.id);
+      }
+      return { body: { member: findMember(ctx, member.id) } };
+    },
+  },
+  {
+    // Removing yourself is leaving.
+    method: "DELETE",
+    path: /^members\/(\w+)$/,
+    can: "member",
+    async run({ request, ctx, params }, actor) {
+      const member = findMember(ctx, params[0]!);
+      if (!member) throw new TeamError(404, "That person is not in this team.");
+      const self = member.id === actor.id;
+      if (!self && !(can(actor.role, "member.manage") && canAssign(actor.role, member.role))) {
+        throw new TeamError(403, "Your role can't remove this person.");
+      }
+      if (member.role === "owner") keepAnOwner(ctx, member.id);
+      await removeMember(ctx, member.id);
+      ctx.record(actor, {
+        action: self ? "member.left" : "member.removed",
+        target: member.id,
+        detail: { name: member.name, role: member.role },
+      });
+      return {
+        body: { ok: true },
+        headers: self ? { "set-cookie": sessionCookie(request, ctx.teamId, "", 0) } : {},
+      };
+    },
+  },
+
+  {
+    method: "GET",
+    path: /^invites$/,
+    can: "member",
+    run({ ctx }, actor) {
+      const rows = can(actor.role, "invite.list")
+        ? openInvites(ctx)
+        : openInvites(ctx, "created_by = ?", actor.id);
+      return { body: { invites: rows.map(toInvite) } };
+    },
+  },
+  {
+    method: "POST",
+    path: /^invites$/,
+    can: "invite.create",
+    run({ ctx, body }, actor) {
+      const role = body.role ?? "member";
+      if (!isTeamRole(role)) throw new TeamError(400, "Unknown role.");
+      if (!canAssign(actor.role, role)) {
+        throw new TeamError(403, "You can't invite someone to a role above yours.");
+      }
+      if (openInvites(ctx).length >= TEAM_LIMITS.openInvites) {
+        throw new TeamError(409, "Too many open invites. Cancel some first.");
+      }
+      const uses = Number(body.maxUses ?? 1);
+      // A shared link that makes admins is too easy to pass on.
+      const most = role === "owner" || role === "admin" ? 1 : 50;
+      if (!Number.isInteger(uses) || uses < 1 || uses > most) {
+        throw new TeamError(400, `This invite can be used 1 to ${most} times.`);
+      }
+      const token = newSecret();
+      const now = ctx.now();
+      const id = newId("i");
+      const note = body.note ? text(body.note, "The note", 80) : "";
+      ctx.sql.run(
+        `INSERT INTO invites (id, token_hash, role, note, created_by, created_at, expires_at, max_uses)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        id,
+        hashSecret(token),
+        role,
+        note,
+        actor.id,
+        now,
+        now + INVITE_TTL_MS,
+        uses,
+      );
+      ctx.record(actor, { action: "invite.created", target: id, detail: { role, maxUses: uses } });
+      // The token is shown once. Only its hash is kept.
+      return { status: 201, body: { id, token, role, expiresAt: now + INVITE_TTL_MS } };
+    },
+  },
+  {
+    method: "DELETE",
+    path: /^invites\/(\w+)$/,
+    can: "member",
+    run({ ctx, params }, actor) {
+      const row = openInvites(ctx, "id = ?", params[0]!)[0];
+      if (!row || (row.created_by !== actor.id && !can(actor.role, "invite.list"))) {
+        throw new TeamError(404, "That invite is no longer open.");
+      }
+      ctx.sql.run(`DELETE FROM invites WHERE id = ?`, row.id);
+      ctx.record(actor, { action: "invite.cancelled", target: row.id, detail: { role: row.role } });
+      return { body: { ok: true } };
+    },
+  },
+  {
+    method: "POST",
+    path: /^join$/,
+    can: "anyone",
+    run({ request, ctx, body }) {
+      const invite = openInvites(ctx, "token_hash = ?", hashSecret(String(body.token ?? "")))[0];
+      if (!invite) throw new TeamError(404, "This invite has been used, cancelled or has expired.");
+      const team = ctx.sql.all<{ name: string }>(`SELECT name FROM team`)[0]!;
+      // Without a name this only shows what the invite is for.
+      if (body.name === undefined) return { body: { team: team.name, role: invite.role } };
+      const name = text(body.name, "Your name", 60);
+      const member = ctx.sql.transaction(() => {
+        ctx.sql.run(`UPDATE invites SET uses = uses + 1 WHERE id = ?`, invite.id);
+        return addMember(ctx, name, invite.role);
+      });
+      ctx.record(member, {
+        action: "member.joined",
+        target: member.id,
+        detail: { name, role: invite.role, invite: invite.id },
+      });
+      return {
+        status: 201,
+        body: { member, team: team.name },
+        headers: { "set-cookie": startSession(ctx, request, member.id) },
+      };
+    },
+  },
+
+  {
+    method: "GET",
+    path: /^sessions$/,
+    can: "member",
+    run({ ctx }, actor) {
+      const sessions = ctx.sql
+        .all<{ id: string; device: string; created_at: number; last_seen_at: number; expires_at: number }>(
+          `SELECT * FROM sessions WHERE member_id = ? AND expires_at > ? ORDER BY last_seen_at DESC`,
+          actor.id,
+          ctx.now(),
+        )
+        .map(
+          (s): TeamSession => ({
+            id: s.id,
+            device: s.device,
+            createdAt: s.created_at,
+            lastSeenAt: s.last_seen_at,
+            expiresAt: s.expires_at,
+            current: s.id === actor.sessionId,
+          }),
+        );
+      return { body: { sessions } };
+    },
+  },
+  {
+    method: "DELETE",
+    path: /^sessions\/(\w+)$/,
+    can: "member",
+    run({ request, ctx, params }, actor) {
+      const id = params[0] === "current" ? (actor.sessionId ?? "") : params[0]!;
+      ctx.sql.run(`DELETE FROM sessions WHERE id = ? AND member_id = ?`, id, actor.id);
+      ctx.record(actor, { action: "session.ended", target: actor.id });
+      return {
+        body: { ok: true },
+        headers:
+          id === actor.sessionId
+            ? { "set-cookie": sessionCookie(request, ctx.teamId, "", 0) }
+            : {},
+      };
+    },
+  },
+  {
+    // A one-time link: for your own other device, or for someone locked out.
+    method: "POST",
+    path: /^sign-in-links$/,
+    can: "member",
+    run({ ctx, body }, actor) {
+      const member = findMember(ctx, String(body.memberId ?? actor.id));
+      if (!member) throw new TeamError(404, "That person is not in this team.");
+      const self = member.id === actor.id;
+      if (!self && !(can(actor.role, "member.manage") && canAssign(actor.role, member.role))) {
+        throw new TeamError(403, "Your role can't do that for this person.");
+      }
+      const token = newSecret();
+      const expiresAt = ctx.now() + SIGN_IN_LINK_TTL_MS;
+      ctx.sql.run(`DELETE FROM sign_in_links WHERE member_id = ? OR expires_at <= ?`, member.id, ctx.now());
+      ctx.sql.run(
+        `INSERT INTO sign_in_links (token_hash, member_id, expires_at) VALUES (?, ?, ?)`,
+        hashSecret(token),
+        member.id,
+        expiresAt,
+      );
+      ctx.record(actor, { action: "sign_in_link.created", target: member.id, detail: { name: member.name } });
+      return { status: 201, body: { token, expiresAt } };
+    },
+  },
+  {
+    method: "POST",
+    path: /^sign-in$/,
+    can: "anyone",
+    run({ request, ctx, body }) {
+      const hash = hashSecret(String(body.token ?? ""));
+      const row = ctx.sql.all<{ member_id: string }>(
+        `SELECT member_id FROM sign_in_links WHERE token_hash = ? AND expires_at > ?`,
+        hash,
+        ctx.now(),
+      )[0];
+      const member = row && findMember(ctx, row.member_id);
+      if (!member) throw new TeamError(404, "This sign-in link has been used or has expired.");
+      ctx.sql.run(`DELETE FROM sign_in_links WHERE token_hash = ?`, hash);
+      ctx.record(member, { action: "member.signed_in", target: member.id, detail: { with: "link" } });
+      return {
+        body: { member },
+        headers: { "set-cookie": startSession(ctx, request, member.id) },
+      };
+    },
+  },
+];

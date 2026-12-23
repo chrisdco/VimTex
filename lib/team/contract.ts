@@ -1,0 +1,114 @@
+/** Paths, limits and JSON shapes of the team API, shared by server and browser. */
+import type { RoomAccess, TeamRole } from "./policy.ts";
+
+export const TEAM_ID_PATTERN = /^t[a-f0-9]{20}$/;
+export const TEAM_API = "/api/teams";
+/**
+ * Every changing request must carry this. A page on another site cannot add it
+ * without a preflight, which the API never approves.
+ */
+export const TEAM_HEADER = "x-vimtex-team";
+export const TEAM_COOKIE = "vimtex_team";
+/** Header and WebSocket query key for a team pass. */
+export const PASS_HEADER = "x-vimtex-pass";
+export const PASS_PARAM = "pass";
+
+export const PASS_TTL_MS = 5 * 60 * 1000;
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const SIGN_IN_LINK_TTL_MS = 15 * 60 * 1000;
+
+export const TEAM_LIMITS = {
+  members: 200,
+  rooms: 1000,
+  openInvites: 100,
+  sessionsPerMember: 20,
+  auditDays: 365,
+} as const;
+
+/** What people holding a plain room link can still do in a team room. */
+export type LinkPolicy = "off" | "view" | "edit";
+
+export type TeamSettings = {
+  membersCanInvite: boolean;
+  membersCanAddRooms: boolean;
+  /** Link policy given to a room when it joins the team. */
+  defaultLinkPolicy: LinkPolicy;
+  /** The most a room's link policy may allow. */
+  maxLinkPolicy: LinkPolicy;
+  /** What members can do in a room unless the room says otherwise. */
+  defaultRoomAccess: RoomAccess;
+};
+
+export const DEFAULT_TEAM_SETTINGS: TeamSettings = {
+  membersCanInvite: true,
+  membersCanAddRooms: true,
+  defaultLinkPolicy: "off",
+  maxLinkPolicy: "edit",
+  defaultRoomAccess: "edit",
+};
+
+export type TeamMember = {
+  id: string;
+  name: string;
+  role: TeamRole;
+  joinedAt: number;
+  lastSeenAt: number | null;
+};
+
+export type TeamInfo = {
+  id: string;
+  name: string;
+  createdAt: number;
+  settings: TeamSettings;
+  me: TeamMember;
+};
+
+export type TeamInvite = {
+  id: string;
+  role: TeamRole;
+  note: string;
+  createdBy: string;
+  createdAt: number;
+  expiresAt: number;
+  maxUses: number;
+  uses: number;
+};
+
+export type TeamRoom = {
+  id: string;
+  title: string;
+  defaultAccess: RoomAccess;
+  linkPolicy: LinkPolicy;
+  /** What the person asking can do here. */
+  access: RoomAccess;
+  addedBy: string;
+  addedAt: number;
+  openedAt: number | null;
+};
+
+export type TeamSession = {
+  id: string;
+  device: string;
+  createdAt: number;
+  lastSeenAt: number;
+  expiresAt: number;
+  current: boolean;
+};
+
+export type AuditEntry = {
+  id: number;
+  at: number;
+  actorId: string | null;
+  actorName: string;
+  /** Past-tense event name, for example "member.removed". */
+  action: string;
+  target: string | null;
+  detail: Record<string, unknown>;
+};
+
+export type RoomPass = { pass: string; access: "view" | "edit"; expiresAt: number };
+
+export function teamPath(teamId: string, suffix = ""): string {
+  return `${TEAM_API}/${encodeURIComponent(teamId)}${suffix}`;
+}

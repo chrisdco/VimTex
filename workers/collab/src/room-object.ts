@@ -15,7 +15,9 @@ import {
   verifyPassword,
   type RoomCredentials,
 } from "./auth";
+import { PASS_TTL_MS } from "../../../lib/team/contract";
 import {
+  CLOSE_AUTH,
   CLOSE_EXPIRED,
   CLOSE_POLICY,
   CLOSE_RATE,
@@ -41,6 +43,8 @@ import {
   latestSnapshotMatches,
   listSnapshots,
   migrateSchema,
+  passFloor,
+  raisePassFloor,
   querySnapshots,
   readMeta,
   readSnapshot,
@@ -130,6 +134,10 @@ export class RoomObject extends DurableObject<Env> {
     passwordHash: string | null;
     editSecretHash: string | null;
     editSecretLegacy: string | null;
+    teamId?: string | null;
+    linkPolicy?: RoomMetaRow["linkPolicy"];
+    linkEpoch?: number;
+    passFloor?: (memberId: string) => number;
   } {
     if (!meta) {
       return {
@@ -147,6 +155,10 @@ export class RoomObject extends DurableObject<Env> {
       passwordHash: meta.passwordHash,
       editSecretHash: meta.editSecretHash,
       editSecretLegacy: meta.editSecretLegacy,
+      teamId: meta.teamId,
+      linkPolicy: meta.linkPolicy,
+      linkEpoch: meta.linkEpoch,
+      passFloor: (memberId) => passFloor(this.ctx.storage.sql, memberId),
     };
   }
 
@@ -424,7 +436,12 @@ export class RoomObject extends DurableObject<Env> {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ role, awarenessIds: [] } satisfies SocketAttachment);
+    server.serializeAttachment({
+      role,
+      awarenessIds: [],
+      ...(auth.member ? { memberId: auth.member.id } : {}),
+    } satisfies SocketAttachment);
+    if (auth.member) this.renew();
     const doc = this.ensureDoc();
     server.send(encodeSyncStep1(doc));
     const awarenessMsg = this.awareness
@@ -452,6 +469,9 @@ export class RoomObject extends DurableObject<Env> {
 
     if (request.method === "POST" && parts[0] === "internal" && parts[1] === "bootstrap") {
       return this.bootstrap(request, roomId);
+    }
+    if (request.method === "POST" && parts[0] === "internal" && parts[1] === "team") {
+      return this.fromTeam(request, roomId);
     }
     if (request.method === "POST" && parts[0] === "internal" && parts[1] === "export" && parts[2]) {
       return this.exportSnapshot(request, roomId, parts[2], creds);
@@ -533,6 +553,7 @@ export class RoomObject extends DurableObject<Env> {
       expired,
       createdAt: meta?.createdAt ?? null,
       ttlNeverAllowed: this.ttlNeverAllowed(),
+      teamId: meta?.teamId ?? null,
     });
   }
 
@@ -596,6 +617,8 @@ export class RoomObject extends DurableObject<Env> {
     if (Object.keys(patch).length === 0) {
       return json(this.env, request, { error: "No password or ttl changes provided." }, 400);
     }
+    // Someone chose an expiry, so it no longer moves by itself.
+    if (patch.expiresAt !== undefined) patch.autoRenew = false;
     const meta = upsertMeta(this.ctx.storage.sql, patch);
     if (meta.expiresAt) await this.ctx.storage.setAlarm(meta.expiresAt);
     const authToken =
@@ -694,7 +717,8 @@ export class RoomObject extends DurableObject<Env> {
       editForClient = edit;
       upgraded = true;
     } else {
-      if (!verifyEditSecret(presented, stored)) {
+      const linksEdit = !shape.teamId || shape.linkPolicy === "edit";
+      if (!linksEdit || !verifyEditSecret(presented, stored)) {
         return json(
           this.env,
           request,
@@ -715,7 +739,11 @@ export class RoomObject extends DurableObject<Env> {
       upgraded,
     };
     if (body.includeViewToken) {
-      payload.viewToken = createViewToken(roomId, requireRoomSecret(this.env));
+      payload.viewToken = createViewToken(
+        roomId,
+        requireRoomSecret(this.env),
+        shape.linkEpoch,
+      );
     }
     return json(this.env, request, payload);
   }
@@ -985,6 +1013,101 @@ export class RoomObject extends DurableObject<Env> {
       length: text.length,
       meta: this.snapshotJson(roomId, snap),
     });
+  }
+
+  /** A used team room does not run out; an unused one still does. */
+  private renew(): void {
+    const meta = readMeta(this.ctx.storage.sql);
+    if (!meta?.autoRenew || meta.expiresAt == null) return;
+    const next = Date.now() + (this.defaultTtlMs() || PUBLIC_BETA_TTL_MS);
+    // Once a day is enough, and saves a write on every join.
+    if (next - meta.expiresAt < 24 * 60 * 60 * 1000) return;
+    upsertMeta(this.ctx.storage.sql, { expiresAt: next });
+    void this.ctx.storage.setAlarm(next);
+  }
+
+  private closeWhere(match: (socket: SocketAttachment) => boolean, reason: string): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (!match((ws.deserializeAttachment() || {}) as SocketAttachment)) continue;
+      try {
+        ws.close(CLOSE_AUTH, reason);
+      } catch {
+        // already closing
+      }
+    }
+  }
+
+  /** Orders from the team this room belongs to; see RoomGateway in lib/team. */
+  private async fromTeam(request: Request, roomId: string): Promise<Response> {
+    const internal = this.env.AI_ADMISSION_SECRET?.trim() || requireRoomSecret(this.env);
+    if (request.headers.get("x-vimtex-internal")?.trim() !== internal) {
+      return json(this.env, request, { error: "Unauthorized." }, 401);
+    }
+    const body = (await request.json()) as {
+      op: "attach" | "policy" | "links" | "detach" | "drop";
+      teamId: string;
+      edit?: string;
+      linkPolicy?: RoomMetaRow["linkPolicy"];
+      memberId?: string;
+    };
+    const sql = this.ctx.storage.sql;
+    const secret = requireRoomSecret(this.env);
+    const meta = readMeta(sql);
+    const reply = (value: object, status = 200) => json(this.env, request, value, status);
+    if (!meta || this.metaAuthShape(meta).expired) {
+      return reply({ error: "This room has expired or was never opened." }, 410);
+    }
+    if (body.op === "attach") {
+      if (meta.teamId) return reply({ error: "This room already belongs to a team." }, 409);
+      if (!verifyEditSecret(body.edit, meta.editSecretHash || meta.editSecretLegacy)) {
+        return reply({ error: "You need edit access to the room to add it to a team." }, 403);
+      }
+      const ttl = this.defaultTtlMs();
+      const expiresAt = ttl > 0 ? Date.now() + ttl : null;
+      upsertMeta(sql, {
+        teamId: body.teamId,
+        linkPolicy: body.linkPolicy ?? "off",
+        expiresAt,
+        autoRenew: true,
+      });
+      if (expiresAt) await this.ctx.storage.setAlarm(expiresAt);
+      this.closeLinksOver(body.linkPolicy ?? "off");
+      return reply({ ok: true });
+    }
+    if (meta.teamId !== body.teamId) {
+      return reply({ error: "This room does not belong to that team." }, 409);
+    }
+    if (body.op === "policy") {
+      upsertMeta(sql, { linkPolicy: body.linkPolicy ?? "off" });
+      this.closeLinksOver(body.linkPolicy ?? "off");
+      return reply({ ok: true });
+    }
+    if (body.op === "drop") {
+      const memberId = body.memberId ?? "";
+      raisePassFloor(sql, memberId, Date.now(), PASS_TTL_MS);
+      this.closeWhere((s) => s.memberId === memberId, "team access changed");
+      return reply({ ok: true });
+    }
+    // Both of these end every link that exists now.
+    const edit = createEditSecret();
+    const linkEpoch = meta.linkEpoch + 1;
+    upsertMeta(sql, {
+      editSecretHash: hashEditSecret(edit),
+      editSecretLegacy: null,
+      linkEpoch,
+      ...(body.op === "detach" ? { teamId: null, linkPolicy: "edit", autoRenew: false } : {}),
+    });
+    this.closeWhere((s) => body.op === "detach" || !s.memberId, "links replaced");
+    return reply({ ok: true, edit, view: createViewToken(roomId, secret, linkEpoch) });
+  }
+
+  /** Closes people who came by link when links may no longer do what they do. */
+  private closeLinksOver(policy: RoomMetaRow["linkPolicy"]): void {
+    if (policy === "edit") return;
+    this.closeWhere(
+      (s) => !s.memberId && (policy === "off" || s.role !== "view"),
+      "room moved to a team",
+    );
   }
 
   private async bootstrap(request: Request, roomId: string): Promise<Response> {

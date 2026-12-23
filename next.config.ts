@@ -65,6 +65,10 @@ const nextConfig: NextConfig = {
                 source: "/api/rooms/:path*",
                 destination: `${origin}/api/rooms/:path*`,
               },
+              {
+                source: "/api/teams/:path*",
+                destination: `${origin}/api/teams/:path*`,
+              },
             ]
           : []),
       ],

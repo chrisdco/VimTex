@@ -15,6 +15,14 @@ export type RoomMetaRow = {
   editSecretLegacy: string | null;
   schemaVersion: number;
   expired: boolean;
+  /** Set while the room belongs to a team. */
+  teamId: string | null;
+  /** What plain links may still do in a team room. */
+  linkPolicy: "off" | "view" | "edit";
+  /** Raised to make every earlier view link stop working. */
+  linkEpoch: number;
+  /** A team room whose expiry moves forward while it is used. */
+  autoRenew: boolean;
 };
 
 export type SnapshotRow = {
@@ -63,14 +71,51 @@ export function migrateSchema(sql: SqlStorage): void {
       pinned INTEGER NOT NULL DEFAULT 0,
       update_blob BLOB NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS pass_floor (
+      member_id TEXT PRIMARY KEY,
+      issued_after INTEGER NOT NULL
+    );
   `);
+  const columns = new Set(
+    sql
+      .exec(`PRAGMA table_info(room_meta)`)
+      .toArray()
+      .map((c) => String(c.name)),
+  );
+  for (const [name, type] of [
+    ["team_id", "TEXT"],
+    ["link_policy", "TEXT NOT NULL DEFAULT 'edit'"],
+    ["link_epoch", "INTEGER NOT NULL DEFAULT 0"],
+    ["auto_renew", "INTEGER NOT NULL DEFAULT 0"],
+  ] as const) {
+    if (!columns.has(name)) sql.exec(`ALTER TABLE room_meta ADD COLUMN ${name} ${type}`);
+  }
+}
+
+/** Passes issued to this member up to now are refused from here on. */
+export function raisePassFloor(sql: SqlStorage, memberId: string, now: number, keepMs: number): void {
+  sql.exec(`DELETE FROM pass_floor WHERE issued_after < ?`, now - keepMs);
+  sql.exec(
+    `INSERT INTO pass_floor (member_id, issued_after) VALUES (?, ?)
+     ON CONFLICT(member_id) DO UPDATE SET issued_after = excluded.issued_after`,
+    memberId,
+    now,
+  );
+}
+
+export function passFloor(sql: SqlStorage, memberId: string): number {
+  const row = sql
+    .exec(`SELECT issued_after FROM pass_floor WHERE member_id = ?`, memberId)
+    .toArray()[0];
+  return row ? Number(row.issued_after) : 0;
 }
 
 export function readMeta(sql: SqlStorage): RoomMetaRow | null {
   const row = sql
     .exec(
       `SELECT created_at, updated_at, expires_at, password_hash, edit_secret_hash,
-              edit_secret_legacy, schema_version, expired
+              edit_secret_legacy, schema_version, expired,
+              team_id, link_policy, link_epoch, auto_renew
        FROM room_meta WHERE id = 1`,
     )
     .toArray()[0] as
@@ -83,6 +128,10 @@ export function readMeta(sql: SqlStorage): RoomMetaRow | null {
         edit_secret_legacy: string | null;
         schema_version: number;
         expired: number;
+        team_id: string | null;
+        link_policy: RoomMetaRow["linkPolicy"];
+        link_epoch: number;
+        auto_renew: number;
       }
     | null;
   if (!row) return null;
@@ -95,6 +144,10 @@ export function readMeta(sql: SqlStorage): RoomMetaRow | null {
     editSecretLegacy: row.edit_secret_legacy,
     schemaVersion: Number(row.schema_version) || SCHEMA_VERSION,
     expired: Boolean(row.expired),
+    teamId: row.team_id,
+    linkPolicy: row.link_policy,
+    linkEpoch: Number(row.link_epoch),
+    autoRenew: Boolean(row.auto_renew),
   };
 }
 
@@ -123,12 +176,17 @@ export function upsertMeta(
         : (prev?.editSecretLegacy ?? null),
     schemaVersion: SCHEMA_VERSION,
     expired: patch.expired ?? prev?.expired ?? false,
+    teamId: patch.teamId !== undefined ? patch.teamId : (prev?.teamId ?? null),
+    linkPolicy: patch.linkPolicy ?? prev?.linkPolicy ?? "edit",
+    linkEpoch: patch.linkEpoch ?? prev?.linkEpoch ?? 0,
+    autoRenew: patch.autoRenew ?? prev?.autoRenew ?? false,
   };
   sql.exec(
     `INSERT INTO room_meta (
       id, created_at, updated_at, expires_at, password_hash,
-      edit_secret_hash, edit_secret_legacy, schema_version, expired
-    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+      edit_secret_hash, edit_secret_legacy, schema_version, expired,
+      team_id, link_policy, link_epoch, auto_renew
+    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       updated_at = excluded.updated_at,
       expires_at = excluded.expires_at,
@@ -136,7 +194,11 @@ export function upsertMeta(
       edit_secret_hash = excluded.edit_secret_hash,
       edit_secret_legacy = excluded.edit_secret_legacy,
       schema_version = excluded.schema_version,
-      expired = excluded.expired`,
+      expired = excluded.expired,
+      team_id = excluded.team_id,
+      link_policy = excluded.link_policy,
+      link_epoch = excluded.link_epoch,
+      auto_renew = excluded.auto_renew`,
     next.createdAt,
     next.updatedAt,
     next.expiresAt,
@@ -145,6 +207,10 @@ export function upsertMeta(
     next.editSecretLegacy,
     next.schemaVersion,
     next.expired ? 1 : 0,
+    next.teamId,
+    next.linkPolicy,
+    next.linkEpoch,
+    next.autoRenew ? 1 : 0,
   );
   return next;
 }

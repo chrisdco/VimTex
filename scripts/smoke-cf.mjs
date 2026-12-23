@@ -305,9 +305,51 @@ async function run() {
   );
 }
 
+/** A room inside a team: passes instead of links, ended when someone is removed. */
+async function runTeam() {
+  while (procs.length === 0) await sleep(50);
+  await health(CONFIGURED_PORT);
+  const api = async (cookie, method, url, body) => {
+    const res = await fetch(`http://127.0.0.1:${CONFIGURED_PORT}/api/teams${url}`, {
+      method,
+      headers: { "x-vimtex-team": "1", origin: APP_ORIGIN, ...(cookie ? { cookie } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const set = res.headers.get("set-cookie");
+    return { status: res.status, cookie: set?.split(";")[0], ...(await res.json()) };
+  };
+  const team = await api(null, "POST", "", { name: "Lab", myName: "Ada" });
+  assert.equal(team.status, 201, "a team is created");
+  const ada = (method, url, body) => api(team.cookie, method, `/${team.id}${url}`, body);
+  const invite = await ada("POST", "/invites", { role: "member" });
+  const bo = await api(null, "POST", `/${team.id}/join`, { token: invite.token, name: "Bo" });
+  assert.equal(bo.status, 201, "an invite lets someone join");
+
+  const room = `team${Date.now().toString(16)}`;
+  const { edit } = await mint(CONFIGURED_PORT, room);
+  const added = await ada("POST", "/rooms", { roomId: room, edit, title: "Proof" });
+  assert.equal(added.status, 201, "a room moves into the team");
+  assert.notEqual(await upgrade(CONFIGURED_PORT, room, { edit }, APP_ORIGIN), 101, "its old link stops");
+
+  const pass = async (cookie) => (await api(cookie, "POST", `/${team.id}/rooms/${room}/pass`)).pass;
+  const a = connect(room, { pass: await pass(team.cookie) });
+  const b = connect(room, { pass: await pass(bo.cookie) });
+  await Promise.all([a.synced(), b.synced()]);
+  a.text.insert(0, "team note");
+  await waitFor(() => b.text.toString(), "team note", "members edit together");
+
+  assert.equal((await ada("DELETE", `/members/${bo.member.id}`)).status, 200);
+  await waitFor(() => b.provider.wsconnected, false, "a removed member is disconnected");
+  await sleep(2500);
+  assert.equal(b.provider.wsconnected, false, "and their pass no longer lets them in");
+  assert.equal(a.provider.wsconnected, true, "others stay");
+  a.close();
+  b.close();
+}
+
 let exitCode = 0;
 try {
-  await run();
+  await Promise.all([run(), runTeam()]);
   console.log("smoke:cf passed");
 } catch (error) {
   exitCode = 1;

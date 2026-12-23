@@ -5,6 +5,7 @@ import {
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
+import { verifyPass } from "../../../lib/team/pass.ts";
 import { AUTH_TTL_MS } from "./constants.ts";
 
 export function requireRoomSecret(env: Env): string {
@@ -15,9 +16,9 @@ export function requireRoomSecret(env: Env): string {
   return secret;
 }
 
-export function createViewToken(roomId: string, secret: string): string {
+export function createViewToken(roomId: string, secret: string, epoch = 0): string {
   return createHmac("sha256", secret)
-    .update(`ro:${roomId}`, "utf8")
+    .update(epoch ? `ro:${roomId}:${epoch}` : `ro:${roomId}`, "utf8")
     .digest("base64url")
     .slice(0, 22);
 }
@@ -26,9 +27,10 @@ export function verifyViewToken(
   roomId: string,
   token: string | null | undefined,
   secret: string,
+  epoch = 0,
 ): boolean {
   if (!token) return false;
-  const expected = createViewToken(roomId, secret);
+  const expected = createViewToken(roomId, secret, epoch);
   return timingEqual(token, expected);
 }
 
@@ -113,6 +115,7 @@ export type RoomCredentials = {
   edit?: string;
   view?: string;
   auth?: string;
+  pass?: string;
 };
 
 export function parseCredentials(req: Request, url?: URL): RoomCredentials {
@@ -131,11 +134,20 @@ export function parseCredentials(req: Request, url?: URL): RoomCredentials {
       headers.get("x-vimtex-auth")?.trim() ||
       search?.get("auth")?.trim() ||
       undefined,
+    pass:
+      headers.get("x-vimtex-pass")?.trim() ||
+      search?.get("pass")?.trim() ||
+      undefined,
   };
 }
 
 export type AuthResult =
-  | { ok: true; role: "edit" | "view" | "legacy" }
+  | {
+      ok: true;
+      role: "edit" | "view" | "legacy";
+      /** The team member, when they came with a pass. */
+      member?: { id: string; name: string };
+    }
   | { ok: false; status: number; error: string };
 
 export function authorizeRoom(
@@ -146,12 +158,28 @@ export function authorizeRoom(
     passwordHash: string | null;
     editSecretHash: string | null;
     editSecretLegacy: string | null;
+    teamId?: string | null;
+    linkPolicy?: "off" | "view" | "edit";
+    linkEpoch?: number;
+    /** Passes issued to a member up to this time are refused. */
+    passFloor?: (memberId: string) => number;
   },
   secret: string,
   mode: "read" | "write" | "ws",
 ): AuthResult {
   if (meta.expired) {
     return { ok: false, status: 410, error: "This room has expired." };
+  }
+  if (meta.teamId && creds.pass) {
+    // The team already knows who this is, so the room password is not asked.
+    const pass = verifyPass(roomId, creds.pass, secret);
+    if (!pass || pass.t !== meta.teamId || pass.i <= (meta.passFloor?.(pass.m) ?? 0)) {
+      return { ok: false, status: 401, error: "This team pass is no longer valid." };
+    }
+    if (mode === "write" && pass.a !== "edit") {
+      return { ok: false, status: 403, error: "You can read this room, not edit it." };
+    }
+    return { ok: true, role: pass.a, member: { id: pass.m, name: pass.n } };
   }
   if (meta.passwordHash && !verifyAuthToken(roomId, creds.auth, secret)) {
     return { ok: false, status: 401, error: "Room password required." };
@@ -166,11 +194,19 @@ export function authorizeRoom(
       error: "This room has not been created yet. Open it from the app.",
     };
   }
-  if (verifyEditSecret(creds.edit, stored)) {
+  const links = meta.teamId ? (meta.linkPolicy ?? "off") : "edit";
+  if (links === "edit" && verifyEditSecret(creds.edit, stored)) {
     return { ok: true, role: "edit" };
   }
-  if (mode !== "write" && verifyViewToken(roomId, creds.view, secret)) {
+  if (
+    links !== "off" &&
+    mode !== "write" &&
+    verifyViewToken(roomId, creds.view, secret, meta.linkEpoch)
+  ) {
     return { ok: true, role: "view" };
+  }
+  if (meta.teamId && links !== "edit") {
+    return { ok: false, status: 403, error: "This room belongs to a team. Sign in to the team to open it." };
   }
   return {
     ok: false,

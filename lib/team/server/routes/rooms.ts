@@ -1,0 +1,263 @@
+import {
+  PASS_TTL_MS,
+  TEAM_LIMITS,
+  type LinkPolicy,
+  type RoomPass,
+  type TeamRoom,
+} from "../../contract.ts";
+import { signPass } from "../../pass.ts";
+import { can, isRoomAccess, roomAccessFor, type RoomAccess } from "../../policy.ts";
+import { TeamError, text, type Route } from "../http.ts";
+import { dropFromRooms, findMember, listMembers } from "../members.ts";
+import type { Actor, RoomResult, TeamContext } from "../types.ts";
+
+type RoomRow = {
+  id: string;
+  title: string;
+  default_access: RoomAccess;
+  link_policy: LinkPolicy;
+  added_by: string;
+  added_at: number;
+  opened_at: number | null;
+};
+
+const POLICIES: LinkPolicy[] = ["off", "view", "edit"];
+
+function linkPolicy(ctx: TeamContext, value: unknown): LinkPolicy {
+  if (!POLICIES.includes(value as LinkPolicy)) throw new TeamError(400, "Unknown link setting.");
+  const most = ctx.settings().maxLinkPolicy;
+  if (POLICIES.indexOf(value as LinkPolicy) > POLICIES.indexOf(most)) {
+    throw new TeamError(403, "This team does not allow links that open that much.");
+  }
+  return value as LinkPolicy;
+}
+
+function must<T extends RoomResult>(result: T): Extract<T, { ok: true }> {
+  if (!result.ok) throw new TeamError(result.status, result.error);
+  return result as Extract<T, { ok: true }>;
+}
+
+export function accessOf(ctx: TeamContext, actor: Pick<Actor, "id" | "role">, room: RoomRow): RoomAccess {
+  const grant = ctx.sql.all<{ access: RoomAccess }>(
+    `SELECT access FROM room_grants WHERE room_id = ? AND member_id = ?`,
+    room.id,
+    actor.id,
+  )[0];
+  return roomAccessFor(actor.role, room.default_access, grant?.access ?? null);
+}
+
+/** The room if this person may see it. Otherwise it looks as if it isn't there. */
+export function findRoom(
+  ctx: TeamContext,
+  actor: Pick<Actor, "id" | "role">,
+  id: string,
+): { row: RoomRow; access: "view" | "edit" } {
+  const row = ctx.sql.all<RoomRow>(`SELECT * FROM rooms WHERE id = ?`, id)[0];
+  const access = row ? accessOf(ctx, actor, row) : "none";
+  if (!row || access === "none") throw new TeamError(404, "That room is not in this team.");
+  return { row, access };
+}
+
+/** Whoever added a room may manage it, and so may admins. */
+export function mayManageRoom(actor: Actor, row: RoomRow): boolean {
+  return can(actor.role, "room.manage") || (actor.role === "member" && row.added_by === actor.id);
+}
+
+function toRoom(row: RoomRow, access: RoomAccess): TeamRoom {
+  return {
+    id: row.id,
+    title: row.title,
+    defaultAccess: row.default_access,
+    linkPolicy: row.link_policy,
+    access,
+    addedBy: row.added_by,
+    addedAt: row.added_at,
+    openedAt: row.opened_at,
+  };
+}
+
+export function listRooms(ctx: TeamContext, actor: Actor): TeamRoom[] {
+  return ctx.sql
+    .all<RoomRow>(`SELECT * FROM rooms ORDER BY COALESCE(opened_at, added_at) DESC, id`)
+    .map((row) => toRoom(row, accessOf(ctx, actor, row)))
+    .filter((room) => room.access !== "none");
+}
+
+function managed(ctx: TeamContext, actor: Actor, id: string): RoomRow {
+  const { row } = findRoom(ctx, actor, id);
+  if (!mayManageRoom(actor, row)) {
+    throw new TeamError(403, "Only an admin or the person who added this room can change it.");
+  }
+  return row;
+}
+
+const ONE = /^rooms\/([a-zA-Z0-9_-]{4,64})$/;
+const under = (name: string) => new RegExp(`^rooms/([a-zA-Z0-9_-]{4,64})/${name}$`);
+
+export const roomRoutes: Route[] = [
+  {
+    method: "GET",
+    path: /^rooms$/,
+    can: "room.list",
+    run: ({ ctx }, actor) => ({ body: { rooms: listRooms(ctx, actor) } }),
+  },
+  {
+    method: "POST",
+    path: /^rooms$/,
+    can: "room.add",
+    async run({ ctx, body }, actor) {
+      const id = String(body.roomId ?? "");
+      if (!/^[a-zA-Z0-9_-]{4,64}$/.test(id)) throw new TeamError(400, "Invalid room id.");
+      const title = text(body.title, "The title", 120);
+      const settings = ctx.settings();
+      const policy = linkPolicy(ctx, body.linkPolicy ?? settings.defaultLinkPolicy);
+      const { n } = ctx.sql.all<{ n: number }>(`SELECT COUNT(*) AS n FROM rooms`)[0]!;
+      if (n >= TEAM_LIMITS.rooms) throw new TeamError(409, "This team has no space for more rooms.");
+      must(
+        await ctx.rooms.attach(id, {
+          teamId: ctx.teamId,
+          edit: String(body.edit ?? ""),
+          linkPolicy: policy,
+        }),
+      );
+      ctx.sql.run(
+        `INSERT OR IGNORE INTO rooms (id, title, default_access, link_policy, added_by, added_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        id,
+        title,
+        settings.defaultRoomAccess,
+        policy,
+        actor.id,
+        ctx.now(),
+      );
+      // Adding a room must not lock out the person who added it.
+      ctx.sql.run(
+        `INSERT OR REPLACE INTO room_grants (room_id, member_id, access) VALUES (?, ?, 'edit')`,
+        id,
+        actor.id,
+      );
+      ctx.record(actor, { action: "room.added", target: id, detail: { title, linkPolicy: policy } });
+      const { row, access } = findRoom(ctx, actor, id);
+      return { status: 201, body: { room: toRoom(row, access) } };
+    },
+  },
+  {
+    method: "GET",
+    path: ONE,
+    can: "room.list",
+    run({ ctx, params }, actor) {
+      const { row, access } = findRoom(ctx, actor, params[0]!);
+      const manage = mayManageRoom(actor, row);
+      const grants = manage
+        ? ctx.sql.all(`SELECT member_id AS memberId, access FROM room_grants WHERE room_id = ?`, row.id)
+        : [];
+      return { body: { room: toRoom(row, access), canManage: manage, grants } };
+    },
+  },
+  {
+    method: "PATCH",
+    path: ONE,
+    can: "room.list",
+    async run({ ctx, params, body }, actor) {
+      const row = managed(ctx, actor, params[0]!);
+      if (body.title !== undefined) {
+        const title = text(body.title, "The title", 120);
+        ctx.sql.run(`UPDATE rooms SET title = ? WHERE id = ?`, title, row.id);
+        ctx.record(actor, { action: "room.renamed", target: row.id, detail: { from: row.title, to: title } });
+      }
+      if (body.linkPolicy !== undefined && body.linkPolicy !== row.link_policy) {
+        const policy = linkPolicy(ctx, body.linkPolicy);
+        must(await ctx.rooms.setLinkPolicy(row.id, ctx.teamId, policy));
+        ctx.sql.run(`UPDATE rooms SET link_policy = ? WHERE id = ?`, policy, row.id);
+        ctx.record(actor, {
+          action: "room.links_changed",
+          target: row.id,
+          detail: { title: row.title, from: row.link_policy, to: policy },
+        });
+      }
+      if (body.defaultAccess !== undefined && body.defaultAccess !== row.default_access) {
+        if (!isRoomAccess(body.defaultAccess)) throw new TeamError(400, "Unknown access.");
+        ctx.sql.run(`UPDATE rooms SET default_access = ? WHERE id = ?`, body.defaultAccess, row.id);
+        ctx.record(actor, {
+          action: "room.access_changed",
+          target: row.id,
+          detail: { title: row.title, from: row.default_access, to: body.defaultAccess },
+        });
+        await Promise.all(
+          listMembers(ctx)
+            .filter((m) => m.role === "member")
+            .map((m) => dropFromRooms(ctx, m.id, [row.id])),
+        );
+      }
+      if (body.grant !== undefined) {
+        const grant = body.grant as { memberId?: unknown; access?: unknown } | null;
+        const member = findMember(ctx, String(grant?.memberId ?? ""));
+        if (!member) throw new TeamError(404, "That person is not in this team.");
+        if (!isRoomAccess(grant?.access)) throw new TeamError(400, "Unknown access.");
+        if (grant.access === "none") {
+          ctx.sql.run(`DELETE FROM room_grants WHERE room_id = ? AND member_id = ?`, row.id, member.id);
+        } else {
+          ctx.sql.run(
+            `INSERT OR REPLACE INTO room_grants (room_id, member_id, access) VALUES (?, ?, ?)`,
+            row.id,
+            member.id,
+            grant.access,
+          );
+        }
+        ctx.record(actor, {
+          action: "room.shared",
+          target: row.id,
+          detail: { title: row.title, name: member.name, access: grant.access },
+        });
+        await dropFromRooms(ctx, member.id, [row.id]);
+      }
+      return { body: { ok: true } };
+    },
+  },
+  {
+    // Back to an ordinary room. The person who does it gets the new edit link.
+    method: "DELETE",
+    path: ONE,
+    can: "room.list",
+    async run({ ctx, params }, actor) {
+      const row = managed(ctx, actor, params[0]!);
+      const { edit } = must(await ctx.rooms.detach(row.id, ctx.teamId));
+      ctx.sql.transaction(() => {
+        ctx.sql.run(`DELETE FROM rooms WHERE id = ?`, row.id);
+        ctx.sql.run(`DELETE FROM room_grants WHERE room_id = ?`, row.id);
+      });
+      ctx.record(actor, { action: "room.removed", target: row.id, detail: { title: row.title } });
+      return { body: { roomId: row.id, edit } };
+    },
+  },
+  {
+    method: "POST",
+    path: under("pass"),
+    can: "room.list",
+    run({ ctx, params }, actor) {
+      const { row, access } = findRoom(ctx, actor, params[0]!);
+      const now = ctx.now();
+      const pass = signPass(
+        { t: ctx.teamId, r: row.id, m: actor.id, n: actor.name, a: access, i: now, e: now + PASS_TTL_MS },
+        ctx.secret,
+      );
+      if (now - (row.opened_at ?? 0) > PASS_TTL_MS) {
+        ctx.sql.run(`UPDATE rooms SET opened_at = ? WHERE id = ?`, now, row.id);
+      }
+      return { body: { pass, access, expiresAt: now + PASS_TTL_MS } satisfies RoomPass };
+    },
+  },
+  {
+    // Old links stop, so this is also how to undo a link sent to the wrong place.
+    method: "POST",
+    path: under("links"),
+    can: "room.list",
+    async run({ ctx, params }, actor) {
+      const row = managed(ctx, actor, params[0]!);
+      if (row.link_policy === "off") throw new TeamError(409, "Links are off for this room.");
+      const { edit, view } = must(await ctx.rooms.newLinks(row.id, ctx.teamId));
+      ctx.record(actor, { action: "room.links_replaced", target: row.id, detail: { title: row.title } });
+      return { body: { view, ...(row.link_policy === "edit" ? { edit } : {}) } };
+    },
+  },
+];

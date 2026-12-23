@@ -4,6 +4,7 @@ interface RateLimit {
 
 interface Env {
   ROOM: DurableObjectNamespace;
+  TEAM: DurableObjectNamespace;
   ROOM_SECRET: string;
   AI_ADMISSION_SECRET?: string;
   TURNSTILE_SECRET_KEY?: string;

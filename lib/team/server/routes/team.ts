@@ -1,0 +1,104 @@
+import type { AuditEntry, LinkPolicy, TeamInfo, TeamSettings } from "../../contract.ts";
+import { isRoomAccess } from "../../policy.ts";
+import { TeamError, text, type Route } from "../http.ts";
+import { findMember } from "../members.ts";
+
+const isPolicy = (v: unknown): v is LinkPolicy => v === "off" || v === "view" || v === "edit";
+const isFlag = (v: unknown): v is boolean => typeof v === "boolean";
+
+/** Checks one value per setting; anything not listed here is refused. */
+const SETTINGS: { [K in keyof TeamSettings]: (value: unknown) => boolean } = {
+  membersCanInvite: isFlag,
+  membersCanAddRooms: isFlag,
+  defaultLinkPolicy: isPolicy,
+  maxLinkPolicy: isPolicy,
+  defaultRoomAccess: isRoomAccess,
+};
+
+export const teamRoutes: Route[] = [
+  {
+    method: "GET",
+    path: /^$/,
+    can: "team.read",
+    run({ ctx }, actor) {
+      const team = ctx.sql.all<{ id: string; name: string; created_at: number }>(`SELECT * FROM team`)[0]!;
+      const body: TeamInfo = {
+        id: team.id,
+        name: team.name,
+        createdAt: team.created_at,
+        settings: ctx.settings(),
+        me: findMember(ctx, actor.id)!,
+      };
+      return { body };
+    },
+  },
+  {
+    method: "PATCH",
+    path: /^$/,
+    can: "team.update",
+    run({ ctx, body }, actor) {
+      if (body.name !== undefined) {
+        const name = text(body.name, "The team name", 60);
+        ctx.sql.run(`UPDATE team SET name = ?`, name);
+        ctx.record(actor, { action: "team.renamed", detail: { to: name } });
+      }
+      const patch = (body.settings ?? {}) as Record<string, unknown>;
+      const before = ctx.settings() as Record<string, unknown>;
+      for (const [key, value] of Object.entries(patch)) {
+        const check = Object.hasOwn(SETTINGS, key) ? SETTINGS[key as keyof TeamSettings] : null;
+        if (!check?.(value)) throw new TeamError(400, `Unknown setting or value: ${key.slice(0, 40)}.`);
+      }
+      for (const [key, value] of Object.entries(patch)) {
+        if (before[key] === value) continue;
+        ctx.sql.run(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, key, JSON.stringify(value));
+        ctx.record(actor, { action: "team.setting_changed", detail: { setting: key, from: before[key], to: value } });
+      }
+      return { body: { settings: ctx.settings() } };
+    },
+  },
+  {
+    method: "GET",
+    path: /^audit$/,
+    can: "audit.read",
+    run({ ctx, url }) {
+      const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
+      const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 50, 1), 200);
+      const action = url.searchParams.get("action") ?? "";
+      const who = url.searchParams.get("member") ?? "";
+      const rows = ctx.sql.all<{
+        id: number;
+        at: number;
+        actor_id: string | null;
+        actor_name: string;
+        action: string;
+        target: string | null;
+        detail: string;
+      }>(
+        `SELECT * FROM audit WHERE id < ?
+           AND (? = '' OR substr(action, 1, length(?)) = ?)
+           AND (? = '' OR actor_id = ? OR target = ?)
+         ORDER BY id DESC LIMIT ?`,
+        before,
+        action,
+        action,
+        action,
+        who,
+        who,
+        who,
+        limit,
+      );
+      const entries = rows.map(
+        (r): AuditEntry => ({
+          id: r.id,
+          at: r.at,
+          actorId: r.actor_id,
+          actorName: r.actor_name,
+          action: r.action,
+          target: r.target,
+          detail: JSON.parse(r.detail) as Record<string, unknown>,
+        }),
+      );
+      return { body: { entries, next: rows.length === limit ? rows.at(-1)!.id : null } };
+    },
+  },
+];
