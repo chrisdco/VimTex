@@ -135,6 +135,23 @@ export class WorkspaceController {
       this.provider.connect();
     }
   };
+  /** Local edits made while not in sync; only this tab has them. */
+  private unsynced = false;
+  private readonly onDocUpdate = (
+    _update: Uint8Array,
+    _origin: unknown,
+    _doc: Y.Doc,
+    transaction: Y.Transaction,
+  ) => {
+    if (transaction.local && !this.provider.synced) this.unsynced = true;
+  };
+  private readonly onSync = (synced: boolean) => {
+    if (synced) this.unsynced = false;
+  };
+  /** Closing or reloading the tab now would lose text, so let the browser ask. */
+  private readonly onBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (this.unsynced) event.preventDefault();
+  };
   private readonly textObserve: () => void;
   private readonly onStatus: (event: { status: string }) => void;
   private readonly onAwarenessChange: () => void;
@@ -226,8 +243,11 @@ export class WorkspaceController {
       this.provider.awareness.on("change", this.onAwarenessChange);
       this.scheduleEmitPeers();
       this.provider.on("sync", this.maybeSeed);
+      this.provider.on("sync", this.onSync);
+      this.ydoc.on("update", this.onDocUpdate);
       if (typeof document !== "undefined") {
         document.addEventListener("visibilitychange", this.onVisibility);
+        window.addEventListener("beforeunload", this.onBeforeUnload);
       }
     } else {
       this.collabStatus = "local";
@@ -448,6 +468,7 @@ export class WorkspaceController {
     }
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", this.onVisibility);
+      window.removeEventListener("beforeunload", this.onBeforeUnload);
     }
     this.ytext.unobserve(this.textObserve);
     if (this.collabStatus !== "local") {
