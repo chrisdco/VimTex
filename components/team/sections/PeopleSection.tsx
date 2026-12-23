@@ -188,7 +188,7 @@ export default function PeopleSection({ team, reload }: SectionProps) {
         </Block>
       ) : null}
 
-      <Block title="What each role can do" intro="Whoever adds a room can also manage that room.">
+      <Block title="What each role can do" intro="Whoever adds a room can also manage it, while they can edit it.">
         <RoleTable settings={settings} />
       </Block>
       <Block title="Leave" intro="Rooms you added stay in the team.">
