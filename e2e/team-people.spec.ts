@@ -156,6 +156,6 @@ test("roles, sign-in links, removal and settings", async ({ page, browser }) => 
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByText("Ben Okoro was removed.")).toBeVisible();
   await phone.reload();
-  await expect(phone.getByText("You are not signed in to this team")).toBeVisible();
+  await expect(phone.getByRole("heading", { name: /^Sign in to / })).toBeVisible();
   await Promise.all([context.close(), phoneContext.close()]);
 });

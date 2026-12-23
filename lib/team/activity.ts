@@ -84,6 +84,13 @@ const SENTENCES: Record<string, (d: Detail, entry: AuditEntry) => string> = {
     d.required
       ? `made everyone except owners sign in with ${str(d.service)}`
       : `made signing in with ${str(d.service)} optional`,
+  "token.created": (d) => `made the API token ${quote(d.name)}`,
+  "token.revoked": (d) => `revoked the API token ${quote(d.name)}`,
+  "passkey.added": (d) => `added the passkey ${quote(d.name)}`,
+  "passkey.removed": (d) => `removed the passkey ${quote(d.name)}`,
+  "webhook.created": (d) => `made the webhook ${quote(d.name)}`,
+  "webhook.changed": (d) => `changed the webhook ${quote(d.name)}`,
+  "webhook.deleted": (d) => `deleted the webhook ${quote(d.name)}`,
   "webhook.paused": (d) => `paused the webhook ${quote(d.name)} after it kept failing`,
   "webhook.secret_changed": (d) => `changed the secret of the webhook ${quote(d.name)}`,
   "room.opened_by_role": (d) =>

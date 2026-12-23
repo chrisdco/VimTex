@@ -272,6 +272,10 @@
   color: var(--mute);
 }
 
+.vt-team-note + .vt-team-rows {
+  margin-top: 12px;
+}
+
 /* Lists: one line per thing, details under its name. */
 .vt-team-rows > li {
   border-bottom: 1px solid var(--hairline);

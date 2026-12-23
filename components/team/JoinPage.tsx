@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { loadDisplayName } from "@/lib/collab";
+import { loadDisplayName, saveDisplayName } from "@/lib/collab";
 import { rememberTeam, teamFetch } from "@/lib/team/client";
 import type { TeamInfo } from "@/lib/team/contract";
 import type { TeamRole } from "@/lib/team/policy";
@@ -98,6 +98,7 @@ function JoinForm({ secret, invite }: { secret: LinkSecret; invite: Invite }) {
   const join = () =>
     run(async () => {
       await teamFetch(secret.teamId, "/join", { method: "POST", body: { token: secret.token, name } });
+      if (!loadDisplayName()) saveDisplayName(name);
       rememberTeam({ id: secret.teamId, name: invite.team });
       router.push(`/team/${secret.teamId}/rooms`);
     });

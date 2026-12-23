@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { loadDisplayName } from "@/lib/collab";
+import { loadDisplayName, saveDisplayName } from "@/lib/collab";
 import { rememberTeam, savedTeams, teamFetch, type SavedTeam } from "@/lib/team/client";
 import { ErrorLine, Field } from "./ui";
 
@@ -32,6 +32,7 @@ export function TeamStart({
     setError(null);
     try {
       const team = await teamFetch<SavedTeam>(null, "", { method: "POST", body: { name, myName } });
+      if (!loadDisplayName()) saveDisplayName(myName);
       rememberTeam(team);
       router.push(`/team/${team.id}/rooms`);
     } catch (err) {
