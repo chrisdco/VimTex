@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   MACRO_LIMITS,
   macroProblem,
@@ -30,6 +30,7 @@ export function MacroForm({
   onSave: (draft: MacroDraft) => void;
   onCancel: () => void;
 }) {
+  const nameId = useId();
   const [draft, setDraft] = useState<MacroDraft>(() => ({
     name: macro?.name ?? "",
     args: macro?.args ?? 0,
@@ -80,10 +81,11 @@ export function MacroForm({
         )}
       </div>
       <div className="vt-lib-form__fields">
-        <Field label="Name">
+        <Field label="Name" controlId={nameId}>
           <span className="vt-lib-name">
             <span aria-hidden>\</span>
             <input
+              id={nameId}
               className="vt-team-input vt-team-mono"
               value={name}
               readOnly={macro !== null}

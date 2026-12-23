@@ -13,10 +13,14 @@ async function newTeam(request: APIRequestContext): Promise<string> {
   return ((await res.json()) as { id: string }).id;
 }
 
-/** An ordinary room that already holds `text`, opened with the team in the address. */
+/** A new team room, opened through the team, with `text` typed into it. */
 async function openTeamRoom(page: Page, team: string, text: string) {
-  const room = `library-${Date.now().toString(36)}`;
-  await page.goto(`/?room=${room}&team=${team}`, { waitUntil: "domcontentloaded" });
+  const made = await page.request.post(`/api/teams/${team}/rooms`, {
+    headers: HEADERS,
+    data: { title: "Scratch" },
+  });
+  const { room } = (await made.json()) as { room: { id: string } };
+  await page.goto(`/?room=${room.id}&team=${team}`, { waitUntil: "domcontentloaded" });
   await expect(page.locator(".cm-editor")).toBeVisible({ timeout: 30_000 });
   await waitConnected(page);
   await page.locator(".cm-content").click();
@@ -109,6 +113,7 @@ test("a room can start from a team template, on the team page and in the editor"
   await page.waitForURL(new RegExp(`room=.*team=${team}`));
   const rooms = await page.request.get(`/api/teams/${team}/rooms`);
   expect(((await rooms.json()) as { rooms: { title: string }[] }).rooms[0]?.title).toBe("Analysis II");
+  await expect(page.locator(".cm-content")).toContainText("Problem 1", { timeout: 30_000 });
 
   await openTeamRoom(page, team, "Scratch");
   await page.locator("body").click({ position: { x: 5, y: 5 } });

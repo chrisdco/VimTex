@@ -57,10 +57,13 @@ export function Block({
 export function Field({
   label,
   hint,
+  controlId,
   children,
 }: {
   label: string;
   hint?: ReactNode;
+  /** The control's id, when it sits inside another element. */
+  controlId?: string;
   children: ReactNode;
 }) {
   const id = useId();
@@ -73,7 +76,7 @@ export function Field({
   const name = isValidElement<{ id?: string }>(control) ? control.props.id : undefined;
   return (
     <div className="vt-team-field">
-      <label htmlFor={name}>{label}</label>
+      <label htmlFor={controlId ?? name}>{label}</label>
       {control}
       {hint ? <small id={`${id}-hint`}>{hint}</small> : null}
     </div>

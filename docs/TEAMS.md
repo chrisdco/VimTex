@@ -41,7 +41,10 @@ browser ── /team pages ──► /api/teams/<id>/… ──► one team = on
 
 ## Features in detail
 
+- [People, rooms, activity, settings](teams/people.md)
+- [Team rooms in the editor](teams/editor.md): passes, moving a room, losing access
 - [Library](teams/library.md): shared macros and room templates
+- [Comments](teams/comments.md): in every room, with or without a team
 
 ## Running it
 
