@@ -188,6 +188,9 @@ export function StudioShell({
       : hydrateRoomCapabilities(room);
     setRoomId(room);
     setViewToken(caps.viewToken);
+    // An edit link means the room exists. If its note is empty, someone
+    // cleared it, so a joiner must not type the starter note into it.
+    if (caps.editSecret) setSeed(null);
 
     const finish = (edit: string | null) => {
       if (cancelled) return;
