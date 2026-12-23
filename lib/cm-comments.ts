@@ -131,13 +131,13 @@ export const commentMarksExtension: Extension = [
     },
     ".cm-comment-gutter .cm-gutterElement": {
       display: "flex",
-      alignItems: "center",
     },
     ".cm-comment-marker": {
       boxSizing: "border-box",
       width: "9px",
       height: "8px",
-      margin: "0 4px",
+      // Beside the first row of a wrapped line.
+      margin: "6px 4px 0",
       border: "1.5px solid var(--warning)",
       borderRadius: "3px 3px 3px 0",
       cursor: "pointer",

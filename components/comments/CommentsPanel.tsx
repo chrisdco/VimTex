@@ -241,7 +241,9 @@ function Thread({
   const replyButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (active) card.current?.scrollIntoView({ block: "nearest" });
+    // Not while it is being pressed: the button would move from under the finger.
+    if (!active || card.current?.contains(document.activeElement)) return;
+    card.current?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
   const { range, line, resolved } = thread;
@@ -332,7 +334,7 @@ function Thread({
           </button>
           {resolved ? (
             <button type="button" className="vt-comment-link" onClick={() => setConfirming(true)}>
-              Delete
+              Delete all of it
             </button>
           ) : null}
         </div>

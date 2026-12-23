@@ -183,6 +183,9 @@ test.describe("Comments (#181)", () => {
     await page.getByRole("button", { name: "Open the comment on this equation" }).click();
     await expect(thread(page)).toContainText("Which root?");
     await expect(thread(page)).toHaveAttribute("aria-current", "true");
+    await panel(page).getByRole("button", { name: "Close comments" }).click();
+    await page.locator(".cm-comment-marker").click();
+    await expect(panel(page)).toBeVisible();
 
     await page.locator(".cm-content").focus();
     await page.keyboard.press("ControlOrMeta+k");
