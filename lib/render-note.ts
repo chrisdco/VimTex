@@ -352,8 +352,17 @@ function parseExplicitDelimiters(text: string): NoteSegment[] {
   const unclosed = new Set<string>();
   let i = 0;
   let textStart = 0;
+  let escapedUntil = 0;
 
   while (i < text.length) {
+    // Same rule as findCommentStart: what a comment holds is not math.
+    if (text[i] === "\\" && i >= escapedUntil) escapedUntil = i + 2;
+    else if (text[i] === "%" && i >= escapedUntil) {
+      const lineEnd = text.indexOf("\n", i);
+      i = lineEnd === -1 ? text.length : lineEnd;
+      continue;
+    }
+
     let matched: (typeof DELIMITERS)[number] | null = null;
 
     for (const delim of DELIMITERS) {
@@ -410,6 +419,7 @@ function parseExplicitDelimiters(text: string): NoteSegment[] {
 
     i = spanEnd;
     textStart = spanEnd;
+    escapedUntil = spanEnd;
   }
 
   if (textStart < text.length) {
@@ -489,9 +499,11 @@ function parseInlineAutoMath(line: string, baseOffset: number): NoteSegment[] {
       continue;
     }
 
-    const spanEnd = fromCommand
+    let spanEnd = fromCommand
       ? endOfTeXSpan(line, i)
       : endOfBareMathSpan(line, i);
+    // KaTeX drops trailing spaces, so leave them to the prose that follows.
+    while (spanEnd > i && line[spanEnd - 1] === " ") spanEnd -= 1;
     if (spanEnd <= i) {
       i += 1;
       continue;
