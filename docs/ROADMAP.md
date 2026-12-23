@@ -67,7 +67,7 @@ Phased delivery for [chrisdco/VimTex](https://github.com/chrisdco/VimTex). **Stu
 | P1 | Guest edit capability tokens | M | ✅ `#80` (mint on create; no view escalation) |
 | P1 | Optional LevelDB (`YPERSISTENCE`) | M | ✅ `#71` |
 | P2 | Snapshots + version history UI | L | ✅ `#25` store; Docs-style panel `#79` shipped (Level A–B) |
-| P2 | Follow-user / presenter mode | M | ⏸️ Deferred → `#81` (post-M2) |
+| P2 | Follow-user / presenter mode | M | ✅ `#81` (after M2) |
 | P3 | Classroom mode discovery | L | ⏸️ Deferred → M5 `#82` |
 
 **M2 exit:** Session survives brief disconnect; owner can share view-only link. ✅

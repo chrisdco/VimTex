@@ -2,6 +2,7 @@
 @import "katex/dist/katex.min.css";
 @import "./studio-theme.css";
 @import "./studio-themes.css";
+@import "./live-follow.css";
 
 :root {
   /* Surfaces — stepped dark neutrals */

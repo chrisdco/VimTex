@@ -1,0 +1,330 @@
+/* Follow, present and point (components/live). --vt-live is a person's colour. */
+
+.vt-live-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 3px 8px 3px 14px;
+  border-bottom: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--vt-live, var(--focus)) 9%, var(--canvas));
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.vt-live-bar:focus {
+  outline: none;
+}
+
+.vt-live-bar--point:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.vt-live-bar__text {
+  flex: 0 1 auto;
+  margin-right: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vt-live-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--vt-live, var(--focus));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
+.vt-live-btn {
+  flex: none;
+  min-height: 28px;
+  padding: 3px 11px;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.vt-live-btn:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.vt-live-btn--solid {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--canvas);
+}
+
+.vt-live-btn--solid:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--canvas));
+}
+
+.vt-live-btn:focus-visible,
+.vt-live-people button:focus-visible,
+.vt-live-people__trigger:focus-visible,
+.vt-live-away__btn:focus-visible,
+.vt-peers__chip--button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.vt-live-frame {
+  position: fixed;
+  z-index: 45;
+  inset: 0;
+  border: 2px solid var(--vt-live);
+  pointer-events: none;
+}
+
+/* Invitation: over the page, never in the way of the caret's line for long. */
+.vt-live-invite {
+  position: fixed;
+  z-index: 46;
+  top: calc(var(--header-h) + 12px);
+  right: 12px;
+  width: min(300px, calc(100vw - 24px));
+  padding: 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--canvas-soft);
+  color: var(--body);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+/* The phone header has two rows. */
+@media (max-width: 639px) {
+  .vt-live-invite {
+    top: 100px;
+  }
+}
+
+.vt-live-invite p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.vt-live-invite b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.vt-live-invite__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.vt-live-ring {
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  left: 0;
+  border: 2px solid var(--vt-live);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--vt-live) 12%, transparent);
+  pointer-events: none;
+  animation: vt-live-ring-in 220ms ease-out;
+}
+
+.vt-live-ring--quiet {
+  border-style: dashed;
+  background: transparent;
+  animation: none;
+}
+
+.vt-live-ring--quiet .vt-live-ring__name {
+  display: none;
+}
+
+.vt-live-ring__name {
+  position: absolute;
+  top: -10px;
+  left: 8px;
+  max-width: 12rem;
+  overflow: hidden;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--vt-live);
+  color: #0a0a0a;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes vt-live-ring-in {
+  from {
+    opacity: 0;
+    outline: 10px solid color-mix(in srgb, var(--vt-live) 30%, transparent);
+  }
+}
+
+.vt-live-away {
+  position: fixed;
+  z-index: 46;
+  bottom: calc(var(--footer-h) + 76px);
+  left: 50%;
+  display: grid;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+}
+
+.vt-live-away__btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--canvas-soft);
+  color: var(--body);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vt-live-away__btn b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* People list */
+.vt-live-people__trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin: -10px 0;
+  padding: 10px 2px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.vt-live-people__trigger:hover {
+  color: var(--ink);
+}
+
+button.vt-peers__chip--button {
+  cursor: pointer;
+}
+
+button.vt-peers__chip--button:hover {
+  border-color: var(--mute);
+}
+
+.vt-live-people {
+  position: fixed;
+  z-index: 60;
+  right: 12px;
+  bottom: calc(var(--footer-h) + 8px);
+  width: min(300px, calc(100vw - 24px));
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--canvas-soft);
+  color: var(--body);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  font-size: 13.5px;
+}
+
+.vt-live-people:focus {
+  outline: none;
+}
+
+.vt-live-people li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 6px;
+}
+
+.vt-live-people p {
+  padding: 4px 6px 8px;
+  color: var(--body);
+}
+
+.vt-live-people__name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.vt-live-people__name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vt-live-people small {
+  color: var(--body);
+  font-size: 12px;
+}
+
+.vt-live-people__actions {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hairline-strong);
+}
+
+.vt-live-people__actions button {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 6px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.vt-live-people__actions button:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.vt-live-coarse {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .vt-live-coarse {
+    display: inline;
+  }
+  .vt-live-fine {
+    display: none;
+  }
+  .vt-live-btn {
+    min-height: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vt-live-ring {
+    animation: none;
+  }
+}

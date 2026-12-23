@@ -104,7 +104,7 @@ Local fallback: node server.mjs :3001 (do not dual-serve the same room ids)
 | Export .tex / .md + Copy source | ✅ | Same Bloom / Menu; Overleaf wrapper, `$` math `.md`, lossless Copy; `lib/export.ts` |
 | Export PDF + equation SVG/PNG | ✅ | Print-to-PDF; preview hover Copy / SVG / PNG; #32 |
 | CI / E2E | ✅ | `.github/workflows/ci.yml`, `e2e/` |
-| Follow-user / presenter mode | ⏸️ | Deferred → later collab (#81) |
+| Follow, present and point | ✅ | `lib/live-follow.ts` (rules), `lib/live-session.ts`, `lib/live-panes.ts`, `components/live/`; awareness only, both shells, #81 |
 | Classroom mode | ⏸️ | Deferred → M5 (#82) |
 | AI feature gate (Studio vs Forge) | ✅ | `lib/ai-features.ts`, #59 |
 | AI diff accept/reject (Studio) | ✅ | `AiReviewStore` + compact diff, #27 |

@@ -1,6 +1,7 @@
 "use client";
 
 import { formatShortcut, ShortcutHint } from "@/components/ShortcutHint";
+import { LivePeople } from "@/components/live/LivePeople";
 import { PeerChips } from "@/components/presence/PeerChips";
 import type { CollabStatus, PeerInfo, VimMode } from "@/lib/types";
 
@@ -93,7 +94,7 @@ export function StudioStatusBar({
               max={3}
               size={18}
             />
-            <span className="shrink-0">{peers.length} online</span>
+            <LivePeople peers={peers} selfClientId={selfClientId} />
           </>
         ) : null}
         <span className="hidden shrink-0 sm:inline" aria-hidden>

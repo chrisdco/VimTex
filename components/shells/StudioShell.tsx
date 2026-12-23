@@ -97,6 +97,11 @@ import type {
   VimMode,
 } from "@/lib/types";
 
+const LiveFollow = dynamic(
+  () => import("@/components/live/LiveFollow").then((m) => m.LiveFollow),
+  { ssr: false },
+);
+
 const VimEditor = dynamic(
   () => import("@/components/VimEditor").then((m) => m.VimEditor),
   {
@@ -641,6 +646,7 @@ export function StudioShell({
       </header>
 
       <ReconnectBanner status={collabStatus} localBuffer={false} />
+      <LiveFollow />
 
       <div
         // Enhanced floats a dock over the workspace; CSS reserves room for it.
