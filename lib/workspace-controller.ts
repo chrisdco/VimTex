@@ -2,7 +2,7 @@ import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { getCollabWsBase } from "@/lib/collab";
 import { applyTextDiff, mergeTextEdit } from "@/lib/merge-text-edit";
-import type { RoomChatMessage } from "@/lib/room-chat";
+import { isRoomChatMessage, type RoomChatMessage } from "@/lib/room-chat";
 import type { CollabStatus, CollabUser, PeerInfo } from "@/lib/types";
 
 export type WorkspaceCallbacks = {
@@ -75,15 +75,6 @@ function readAwarenessUser(state: unknown): CollabUser | null {
 function readTypingAt(state: unknown): number | null {
   const s = state as { typing?: unknown } | undefined;
   return typeof s?.typing === "number" ? (s.typing as number) : null;
-}
-
-function isRoomChatMessage(m: unknown): m is RoomChatMessage {
-  return (
-    !!m &&
-    typeof m === "object" &&
-    typeof (m as RoomChatMessage).id === "string" &&
-    typeof (m as RoomChatMessage).text === "string"
-  );
 }
 
 /**
