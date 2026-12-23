@@ -1,6 +1,7 @@
 import { exportAsMd, exportAsPdf, exportAsTex } from "./export";
 import { copyVimtexSourceToClipboard } from "./copy-note";
 import { openNoteImport, openRoomsPage, runLiveAction } from "./ui-events";
+import { toggleCheckSteps } from "./check-steps/prefs.ts";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
 import type { EditorMode } from "./editor-mode";
 import type { NewRoomOptions, ViewMode } from "./types";
@@ -253,6 +254,18 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
       run: () => onTogglePreview(),
     });
   }
+  list.push({
+    id: "toggle-check-steps",
+    label: "Turn step checks on or off",
+    keywords: "check steps derivation algebra maths lines follow verify",
+    hint: "Preview",
+    group: "View",
+    icon: "eye",
+    run: () => {
+      // The marks sit beside the preview, so Live view needs Split to show them.
+      if (toggleCheckSteps() && viewMode === "realtime") onViewModeChange?.("split");
+    },
+  });
   const otherMode = editorMode === "vim" ? "standard" : "vim";
   list.push({
     id: "toggle-editor-mode",
