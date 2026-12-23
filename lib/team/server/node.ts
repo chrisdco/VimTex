@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { PASS_TTL_MS, TEAM_ID_PATTERN, type LinkPolicy } from "../contract.ts";
+import { PASS_TTL_MS, TEAM_ID_PATTERN, TEAMS_CLOSED, type LinkPolicy } from "../contract.ts";
 import { postFromNode } from "./outbound-node.ts";
 import { splitList } from "./fetch-json.ts";
 import { nodeWeb } from "./node-web.ts";
@@ -315,6 +315,7 @@ export async function teamRequest(request: Request, parts: string[]): Promise<Re
   }
   if (parts.length === 0) {
     if (request.method !== "POST") return no(404, "Not found.");
+    if (process.env.TEAM_CREATE === "off") return no(403, TEAMS_CLOSED);
     return createTeam(contextFor(`t${randomBytes(10).toString("hex")}`, true)!, request);
   }
   const [teamId, ...rest] = parts;

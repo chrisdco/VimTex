@@ -43,6 +43,13 @@ browser ── /team pages ──► /api/teams/<id>/… ──► one team = on
 
 - [Library](teams/library.md): shared macros and room templates
 
+## Running it
+
+- Teams need no setting. On the split deploy the Worker must go out first or together with the pages:
+  it holds the team databases (migration `v2`).
+- `TEAM_CREATE=off` stops new teams, on the Worker and on Node. Existing teams keep working. The
+  Worker also makes at most about ten teams a minute.
+
 ## Add a feature
 
 1. Write `lib/team/server/features/<name>.ts` exporting a `TeamFeature`: its tables, routes, and

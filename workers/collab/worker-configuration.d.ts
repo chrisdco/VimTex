@@ -17,6 +17,9 @@ interface Env {
   DEFAULT_TTL_MS: string;
   WORKER_VERSION?: string;
   AI_RATE_LIMITER?: RateLimit;
+  TEAM_RATE_LIMITER?: RateLimit;
+  /** "off" stops new teams. */
+  TEAM_CREATE?: string;
 }
 
 interface DurableObjectConstructor {

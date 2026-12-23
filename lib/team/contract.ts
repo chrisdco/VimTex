@@ -126,3 +126,6 @@ export type RoomPass = { pass: string; access: "view" | "edit"; expiresAt: numbe
 export function teamPath(teamId: string, suffix = ""): string {
   return `${TEAM_API}/${encodeURIComponent(teamId)}${suffix}`;
 }
+
+/** For a server where TEAM_CREATE is "off". Teams that exist keep working. */
+export const TEAMS_CLOSED = "New teams are switched off on this server.";

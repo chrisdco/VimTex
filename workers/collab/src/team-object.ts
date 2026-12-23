@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { randomBytes } from "node:crypto";
-import { TEAM_API, TEAM_ID_PATTERN } from "../../../lib/team/contract";
+import { TEAM_API, TEAM_ID_PATTERN, TEAMS_CLOSED } from "../../../lib/team/contract";
 import {
   createContext,
   createTeam,
@@ -50,9 +50,18 @@ export class TeamObject extends DurableObject<Env> {
     if (set === null || set > time) await this.ctx.storage.setAlarm(time);
   }
 
+  private exists(): boolean {
+    const { sql } = this.ctx.storage;
+    return (
+      sql.exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team'`).toArray().length > 0 &&
+      sql.exec(`SELECT 1 FROM team`).toArray().length > 0
+    );
+  }
+
   async alarm(): Promise<void> {
-    const row = this.ctx.storage.sql.exec(`SELECT id FROM team`).toArray()[0];
-    if (row) await runTeamJobs(this.open(String(row.id)));
+    if (!this.exists()) return;
+    const row = this.ctx.storage.sql.exec(`SELECT id FROM team`).one();
+    await runTeamJobs(this.open(String(row.id)));
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -62,6 +71,10 @@ export class TeamObject extends DurableObject<Env> {
       return new Response("ok");
     }
     const teamId = request.headers.get("x-vimtex-team-id") ?? "";
+    // Asking for a made-up team must not leave a database behind.
+    if (url.pathname !== TEAM_API && !this.context && !this.exists()) {
+      return Response.json({ error: "There is no such team." }, { status: 404 });
+    }
     const context = this.open(teamId);
     const path = url.pathname.slice(`${TEAM_API}/${teamId}`.length);
     return url.pathname === TEAM_API
@@ -81,6 +94,14 @@ export async function routeTeam(request: Request, env: Env, url: URL): Promise<R
     return json(env, request, { error: "Origin not allowed." }, 403);
   }
   const creating = url.pathname === TEAM_API && request.method === "POST";
+  if (creating) {
+    if (env.TEAM_CREATE === "off") return json(env, request, { error: TEAMS_CLOSED }, 403);
+    // One count for everyone: behind the web app's rewrite a visitor's address can't be trusted.
+    const { success } = (await env.TEAM_RATE_LIMITER?.limit({ key: "create" })) ?? { success: true };
+    if (!success) {
+      return json(env, request, { error: "Many teams are being made right now. Try again in a minute." }, 429);
+    }
+  }
   const teamId = creating
     ? `t${randomBytes(10).toString("hex")}`
     : (url.pathname.split("/")[3] ?? "");

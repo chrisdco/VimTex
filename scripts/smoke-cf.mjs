@@ -319,6 +319,7 @@ async function runTeam() {
     const set = res.headers.get("set-cookie");
     return { status: res.status, cookie: set?.split(";")[0], ...(await res.json()) };
   };
+  assert.equal((await api(null, "GET", `/t${"0".repeat(20)}`)).status, 404, "a made-up team is not made");
   const team = await api(null, "POST", "", { name: "Lab", myName: "Ada" });
   assert.equal(team.status, 201, "a team is created");
   const ada = (method, url, body) => api(team.cookie, method, `/${team.id}${url}`, body);
