@@ -12,6 +12,7 @@ import {
 import { SidePanelHeader } from "@/components/SidePanelHeader";
 import { formatShortcut } from "@/components/ShortcutHint";
 import { renderNoteDiagnostics } from "@/lib/render-note";
+import { useSharedMacros } from "@/lib/use-shared-macros";
 import {
   clearReferenceImage,
   loadReferenceImage,
@@ -62,7 +63,9 @@ export function ProblemReferencePanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
-  const diagnostics = useMemo(() => renderNoteDiagnostics(note), [note]);
+  const macros = useSharedMacros();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- drawn again when a macro changes
+  const diagnostics = useMemo(() => renderNoteDiagnostics(note), [note, macros]);
 
   const revokeImageUrl = useCallback((url: string | null) => {
     if (url) URL.revokeObjectURL(url);

@@ -14,6 +14,7 @@ import {
   type EmbedSnapshot,
 } from "@/lib/embed-viewer";
 import { renderNoteBlocks } from "@/lib/render-note";
+import { readNoteMacros } from "@/lib/shared-macros";
 
 type Problem = { title: string; detail: string };
 
@@ -148,6 +149,7 @@ export function NoteBody({ text }: { text: string }) {
     const id = window.setTimeout(
       () => {
         if (!ref.current) return;
+        readNoteMacros(text);
         const next = renderNoteBlocks(text);
         patchBlocks(ref.current, shown.current, next);
         shown.current = next;

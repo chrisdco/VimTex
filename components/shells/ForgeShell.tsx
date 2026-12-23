@@ -27,6 +27,7 @@ import {
 import { NoteImportHost } from "@/components/NoteImportHost";
 import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
 import { RoomAutosnapHost } from "@/components/RoomAutosnapHost";
+import { TeamLibraryHost } from "@/components/team/TeamLibraryHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
 import { RoomAccessDenied } from "@/components/RoomAccessDenied";
 import { RoomUnavailableScreen } from "@/components/RoomUnavailableScreen";
@@ -581,6 +582,7 @@ export function ForgeShell({
     <WorkspaceProvider value={workspace}>
     <AiReviewProvider>
     <NoteImportHost />
+    <TeamLibraryHost roomId={roomId} note={note} />
     <RoomAutosnapHost
       roomId={roomId}
       readOnly={readOnly}

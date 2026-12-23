@@ -5,6 +5,7 @@ import { toggleCheckSteps } from "./check-steps/prefs.ts";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
 import type { EditorMode } from "./editor-mode";
 import type { NewRoomOptions, ViewMode } from "./types";
+import { noteMacrosOffer, writeTeamMacros } from "./team/note-macros";
 import { saveReadingWidth } from "./reading-width-prefs";
 
 export type VimTexCommandGroup = "Room" | "Note" | "View" | "Settings" | "Help";
@@ -169,6 +170,18 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
     icon: "bookmark-plus",
     run: () => onSaveAsTemplate(),
   });
+  const macros = noteMacrosOffer(note);
+  if (macros) {
+    list.push({
+      id: "write-team-macros",
+      label: macros,
+      keywords: "team library newcommand definitions share link view",
+      hint: "Macros",
+      group: "Note",
+      icon: "file-code",
+      run: () => writeTeamMacros(),
+    });
+  }
   list.push(
     {
       id: "import-note",

@@ -12,6 +12,7 @@ import {
   ensureRoomCapabilities,
   resolveEditSecret,
 } from "@/lib/room-auth";
+import { WriteMacrosItem } from "@/components/team/WriteMacrosItem";
 import { writeRoomToLocation } from "@/lib/collab";
 import { notify } from "@/lib/toasts";
 
@@ -239,6 +240,7 @@ export function ShareRoom({
             <MenuViewLinkIcon />
             Copy view-only link
           </button>
+          <WriteMacrosItem onDone={() => setMenuOpen(false)} />
           {onOpenSettings ? (
             <button
               type="button"

@@ -5,6 +5,7 @@ import { CheckSteps, CheckStepsButton } from "@/components/CheckSteps";
 import { SidePanelHeader } from "@/components/SidePanelHeader";
 import { attachEquationCopyBar } from "@/lib/equation-copy-bar";
 import { renderNoteBlocks } from "@/lib/render-note";
+import { useSharedMacros } from "@/lib/use-shared-macros";
 
 type LatexPreviewProps = {
   note: string;
@@ -46,6 +47,7 @@ export function patchBlocks(
 export function LatexPreview({ note, debounceMs = 75 }: LatexPreviewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const shown = useRef<string[] | null>(null);
+  const macros = useSharedMacros();
 
   useEffect(() => {
     const update = () => {
@@ -61,7 +63,7 @@ export function LatexPreview({ note, debounceMs = 75 }: LatexPreviewProps) {
     }
     const id = window.setTimeout(update, debounceMs);
     return () => window.clearTimeout(id);
-  }, [note, debounceMs]);
+  }, [note, debounceMs, macros]);
 
   useEffect(() => {
     const container = scrollRef.current;
