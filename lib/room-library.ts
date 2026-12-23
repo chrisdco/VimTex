@@ -416,12 +416,19 @@ export type MergeResult = {
   unchanged: string[];
   /** Rooms where the file has a different key. The one here is kept. */
   conflicts: string[];
+  /** View-only here, edit key in the file. Not taken: see mergeMoveFile. */
+  keptViewOnly: string[];
 };
 
 /**
- * Merge a checked file into this browser. Nothing here is ever replaced by
- * something weaker: keys and private names already here win, pins are kept,
- * and title and expiry come from whichever side opened the room last.
+ * Merge a checked file into this browser. The file only fills gaps: whatever
+ * is already known here stays, so a bad file cannot relabel a room, make it
+ * look expired or lock anyone out of it. Opening a room refreshes its title
+ * and expiry anyway.
+ *
+ * The editor prefers an edit key over a view key. An edit key that does not
+ * work would therefore break a room that opens today, and there is no way to
+ * tell without asking the server, so a view-only room stays view-only.
  */
 export function mergeMoveFile(
   current: { library: RoomLibrary; keys: RoomKeyMap; known: ReadonlySet<string> },
@@ -434,26 +441,27 @@ export function mergeMoveFile(
     updated: [],
     unchanged: [],
     conflicts: [],
+    keptViewOnly: [],
   };
   for (const room of file.rooms) {
     const mine = current.library[room.id] ?? {};
     const myKeys = current.keys[room.id] ?? {};
-    const theirsIsNewer = (room.openedAt ?? 0) > (mine.openedAt ?? 0);
-    const [first, second] = theirsIsNewer ? [room, mine] : [mine, room];
 
     const entry: RoomLibraryEntry = {};
-    const openedAt = Math.max(room.openedAt ?? 0, mine.openedAt ?? 0);
+    const openedAt = mine.openedAt ?? room.openedAt;
     if (openedAt) entry.openedAt = openedAt;
-    const title = first.title ?? second.title;
+    const title = mine.title ?? room.title;
     if (title) entry.title = title;
     const name = mine.name ?? room.name;
     if (name) entry.name = name;
     if (mine.pinned || room.pinned) entry.pinned = true;
     const expiresAt =
-      first.expiresAt !== undefined ? first.expiresAt : second.expiresAt;
+      mine.expiresAt !== undefined ? mine.expiresAt : room.expiresAt;
     if (expiresAt !== undefined) entry.expiresAt = expiresAt;
 
-    const edit = myKeys.edit ?? room.edit;
+    const viewOnlyHere = Boolean(myKeys.view && !myKeys.edit);
+    if (viewOnlyHere && room.edit) result.keptViewOnly.push(room.id);
+    const edit = myKeys.edit ?? (viewOnlyHere ? undefined : room.edit);
     const view = myKeys.view ?? room.view;
     const keys: RoomKeys = {
       ...(edit ? { edit } : {}),

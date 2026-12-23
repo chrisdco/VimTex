@@ -89,6 +89,13 @@ export function saveRoomAccess(
   saveAll(all);
 }
 
+/** Set the keys of many rooms in one write. */
+export function saveManyRoomAccess(
+  rooms: Record<string, RoomAccessRecord>,
+): void {
+  saveAll({ ...loadAll(), ...rooms });
+}
+
 export function clearRoomAccess(roomId: string): void {
   const id = roomId.trim();
   if (!id) return;

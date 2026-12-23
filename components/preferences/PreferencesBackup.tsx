@@ -8,6 +8,7 @@ import {
   MAX_PREFS_FILE_BYTES,
   parsePrefsFile,
   resetPrefs,
+  reviewPrefs,
   type PrefValues,
 } from "@/lib/prefs-backup";
 
@@ -25,7 +26,9 @@ function saveFile(): void {
   );
 }
 
-type Pending = { kind: "reset" } | { kind: "load"; values: PrefValues };
+type Pending =
+  | { kind: "reset" }
+  | ({ kind: "load"; values: PrefValues } & ReturnType<typeof reviewPrefs>);
 
 export function PreferencesBackup() {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -42,8 +45,13 @@ export function PreferencesBackup() {
     }
     try {
       const result = parsePrefsFile(await file.text());
-      if (result.ok) setPending({ kind: "load", values: result.values });
-      else setError(`${result.error} Nothing changed.`);
+      if (result.ok) {
+        setPending({
+          kind: "load",
+          values: result.values,
+          ...reviewPrefs(localStorage, result.values),
+        });
+      } else setError(`${result.error} Nothing changed.`);
     } catch {
       setError("This file could not be read. Nothing changed.");
     }
@@ -109,8 +117,37 @@ export function PreferencesBackup() {
           <p className="text-xs text-body">
             {pending.kind === "reset"
               ? "All settings go back to their defaults. Your custom slash commands and rooms stay. The page reloads."
-              : "Your settings are replaced by the ones in this file. Custom slash commands are added to yours. The page reloads."}
+              : "Your settings are replaced by the ones in this file. The page reloads."}
           </p>
+          {pending.kind === "load" && pending.autoApplyLeftOut ? (
+            <p className="text-xs text-body">
+              The file has automatic AI edits turned on. That is left out. You
+              can turn it on yourself under AI apply.
+            </p>
+          ) : null}
+          {pending.kind === "load" && pending.added.length > 0 ? (
+            <div className="w-full text-xs text-body">
+              <p>
+                It adds these slash commands. Read what each one tells the AI
+                before you go on.
+              </p>
+              <ul
+                aria-label="Slash commands in this file"
+                tabIndex={0}
+                className="mt-2 max-h-48 overflow-y-auto rounded-[var(--radius-sm)] border border-hairline p-2"
+              >
+                {pending.added.map((command) => (
+                  <li key={command.id} className="mb-2 last:mb-0">
+                    <span className="font-mono text-ink">/{command.id}</span>{" "}
+                    {command.title}
+                    <span className="block whitespace-pre-wrap break-words">
+                      {command.instruction}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <div className="flex gap-2">
             <button
               type="button"

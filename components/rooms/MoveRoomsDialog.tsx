@@ -182,7 +182,8 @@ export function MoveRoomsDialog({
           <h3>Add a file from another browser</h3>
           <p>
             Only open a file you made yourself. It is read in this browser and
-            is not uploaded. Keys and names already here are kept.
+            is not uploaded. It adds what is missing here and changes nothing you
+            already have.
           </p>
           <input
             ref={fileRef}
@@ -252,6 +253,15 @@ export function MoveRoomsDialog({
                   <li>
                     {rooms(pending.preview.conflicts.length)} with a different
                     key here. The key in this browser stays.
+                  </li>
+                ) : null}
+                {pending.preview.keptViewOnly.length > 0 ? (
+                  <li>
+                    {rooms(pending.preview.keptViewOnly.length)} you can only
+                    view here. The file has an edit key, which is not added
+                    because a wrong one would stop the room from opening. If
+                    you trust the file, forget the room here and add the file
+                    again.
                   </li>
                 ) : null}
               </ul>

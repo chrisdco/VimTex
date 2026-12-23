@@ -12,7 +12,7 @@ import {
 } from "./recent-rooms.ts";
 import {
   loadAllRoomAccess,
-  loadRoomAccess,
+  saveManyRoomAccess,
   saveRoomAccess,
 } from "./room-access.ts";
 import {
@@ -158,20 +158,20 @@ export function restoreRooms(forgotten: ForgottenRooms): void {
 /** Write a merge. False means the browser refused to store all of it. */
 export function applyMerge(merge: MergeResult): boolean {
   const ids = [...merge.added, ...merge.updated];
-  for (const id of ids) {
-    const keys = merge.keys[id];
-    if (keys) saveRoomAccess(id, keys);
-  }
+  saveManyRoomAccess(
+    Object.fromEntries(
+      ids.flatMap((id) => (merge.keys[id] ? [[id, merge.keys[id]]] : [])),
+    ),
+  );
   const saved = saveRoomLibrary(merge.library);
+  const stored = loadAllRoomAccess();
   return (
     saved &&
-    ids.every((id) => {
-      const stored = loadRoomAccess(id);
-      return (
-        stored?.edit === merge.keys[id]?.edit &&
-        stored?.view === merge.keys[id]?.view
-      );
-    })
+    ids.every(
+      (id) =>
+        stored[id]?.edit === merge.keys[id]?.edit &&
+        stored[id]?.view === merge.keys[id]?.view,
+    )
   );
 }
 

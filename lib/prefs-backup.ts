@@ -11,6 +11,7 @@ import {
   type CustomSlashCommand,
 } from "./slash-commands.ts";
 
+const APPLY_MODE_KEY = "vimtex:aiApplyMode";
 const CUSTOM_COMMANDS_KEY = "vimtex:aiChromeSlashCustom";
 export const MAX_PREFS_FILE_BYTES = 200_000;
 const MAX_CUSTOM_COMMANDS = 50;
@@ -81,7 +82,7 @@ const SETTINGS: Record<string, (raw: string) => boolean> = {
   "vimtex:historyIdleAutosnap": flag,
   "vimtex:historyIntervalAutosnap": flag,
   "vimtex:historyIntervalMinutes": oneOf("5", "10", "15"),
-  "vimtex:aiApplyMode": oneOf("confirm", "auto"),
+  [APPLY_MODE_KEY]: oneOf("confirm", "auto"),
   "vimtex:aiShowInPreview": flag,
   "vimtex:aiSnapshotOnAccept": flag,
   "vimtex:aiChromeSlash": flag,
@@ -153,19 +154,45 @@ export function parsePrefsFile(
   return { ok: true, values: values as PrefValues };
 }
 
+function customCommands(raw: string | null | undefined): CustomSlashCommand[] {
+  return parseCustomCommands(raw ?? "") ?? [];
+}
+
+function newCommands(storage: PrefsStorage, values: PrefValues) {
+  const mine = customCommands(storage.getItem(CUSTOM_COMMANDS_KEY));
+  const ids = new Set(mine.map((command) => command.id));
+  return {
+    mine,
+    added: customCommands(values[CUSTOM_COMMANDS_KEY]).filter(
+      (command) => !ids.has(command.id),
+    ),
+  };
+}
+
+/** What a person should see before saying yes to a file. */
+export function reviewPrefs(
+  storage: PrefsStorage,
+  values: PrefValues,
+): { added: CustomSlashCommand[]; autoApplyLeftOut: boolean } {
+  return {
+    added: newCommands(storage, values).added,
+    autoApplyLeftOut:
+      values[APPLY_MODE_KEY] === "auto" &&
+      storage.getItem(APPLY_MODE_KEY) !== "auto",
+  };
+}
+
 /**
  * Make this browser match the file. A setting the file leaves out was at its
  * default, so it goes back to it. Custom slash commands are added to the ones
- * here, never replaced. Returns false, with nothing changed, if storage is full.
+ * here, never replaced. A file never turns on automatic AI edits: that is
+ * only done by hand, in Preferences. Returns false, with nothing changed, if storage is full.
  */
 export function applyPrefs(storage: PrefsStorage, values: PrefValues): boolean {
   const before = new Map(
     Object.keys(SETTINGS).map((key) => [key, storage.getItem(key)]),
   );
-  const mine = parseCustomCommands(before.get(CUSTOM_COMMANDS_KEY) ?? "") ?? [];
-  const theirs = parseCustomCommands(values[CUSTOM_COMMANDS_KEY] ?? "") ?? [];
-  const ids = new Set(mine.map((command) => command.id));
-  const added = theirs.filter((command) => !ids.has(command.id));
+  const { mine, added } = newCommands(storage, values);
   const write = (entries: Iterable<[string, string | null | undefined]>) => {
     for (const [key, raw] of entries) {
       if (raw == null) storage.removeItem(key);
@@ -174,7 +201,12 @@ export function applyPrefs(storage: PrefsStorage, values: PrefValues): boolean {
   };
   const next = Object.keys(SETTINGS)
     .filter((key) => key !== CUSTOM_COMMANDS_KEY)
-    .map((key): [string, string | undefined] => [key, values[key]]);
+    .map((key): [string, string | null | undefined] => [
+      key,
+      key === APPLY_MODE_KEY && values[key] === "auto"
+        ? before.get(key)
+        : values[key],
+    ]);
   try {
     write(next);
     if (added.length > 0) {
