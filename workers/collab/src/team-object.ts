@@ -1,7 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { randomBytes } from "node:crypto";
 import { TEAM_API, TEAM_ID_PATTERN } from "../../../lib/team/contract";
-import { createContext, createTeam, handleTeamRequest } from "../../../lib/team/server/service";
+import {
+  createContext,
+  createTeam,
+  handleTeamRequest,
+  runTeamJobs,
+} from "../../../lib/team/server/service";
 import type { RoomGateway, RoomResult, Sql, TeamContext } from "../../../lib/team/server/types";
 import { requireRoomSecret } from "./auth";
 import { json, originAllowed } from "./cors";
@@ -11,20 +16,35 @@ import { logEvent } from "./constants";
 export class TeamObject extends DurableObject<Env> {
   private context: TeamContext | null = null;
 
-  async fetch(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-    const teamId = request.headers.get("x-vimtex-team-id") ?? "";
-    this.context ??= createContext({
+  private open(teamId: string): TeamContext {
+    return (this.context ??= createContext({
       teamId,
       sql: durableSql(this.ctx.storage),
       secret: requireRoomSecret(this.env),
       rooms: roomGateway(this.env),
       later: (work) => this.ctx.waitUntil(work.catch(() => {})),
-    });
+      wakeAt: (time) => this.ctx.waitUntil(this.wakeNoLaterThan(time)),
+    }));
+  }
+
+  private async wakeNoLaterThan(time: number): Promise<void> {
+    const set = await this.ctx.storage.getAlarm();
+    if (set === null || set > time) await this.ctx.storage.setAlarm(time);
+  }
+
+  async alarm(): Promise<void> {
+    const row = this.ctx.storage.sql.exec(`SELECT id FROM team`).toArray()[0];
+    if (row) await runTeamJobs(this.open(String(row.id)));
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const teamId = request.headers.get("x-vimtex-team-id") ?? "";
+    const context = this.open(teamId);
     const path = url.pathname.slice(`${TEAM_API}/${teamId}`.length);
     return url.pathname === TEAM_API
-      ? createTeam(this.context, request)
-      : handleTeamRequest(this.context, request, path);
+      ? createTeam(context, request)
+      : handleTeamRequest(context, request, path);
   }
 }
 
@@ -80,8 +100,10 @@ function roomGateway(env: Env): RoomGateway {
     setLinkPolicy: (roomId, teamId, linkPolicy) => send(roomId, { op: "policy", teamId, linkPolicy }),
     newLinks: (roomId, teamId) => send(roomId, { op: "links", teamId }),
     detach: (roomId, teamId) => send(roomId, { op: "detach", teamId }),
-    dropMember: async (roomId, teamId, memberId) => {
-      await send(roomId, { op: "drop", teamId, memberId });
+    dropMember: async (roomId, teamId, memberId, at) => {
+      const result = await send(roomId, { op: "drop", teamId, memberId, at });
+      // Gone or moved on: there is nothing of this team left to close.
+      return result.ok || result.status === 409 || result.status === 410;
     },
   };
 }

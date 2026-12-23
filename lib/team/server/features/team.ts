@@ -2,6 +2,7 @@ import type { AuditEntry, LinkPolicy, TeamInfo, TeamSettings } from "../../contr
 import { isRoomAccess } from "../../policy.ts";
 import { TeamError, text, type Route } from "../http.ts";
 import { findMember } from "../members.ts";
+import type { TeamFeature } from "../types.ts";
 
 const isPolicy = (v: unknown): v is LinkPolicy => v === "off" || v === "view" || v === "edit";
 const isFlag = (v: unknown): v is boolean => typeof v === "boolean";
@@ -15,7 +16,18 @@ const SETTINGS: { [K in keyof TeamSettings]: (value: unknown) => boolean } = {
   defaultRoomAccess: isRoomAccess,
 };
 
-export const teamRoutes: Route[] = [
+const SCHEMA = [
+  [
+    `CREATE TABLE team (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+    `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+    `CREATE TABLE audit (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor_id TEXT,
+      actor_name TEXT NOT NULL, action TEXT NOT NULL, target TEXT, detail TEXT NOT NULL)`,
+    `CREATE INDEX audit_at ON audit(at)`,
+  ],
+];
+
+const routes: Route[] = [
   {
     method: "GET",
     path: /^$/,
@@ -102,3 +114,5 @@ export const teamRoutes: Route[] = [
     },
   },
 ];
+
+export const team: TeamFeature = { name: "team", schema: SCHEMA, routes };

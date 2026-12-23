@@ -80,13 +80,58 @@ export function startSession(ctx: TeamContext, request: Request, memberId: strin
   return sessionCookie(request, ctx.teamId, token, SESSION_TTL_MS);
 }
 
-/** Closes the member's open rooms and refuses passes they still hold. */
+/** A Durable Object may only make so many calls per request; the rest wait for the job. */
+const DROPS_AT_ONCE = 40;
+
+/**
+ * Closes the member's open rooms and refuses passes they still hold. Written
+ * down first, so a room that can't be reached now is told later.
+ */
 export async function dropFromRooms(
   ctx: TeamContext,
   memberId: string,
-  roomIds?: string[],
+  roomId?: string,
 ): Promise<void> {
-  const ids =
-    roomIds ?? ctx.sql.all<{ id: string }>(`SELECT id FROM rooms`).map((r) => r.id);
-  await Promise.all(ids.map((id) => ctx.rooms.dropMember(id, ctx.teamId, memberId)));
+  const at = ctx.now();
+  ctx.sql.transaction(() => {
+    // The next pass is dated after this moment, even within the same millisecond.
+    ctx.sql.run(`UPDATE members SET passes_from = ? WHERE id = ?`, at + 1, memberId);
+    // Only rooms they were given a pass for can have them inside.
+    ctx.sql.run(
+      `INSERT OR REPLACE INTO pending_drops (room_id, member_id, at)
+       SELECT room_id, member_id, ? FROM room_opens WHERE member_id = ? AND (? = '' OR room_id = ?)`,
+      at,
+      memberId,
+      roomId ?? "",
+      roomId ?? "",
+    );
+  });
+  const next = await sendDrops(ctx);
+  if (next !== null) ctx.wakeAt(next);
+}
+
+/** Tells rooms about people who lost access. Also runs as a job until all are told. */
+export async function sendDrops(ctx: TeamContext): Promise<number | null> {
+  const rows = ctx.sql.all<{ room_id: string; member_id: string; at: number }>(
+    `SELECT * FROM pending_drops ORDER BY tries, at LIMIT ?`,
+    DROPS_AT_ONCE,
+  );
+  await Promise.all(
+    rows.map(async (row) => {
+      const done = await ctx.rooms
+        .dropMember(row.room_id, ctx.teamId, row.member_id, row.at)
+        .catch(() => false);
+      ctx.sql.run(
+        done
+          ? `DELETE FROM pending_drops WHERE room_id = ? AND member_id = ? AND at = ?`
+          : `UPDATE pending_drops SET tries = tries + 1 WHERE room_id = ? AND member_id = ? AND at = ?`,
+        row.room_id,
+        row.member_id,
+        row.at,
+      );
+    }),
+  );
+  const left = ctx.sql.all<{ tries: number }>(`SELECT MIN(tries) AS tries FROM pending_drops`)[0]?.tries;
+  if (left == null) return null;
+  return ctx.now() + Math.min(1000 * 2 ** left, 60 * 60 * 1000);
 }

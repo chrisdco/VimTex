@@ -1,5 +1,6 @@
-import type { LinkPolicy, TeamSettings } from "../contract.ts";
-import type { TeamRole } from "../policy.ts";
+import type { AuditEntry, LinkPolicy, TeamSettings } from "../contract.ts";
+import type { TeamAction, TeamRole } from "../policy.ts";
+import type { Route } from "./http.ts";
 
 export type SqlValue = string | number | null | Uint8Array;
 /** The little SQL the team needs; a Durable Object and node:sqlite both fit. */
@@ -30,8 +31,9 @@ export type RoomGateway = {
     roomId: string,
     teamId: string,
   ): Promise<{ ok: true; edit: string } | Exclude<RoomResult, { ok: true }>>;
-  /** Refuses passes issued to the member until now, and closes their sockets. */
-  dropMember(roomId: string, teamId: string, memberId: string): Promise<void>;
+  /** Refuses passes issued to the member up to `at` (the team's clock), and closes their
+   *  sockets. False means the room could not be told and must be asked again. */
+  dropMember(roomId: string, teamId: string, memberId: string, at: number): Promise<boolean>;
 };
 
 export type Actor = {
@@ -40,6 +42,8 @@ export type Actor = {
   role: TeamRole;
   /** Null when the request came with an API token instead of a browser session. */
   sessionId: string | null;
+  /** An API token can do these things and no others, whatever its owner's role. */
+  scopes?: ReadonlySet<TeamAction>;
 };
 
 export type TeamEvent = {
@@ -57,11 +61,24 @@ export type TeamContext = {
   now(): number;
   /** Keeps work going after the response is sent. */
   later(work: Promise<unknown>): void;
-  /** Asks to be woken for jobs no later than this time. */
+  /** Runs the features' jobs no later than this time. */
   wakeAt(time: number): void;
   settings(): TeamSettings;
   /** Writes the audit log. Every change goes through here, once, after it worked. */
   record(actor: Pick<Actor, "id" | "name"> | null, event: TeamEvent): void;
+};
+
+export type TeamFeature = {
+  name: string;
+  /** Lists of SQL statements; each list runs once per team. */
+  schema?: string[][];
+  routes?: Route[];
+  /** Recognises a request that has no browser session, such as an API token. */
+  authenticate?(ctx: TeamContext, request: Request): Actor | null;
+  /** Called after an event is in the log. Must not throw, and must be quick. */
+  onEvent?(ctx: TeamContext, entry: AuditEntry): void;
+  /** Background work. Returns when it next wants to run, or null. */
+  job?(ctx: TeamContext): Promise<number | null>;
 };
 
 export type TeamRequest = {

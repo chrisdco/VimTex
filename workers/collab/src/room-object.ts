@@ -1049,6 +1049,7 @@ export class RoomObject extends DurableObject<Env> {
       edit?: string;
       linkPolicy?: RoomMetaRow["linkPolicy"];
       memberId?: string;
+      at?: number;
     };
     const sql = this.ctx.storage.sql;
     const secret = requireRoomSecret(this.env);
@@ -1084,7 +1085,7 @@ export class RoomObject extends DurableObject<Env> {
     }
     if (body.op === "drop") {
       const memberId = body.memberId ?? "";
-      raisePassFloor(sql, memberId, Date.now(), PASS_TTL_MS);
+      raisePassFloor(sql, memberId, body.at ?? Date.now(), PASS_TTL_MS);
       this.closeWhere((s) => s.memberId === memberId, "team access changed");
       return reply({ ok: true });
     }

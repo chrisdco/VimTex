@@ -7,14 +7,11 @@ import {
 import { can, type TeamRole } from "../policy.ts";
 import { hashSecret, readCookie, TeamError, text, type Reply, type Route } from "./http.ts";
 import { addMember, startSession } from "./members.ts";
-import { peopleRoutes } from "./routes/people.ts";
-import { roomRoutes } from "./routes/rooms.ts";
-import { teamRoutes } from "./routes/team.ts";
+import { FEATURES } from "./features/index.ts";
 import { migrateTeam } from "./schema.ts";
 import type { Actor, RoomGateway, Sql, TeamContext, TeamRequest } from "./types.ts";
 
-/** Add a feature by adding its route list here. */
-const ROUTES: Route[] = [...teamRoutes, ...peopleRoutes, ...roomRoutes];
+const ROUTES: Route[] = FEATURES.flatMap((feature) => feature.routes ?? []);
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_BODY = 64 * 1024;
@@ -31,9 +28,9 @@ export type TeamHost = {
 
 export function createContext(host: TeamHost): TeamContext {
   const { sql } = host;
-  migrateTeam(sql);
+  migrateTeam(sql, FEATURES);
   const now = host.now ?? Date.now;
-  return {
+  const ctx: TeamContext = {
     teamId: host.teamId,
     sql,
     secret: host.secret,
@@ -50,18 +47,45 @@ export function createContext(host: TeamHost): TeamContext {
       return { ...DEFAULT_TEAM_SETTINGS, ...saved } as TeamSettings;
     },
     record(actor, event) {
-      sql.run(
-        `INSERT INTO audit (at, actor_id, actor_name, action, target, detail) VALUES (?, ?, ?, ?, ?, ?)`,
-        now(),
-        actor?.id ?? null,
-        actor?.name ?? "VimTex",
-        event.action,
-        event.target ?? null,
-        JSON.stringify(event.detail ?? {}),
-      );
+      const entry = {
+        at: now(),
+        actorId: actor?.id ?? null,
+        actorName: actor?.name ?? "VimTex",
+        action: event.action,
+        target: event.target ?? null,
+        detail: event.detail ?? {},
+      };
+      const { id } = sql.all<{ id: number }>(
+        `INSERT INTO audit (at, actor_id, actor_name, action, target, detail)
+         VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+        entry.at,
+        entry.actorId,
+        entry.actorName,
+        entry.action,
+        entry.target,
+        JSON.stringify(entry.detail),
+      )[0]!;
+      for (const feature of FEATURES) feature.onEvent?.(ctx, { id, ...entry });
       sql.run(`DELETE FROM audit WHERE at < ?`, now() - TEAM_LIMITS.auditDays * DAY);
     },
   };
+  return ctx;
+}
+
+/** Runs every feature's job and asks to be woken for the earliest next one. */
+export async function runTeamJobs(ctx: TeamContext): Promise<void> {
+  const next: number[] = [];
+  for (const { name, job } of FEATURES) {
+    if (!job) continue;
+    try {
+      const at = await job(ctx);
+      if (at !== null) next.push(at);
+    } catch (err) {
+      console.error(`[vimtex] team job failed: ${name}`, err);
+      next.push(ctx.now() + 5 * 60 * 1000);
+    }
+  }
+  if (next.length > 0) ctx.wakeAt(Math.min(...next));
 }
 
 function respond(reply: Reply): Response {
@@ -80,7 +104,13 @@ function respond(reply: Reply): Response {
 
 function whoIs(ctx: TeamContext, request: Request): Actor | null {
   const token = readCookie(request);
-  if (!token) return null;
+  if (!token) {
+    for (const feature of FEATURES) {
+      const actor = feature.authenticate?.(ctx, request);
+      if (actor) return actor;
+    }
+    return null;
+  }
   const now = ctx.now();
   const row = ctx.sql.all<{
     session_id: string;
@@ -120,6 +150,8 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
 }
 
 function guard(request: Request): void {
+  // A bearer token is never sent by a browser on its own, so it needs no header.
+  if (request.headers.get("authorization")) return;
   if (request.method !== "GET" && !request.headers.get(TEAM_HEADER)) {
     throw new TeamError(403, `The ${TEAM_HEADER} header is missing.`);
   }
@@ -154,6 +186,9 @@ export function handleTeamRequest(
       if (route.can !== "anyone") {
         actor = whoIs(ctx, request);
         if (!actor) throw new TeamError(401, "Sign in to this team first.");
+        if (actor.scopes && (route.can === "member" || !actor.scopes.has(route.can))) {
+          throw new TeamError(403, "This token is not allowed to do that.");
+        }
         if (route.can !== "member" && !can(actor.role, route.can, ctx.settings())) {
           throw new TeamError(403, "Your role in this team can't do that.");
         }

@@ -16,7 +16,7 @@ import {
   type Route,
 } from "../http.ts";
 import { addMember, dropFromRooms, findMember, listMembers, startSession } from "../members.ts";
-import type { TeamContext } from "../types.ts";
+import type { TeamContext, TeamFeature } from "../types.ts";
 
 type InviteRow = {
   id: string;
@@ -67,7 +67,27 @@ async function removeMember(ctx: TeamContext, id: string): Promise<void> {
   await dropFromRooms(ctx, id);
 }
 
-export const peopleRoutes: Route[] = [
+const SCHEMA = [
+  [
+    `CREATE TABLE members (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL,
+      joined_at INTEGER NOT NULL, last_seen_at INTEGER, removed_at INTEGER,
+      passes_from INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE sessions (
+      id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, member_id TEXT NOT NULL,
+      device TEXT NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL)`,
+    `CREATE INDEX sessions_member ON sessions(member_id)`,
+    `CREATE TABLE sign_in_links (
+      token_hash TEXT PRIMARY KEY, member_id TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+    `CREATE TABLE invites (
+      id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, role TEXT NOT NULL,
+      note TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL, max_uses INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0)`,
+  ],
+];
+
+const routes: Route[] = [
   {
     method: "GET",
     path: /^members$/,
@@ -318,3 +338,5 @@ export const peopleRoutes: Route[] = [
     },
   },
 ];
+
+export const people: TeamFeature = { name: "people", schema: SCHEMA, routes };

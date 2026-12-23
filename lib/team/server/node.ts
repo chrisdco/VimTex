@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { PASS_TTL_MS, TEAM_ID_PATTERN, type LinkPolicy } from "../contract.ts";
-import { createContext, createTeam, handleTeamRequest } from "./service.ts";
+import { createContext, createTeam, handleTeamRequest, runTeamJobs } from "./service.ts";
 import type { RoomGateway, Sql, SqlValue, TeamContext } from "./types.ts";
 
 type Meta = {
@@ -91,15 +91,16 @@ const rooms: RoomGateway = {
     sockets.closeRoomSockets(roomId, () => true);
     return links;
   },
-  async dropMember(roomId, teamId, memberId) {
+  async dropMember(roomId, teamId, memberId, at) {
     const { meta } = owned(roomId, teamId);
-    if (!meta) return;
-    const now = Date.now();
-    const recent = Object.entries(meta.passFloor ?? {}).filter(([, at]) => at > now - PASS_TTL_MS);
+    // Gone or moved on: there is nothing of this team left to close.
+    if (!meta) return true;
+    const recent = Object.entries(meta.passFloor ?? {}).filter(([, t]) => t > at - PASS_TTL_MS);
     roomMeta.upsertRoomMeta(roomId, {
-      passFloor: { ...Object.fromEntries(recent), [memberId]: now },
+      passFloor: { ...Object.fromEntries(recent), [memberId]: at },
     });
     sockets.closeRoomSockets(roomId, (s) => s.memberId === memberId);
+    return true;
   },
 };
 
@@ -146,13 +147,26 @@ function contextFor(teamId: string, create: boolean): TeamContext | null {
   const file = path.join(dir, `${teamId}.sqlite`);
   if (!create && !fs.existsSync(file)) return null;
   fs.mkdirSync(dir, { recursive: true });
+  let timer: { at: number; id: NodeJS.Timeout } | null = null;
   const ctx = createContext({
     teamId,
     sql: openTeamDb(file),
     secret: auth.getRoomSecret(),
     rooms,
+    wakeAt(time) {
+      if (timer && timer.at <= time) return;
+      if (timer) clearTimeout(timer.id);
+      const wait = Math.min(Math.max(time - Date.now(), 0), 24 * 60 * 60 * 1000);
+      const id = setTimeout(() => {
+        timer = null;
+        void runTeamJobs(ctx);
+      }, wait);
+      id.unref();
+      timer = { at: time, id };
+    },
   });
   contexts.set(teamId, ctx);
+  if (!create) void runTeamJobs(ctx);
   return ctx;
 }
 

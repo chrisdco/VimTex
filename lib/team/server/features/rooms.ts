@@ -8,8 +8,8 @@ import {
 import { signPass } from "../../pass.ts";
 import { can, isRoomAccess, roomAccessFor, type RoomAccess } from "../../policy.ts";
 import { TeamError, text, type Route } from "../http.ts";
-import { dropFromRooms, findMember, listMembers } from "../members.ts";
-import type { Actor, RoomResult, TeamContext } from "../types.ts";
+import { dropFromRooms, findMember, listMembers, sendDrops } from "../members.ts";
+import type { Actor, RoomResult, TeamContext, TeamFeature } from "../types.ts";
 
 type RoomRow = {
   id: string;
@@ -94,7 +94,25 @@ function managed(ctx: TeamContext, actor: Actor, id: string): RoomRow {
 const ONE = /^rooms\/([a-zA-Z0-9_-]{4,64})$/;
 const under = (name: string) => new RegExp(`^rooms/([a-zA-Z0-9_-]{4,64})/${name}$`);
 
-export const roomRoutes: Route[] = [
+const SCHEMA = [
+  [
+    `CREATE TABLE rooms (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, default_access TEXT NOT NULL,
+      link_policy TEXT NOT NULL, added_by TEXT NOT NULL, added_at INTEGER NOT NULL,
+      opened_at INTEGER)`,
+    `CREATE TABLE room_grants (
+      room_id TEXT NOT NULL, member_id TEXT NOT NULL, access TEXT NOT NULL,
+      PRIMARY KEY (room_id, member_id))`,
+    `CREATE TABLE room_opens (
+      room_id TEXT NOT NULL, member_id TEXT NOT NULL, at INTEGER NOT NULL,
+      PRIMARY KEY (room_id, member_id))`,
+    `CREATE TABLE pending_drops (
+      room_id TEXT NOT NULL, member_id TEXT NOT NULL, at INTEGER NOT NULL,
+      tries INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room_id, member_id))`,
+  ],
+];
+
+const routes: Route[] = [
   {
     method: "GET",
     path: /^rooms$/,
@@ -186,7 +204,7 @@ export const roomRoutes: Route[] = [
         await Promise.all(
           listMembers(ctx)
             .filter((m) => m.role === "member")
-            .map((m) => dropFromRooms(ctx, m.id, [row.id])),
+            .map((m) => dropFromRooms(ctx, m.id, row.id)),
         );
       }
       if (body.grant !== undefined) {
@@ -209,7 +227,7 @@ export const roomRoutes: Route[] = [
           target: row.id,
           detail: { title: row.title, name: member.name, access: grant.access },
         });
-        await dropFromRooms(ctx, member.id, [row.id]);
+        await dropFromRooms(ctx, member.id, row.id);
       }
       return { body: { ok: true } };
     },
@@ -224,7 +242,9 @@ export const roomRoutes: Route[] = [
       const { edit } = must(await ctx.rooms.detach(row.id, ctx.teamId));
       ctx.sql.transaction(() => {
         ctx.sql.run(`DELETE FROM rooms WHERE id = ?`, row.id);
-        ctx.sql.run(`DELETE FROM room_grants WHERE room_id = ?`, row.id);
+        for (const table of ["room_grants", "room_opens", "pending_drops"]) {
+          ctx.sql.run(`DELETE FROM ${table} WHERE room_id = ?`, row.id);
+        }
       });
       ctx.record(actor, { action: "room.removed", target: row.id, detail: { title: row.title } });
       return { body: { roomId: row.id, edit } };
@@ -237,8 +257,19 @@ export const roomRoutes: Route[] = [
     run({ ctx, params }, actor) {
       const { row, access } = findRoom(ctx, actor, params[0]!);
       const now = ctx.now();
+      const { passes_from } = ctx.sql.all<{ passes_from: number }>(
+        `SELECT passes_from FROM members WHERE id = ?`,
+        actor.id,
+      )[0]!;
+      const issued = Math.max(now, passes_from);
+      ctx.sql.run(
+        `INSERT OR REPLACE INTO room_opens (room_id, member_id, at) VALUES (?, ?, ?)`,
+        row.id,
+        actor.id,
+        now,
+      );
       const pass = signPass(
-        { t: ctx.teamId, r: row.id, m: actor.id, n: actor.name, a: access, i: now, e: now + PASS_TTL_MS },
+        { t: ctx.teamId, r: row.id, m: actor.id, n: actor.name, a: access, i: issued, e: now + PASS_TTL_MS },
         ctx.secret,
       );
       if (now - (row.opened_at ?? 0) > PASS_TTL_MS) {
@@ -261,3 +292,5 @@ export const roomRoutes: Route[] = [
     },
   },
 ];
+
+export const rooms: TeamFeature = { name: "rooms", schema: SCHEMA, routes, job: sendDrops };
