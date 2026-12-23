@@ -81,11 +81,11 @@ function rank(role: TeamRole): number {
 
 /**
  * Whether someone may give a role, or change or remove a person who has it.
- * Nobody can hand out more than they hold, and only owners touch owners.
+ * Nobody can hand out more than they hold, and only owners touch owners and admins.
  */
 export function canAssign(actor: TeamRole, role: TeamRole): boolean {
   if (actor === "owner") return true;
-  if (actor === "admin") return role !== "owner";
+  if (actor === "admin") return rank(role) > rank("admin");
   return actor === "member" && rank(role) >= rank("member");
 }
 
