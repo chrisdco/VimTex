@@ -10,13 +10,14 @@ import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
+import { smokeConnect } from "./smoke-connect.mjs";
 import { MAX_READERS } from "../workers/collab/src/constants.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vimtex-smoke-"));
 const APP_ORIGIN = "https://vimtex.example";
-const CONFIGURED_PORT = 8797;
-const UNCONFIGURED_PORT = 8798;
+const CONFIGURED_PORT = Number(process.env.SMOKE_PORT ?? 8797);
+const UNCONFIGURED_PORT = CONFIGURED_PORT + 1;
 const SECRETS = "ROOM_SECRET=smoke-room-secret\nAI_ADMISSION_SECRET=smoke-admit\n";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -151,7 +152,7 @@ async function waitFor(read, expected, label) {
 }
 
 async function run() {
-  startWorker(CONFIGURED_PORT, "configured", `${SECRETS}ALLOWED_ORIGINS=${APP_ORIGIN}\n`);
+  startWorker(CONFIGURED_PORT, "configured", `${SECRETS}ALLOWED_ORIGINS=${APP_ORIGIN}\nTEAM_WEBHOOKS_ALLOW_LOCAL=1\n`);
   startWorker(UNCONFIGURED_PORT, "unconfigured", SECRETS);
 
   const configured = await health(CONFIGURED_PORT);
@@ -347,9 +348,15 @@ async function runTeam() {
   b.close();
 }
 
+async function runConnect() {
+  while (procs.length === 0) await sleep(50);
+  await health(CONFIGURED_PORT);
+  await smokeConnect(`http://127.0.0.1:${CONFIGURED_PORT}`);
+}
+
 let exitCode = 0;
 try {
-  await Promise.all([run(), runTeam()]);
+  await Promise.all([run(), runTeam(), runConnect()]);
   console.log("smoke:cf passed");
 } catch (error) {
   exitCode = 1;
