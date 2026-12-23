@@ -2,14 +2,18 @@ import {
   Decoration,
   type DecorationSet,
   EditorView,
+  ViewPlugin,
   WidgetType,
 } from "@codemirror/view";
 import {
   type EditorState,
+  type Extension,
   RangeSetBuilder,
+  StateEffect,
   StateField,
 } from "@codemirror/state";
 import { findMathAtCursor, parseNote, renderMathToHtml } from "./render-note";
+import { subscribeSharedMacros } from "./shared-macros";
 
 class MathWidget extends WidgetType {
   constructor(
@@ -96,16 +100,25 @@ function buildDecorations(state: EditorState): DecorationSet {
   return builder.finish();
 }
 
+const macrosChanged = StateEffect.define<null>();
+
+/** Draws the equations again when the shared macros change. */
+const followSharedMacros = ViewPlugin.define((view) => ({
+  destroy: subscribeSharedMacros(() => view.dispatch({ effects: macrosChanged.of(null) })),
+}));
+
 /**
  * Live/Realtime math widgets. StateField (not ViewPlugin) so multi-line
  * display `\[...\]` can use block decorations without crashing CM/Yjs updates.
  */
-export const mathInlineWidgets = StateField.define<DecorationSet>({
+const mathWidgetField = StateField.define<DecorationSet>({
   create(state) {
     return buildDecorations(state);
   },
   update(deco, tr) {
-    if (tr.docChanged) return buildDecorations(tr.state);
+    if (tr.docChanged || tr.effects.some((e) => e.is(macrosChanged))) {
+      return buildDecorations(tr.state);
+    }
     if (tr.selection) {
       // Moving the caret only matters when it enters or leaves an equation.
       const text = tr.state.doc.toString();
@@ -117,3 +130,5 @@ export const mathInlineWidgets = StateField.define<DecorationSet>({
   },
   provide: (field) => EditorView.decorations.from(field),
 });
+
+export const mathInlineWidgets: Extension = [mathWidgetField, followSharedMacros];

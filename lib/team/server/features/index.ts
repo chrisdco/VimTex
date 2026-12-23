@@ -4,6 +4,7 @@ import { linkRules } from "./link-rules.ts";
 import { passkeys } from "./passkeys.ts";
 import { deletion } from "./deletion.ts";
 import { exporting } from "./export.ts";
+import { library } from "./library.ts";
 import { people } from "./people.ts";
 import { retention } from "./retention.ts";
 import { rooms } from "./rooms.ts";
@@ -24,6 +25,7 @@ export const FEATURES: TeamFeature[] = [
   team,
   people,
   rooms,
+  library,
   guests,
   linkRules,
   tokens,

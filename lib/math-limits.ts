@@ -38,7 +38,8 @@ export function spendMacroTime(ms: number): void {
 }
 
 type Token = { text: string };
-type Expansion = {
+/** A macro as KaTeX keeps it once it has read the definition. */
+export type Expansion = {
   /** Last token first, as KaTeX keeps them. */
   tokens: Token[];
   numArgs: number;
@@ -76,11 +77,19 @@ function substitute(tokens: Token[], args: Token[][]): Token[] | null {
   return parts.reverse().flat();
 }
 
-/** Fresh `macros` option for one KaTeX call; do not share between equations. */
-export function budgetedMacros(): Record<string, string> {
+/**
+ * Fresh `macros` option for one KaTeX call; do not share between equations.
+ * `known` are macros the equation may use without defining them, by name with
+ * the backslash. They draw on the same budget. `onSpend` hears of every use.
+ */
+export function budgetedMacros(
+  known: Record<string, Expansion> = {},
+  onSpend: (count: number) => void = () => {},
+): Record<string, string> {
   let left = MAX_MACRO_TOKENS;
   const spend = (count: number) => {
     left -= count;
+    onSpend(count);
     if (left < 0) throw new Error(TOO_LONG);
   };
 
@@ -104,7 +113,10 @@ export function budgetedMacros(): Record<string, string> {
     return { tokens, numArgs: 0 };
   };
 
-  return new Proxy({} as Record<string, unknown>, {
+  const start = Object.fromEntries(
+    Object.entries(known).map(([name, macro]) => [name, guard(macro)]),
+  );
+  return new Proxy(start as Record<string, unknown>, {
     set(target, name, value: unknown) {
       if (isExpansion(value) && !value.unexpandable) {
         spend(value.tokens.length);

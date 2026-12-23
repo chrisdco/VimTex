@@ -31,6 +31,7 @@ import { CommentSelectionButton } from "@/components/comments/CommentSelectionBu
 import { NoteImportHost } from "@/components/NoteImportHost";
 import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
 import { RoomAutosnapHost } from "@/components/RoomAutosnapHost";
+import { TeamLibraryHost } from "@/components/team/TeamLibraryHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
 import { RoomAccessDenied } from "@/components/RoomAccessDenied";
 import { TeamRoomRefused } from "@/components/team/TeamRoomRefused";
@@ -633,6 +634,7 @@ export function ForgeShell({
     <AiReviewProvider>
     <NoteImportHost />
     <CommentsHost panelOpen={commentsOpen} onOpenPanel={openCommentsPanel} />
+    <TeamLibraryHost teamId={teamId} note={note} />
     <RoomAutosnapHost
       roomId={roomId}
       readOnly={readOnly}

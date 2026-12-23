@@ -1,5 +1,6 @@
 /** Asks for a team page by page and puts it in one zip. Runs in the browser. */
 import { toMarkdownMathFile, wrapAsOverleafDocument } from "../export.ts";
+import { macrosInNote, macroSet, type Macro } from "../macros.ts";
 import type { AuditEntry } from "./contract.ts";
 import type { ExportedRoom, ExportPage, ExportStart } from "./data.ts";
 import { ZipWriter } from "./zip.ts";
@@ -24,6 +25,8 @@ function readme(team: string, at: Date, format: NoteFormat, rooms: (ExportedRoom
     "trash/         rooms that are in the team's trash",
     "rooms.json     every room, its file here, and a list of its saved versions",
     "people.json    names and roles",
+    "macros.json    the team's shared macros; notes above already include the ones they use",
+    "templates.json the team's templates",
     "team.json      the team's name and settings",
     "activity.json  the activity log, newest first",
     "",
@@ -54,6 +57,7 @@ export async function exportTeam(
   at = new Date(),
 ): Promise<{ file: Blob; rooms: number; missing: number }> {
   const start = await call<ExportStart>("/export", "POST");
+  const teamMacros = macroSet((start.files["macros.json"] ?? []) as Macro[]);
   const zip = new ZipWriter();
   const names = new Set<string>();
   const rooms: (ExportedRoom & { file: string | null })[] = [];
@@ -71,7 +75,10 @@ export async function exportTeam(
           file = `${base}${n > 1 ? ` ${n}` : ""}.${format}`;
         }
         names.add(file.toLowerCase());
-        zip.add(file, format === "tex" ? wrapAsOverleafDocument(room.text) : toMarkdownMathFile(room.text), at);
+        // As in the editor: what a note defines itself wins over the team's macros.
+        const macros = new Map([...teamMacros, ...macroSet(macrosInNote(room.text))]);
+        const write = format === "tex" ? wrapAsOverleafDocument : toMarkdownMathFile;
+        zip.add(file, write(room.text, macros), at);
       }
       // The text has its own file; keeping it here too would hold every note twice.
       rooms.push({ ...room, text: null, file });

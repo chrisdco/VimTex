@@ -8,6 +8,7 @@ import { SidePanelHeader } from "@/components/SidePanelHeader";
 import { useWorkspace } from "@/components/workspace/WorkspaceContext";
 import { attachEquationCopyBar } from "@/lib/equation-copy-bar";
 import { renderNoteBlocks } from "@/lib/render-note";
+import { useSharedMacros } from "@/lib/use-shared-macros";
 
 const CommentsPreview = dynamic(
   () => import("@/components/comments/CommentsPreview").then((m) => m.CommentsPreview),
@@ -55,6 +56,7 @@ export function LatexPreview({ note, debounceMs = 75 }: LatexPreviewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const shown = useRef<string[] | null>(null);
   const hasComments = useHasComments(useWorkspace());
+  const macros = useSharedMacros();
 
   useEffect(() => {
     const update = () => {
@@ -70,7 +72,7 @@ export function LatexPreview({ note, debounceMs = 75 }: LatexPreviewProps) {
     }
     const id = window.setTimeout(update, debounceMs);
     return () => window.clearTimeout(id);
-  }, [note, debounceMs]);
+  }, [note, debounceMs, macros]);
 
   useEffect(() => {
     const container = scrollRef.current;

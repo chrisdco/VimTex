@@ -1,6 +1,16 @@
 import { deriveDocumentTitle } from "./document-title.ts";
 import { vimtexToMarkdownDollars } from "./math-delimiters.ts";
-import { parseNote, renderNoteToHtml } from "./render-note.ts";
+import {
+  definitionOf,
+  expandMacros,
+  macrosUsed,
+  namesDefinedIn,
+  withoutMacroBlock,
+  type Macro,
+  type MacroSet,
+} from "./macros.ts";
+import { equationsOf, isBuiltInCommand, parseNote, renderNoteToHtml } from "./render-note.ts";
+import { sharedMacros } from "./shared-macros.ts";
 
 export const PRINT_ROOT_ID = "vt-print-root";
 
@@ -104,10 +114,22 @@ export function noteToOverleafBody(note: string): string {
   return out;
 }
 
+/** Works whether or not LaTeX, or a package, already has a command of that name. */
+function preambleLine(macro: Macro): string {
+  const line = definitionOf(macro);
+  return isBuiltInCommand(macro.name)
+    ? `\\providecommand{\\${macro.name}}{}${line.replace("\\newcommand", "\\renewcommand")}`
+    : line;
+}
+
 /** Minimal article wrapper so Overleaf / pdfLaTeX can compile a fragment. */
-export function wrapAsOverleafDocument(note: string): string {
-  const raw = note.replace(/\s+$/, "\n");
+export function wrapAsOverleafDocument(note: string, macros = sharedMacros()): string {
+  const used = macrosUsed(equationsOf(note), macros).map(preambleLine);
+  const raw = (used.length > 0 ? withoutMacroBlock(note) : note).replace(/\s+$/, "\n");
   if (HAS_DOCUMENT_ENV.test(raw)) {
+    if (used.length > 0) {
+      return raw.replace(HAS_DOCUMENT_ENV, (begin) => `${used.join("\n")}\n${begin}`);
+    }
     return raw.endsWith("\n") ? raw : `${raw}\n`;
   }
   const body = noteToOverleafBody(raw).replace(/\s+$/, "");
@@ -115,6 +137,7 @@ export function wrapAsOverleafDocument(note: string): string {
     "\\documentclass{article}",
     "\\usepackage[T1]{fontenc}",
     "\\usepackage{amsmath,amssymb}",
+    ...used,
     "\\begin{document}",
     body,
     "\\end{document}",
@@ -122,9 +145,26 @@ export function wrapAsOverleafDocument(note: string): string {
   ].join("\n");
 }
 
+/** The note with shared macros written out, since other apps don't know them. */
+function withMacrosWrittenOut(note: string, macros: MacroSet): string {
+  if (macros.size === 0) return note;
+  let out = "";
+  let cursor = 0;
+  for (const seg of parseNote(note)) {
+    if (seg.type !== "math" || macrosUsed([seg.content], macros).length === 0) continue;
+    const own = namesDefinedIn(seg.content);
+    const known = new Map([...macros].filter(([name]) => !own.has(name)));
+    const tex = expandMacros(seg.content, known);
+    if (tex === null) continue;
+    out += note.slice(cursor, seg.from) + (seg.display ? `\\[${tex}\\]` : `\\(${tex}\\)`);
+    cursor = seg.to;
+  }
+  return withoutMacroBlock(out + note.slice(cursor));
+}
+
 /** Obsidian / GitHub / Jupyter: `$` / `$$` instead of `\\(` / `\\[`. */
-export function toMarkdownMathFile(note: string): string {
-  const converted = vimtexToMarkdownDollars(note);
+export function toMarkdownMathFile(note: string, macros = sharedMacros()): string {
+  const converted = vimtexToMarkdownDollars(withMacrosWrittenOut(note, macros));
   return converted.endsWith("\n") ? converted : `${converted}\n`;
 }
 

@@ -19,6 +19,7 @@ import {
   ensureRoomCapabilities,
   resolveEditSecret,
 } from "@/lib/room-auth";
+import { WriteMacrosItem } from "@/components/team/WriteMacrosItem";
 import { writeRoomToLocation } from "@/lib/collab";
 import { notify } from "@/lib/toasts";
 
@@ -307,6 +308,7 @@ export function ShareRoom({
               Move to a team…
             </button>
           ) : null}
+          <WriteMacrosItem onDone={() => setMenuOpen(false)} />
           {onOpenSettings ? (
             <button
               type="button"

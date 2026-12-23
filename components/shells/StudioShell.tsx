@@ -26,6 +26,7 @@ import { StudioStatusBar } from "@/components/studio/StudioStatusBar";
 import { ShareRoom } from "@/components/ShareRoom";
 import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
 import { RoomAutosnapHost } from "@/components/RoomAutosnapHost";
+import { TeamLibraryHost } from "@/components/team/TeamLibraryHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
 import { RoomAccessDenied } from "@/components/RoomAccessDenied";
 import { TeamRoomRefused } from "@/components/team/TeamRoomRefused";
@@ -554,6 +555,7 @@ export function StudioShell({
     <WorkspaceProvider value={workspace}>
     <AiReviewProvider>
     <NoteImportHost />
+    <TeamLibraryHost teamId={teamId} note={note} />
     <RoomAutosnapHost
       roomId={roomId}
       readOnly={readOnly}

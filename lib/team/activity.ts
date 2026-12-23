@@ -84,6 +84,11 @@ const SENTENCES: Record<string, (d: Detail, entry: AuditEntry) => string> = {
     d.required
       ? `made everyone except owners sign in with ${str(d.service)}`
       : `made signing in with ${str(d.service)} optional`,
+  "library.macros_changed": (d) => `changed the shared macros${macroNames(d)}`,
+  "library.macros_restored": (d) => `went back to version ${str(d.restored)} of the shared macros`,
+  "library.template_added": (d) => `added the template ${quote(d.title)}`,
+  "library.template_changed": (d) => `changed the template ${quote(d.title)}`,
+  "library.template_removed": (d) => `removed the template ${quote(d.title)}`,
   "token.created": (d) => `made the API token ${quote(d.name)}`,
   "token.revoked": (d) => `revoked the API token ${quote(d.name)}`,
   "passkey.added": (d) => `added the passkey ${quote(d.name)}`,
@@ -96,6 +101,13 @@ const SENTENCES: Record<string, (d: Detail, entry: AuditEntry) => string> = {
   "room.opened_by_role": (d) =>
     `opened ${quote(d.title)} as ${role(d.role)}. It is not shared with them by name`,
 };
+
+function macroNames(d: Detail): string {
+  const names = [d.added, d.changed, d.removed].flat().map(str).filter(Boolean);
+  if (names.length === 0) return "";
+  const more = names.length > 5 ? ` and ${names.length - 5} more` : "";
+  return `: ${names.slice(0, 5).map((n) => `\\${n}`).join(", ")}${more}`;
+}
 
 function noted(d: Detail): string {
   return str(d.note) ? `, called ${quote(d.note)}` : "";
@@ -129,6 +141,7 @@ const KINDS: Record<string, string> = {
   member: "People",
   invite: "Invites",
   room: "Rooms",
+  library: "Library",
   token: "API tokens",
   webhook: "Webhooks",
   sso: "Company sign-in",

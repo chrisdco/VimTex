@@ -10,6 +10,7 @@ import {
   renderNoteDiagnostics,
   type MathDiagnostic,
 } from "@/lib/render-note";
+import { useSharedMacros } from "@/lib/use-shared-macros";
 
 type StudioDiagnosticsBarProps = {
   note: string;
@@ -27,7 +28,9 @@ export function StudioDiagnosticsBar({
   canFix = false,
   onRun,
 }: StudioDiagnosticsBarProps) {
-  const diagnostics = useMemo(() => renderNoteDiagnostics(note), [note]);
+  const macros = useSharedMacros();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- drawn again when a macro changes
+  const diagnostics = useMemo(() => renderNoteDiagnostics(note), [note, macros]);
   if (diagnostics.length === 0) return null;
 
   const showAi = canExplain || canFix;
