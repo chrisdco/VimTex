@@ -7,6 +7,7 @@ import {
   statusDotClass,
 } from "@/lib/status-labels";
 import { formatShortcut, ShortcutHint } from "@/components/ShortcutHint";
+import { LivePeople } from "@/components/live/LivePeople";
 import { PeerChips } from "@/components/presence/PeerChips";
 import type { CollabStatus, PeerInfo, VimMode } from "@/lib/types";
 
@@ -94,12 +95,15 @@ export function StatusBar({
         <span className={statusDotClass(collabStatus)} aria-hidden />
         <span className="vt-footer__status-label">{statusLabel}</span>
         {collabStatus === "connected" ? (
-          <PeerChips
-            peers={peers}
-            selfClientId={selfClientId}
-            max={3}
-            size={18}
-          />
+          <>
+            <PeerChips
+              peers={peers}
+              selfClientId={selfClientId}
+              max={3}
+              size={18}
+            />
+            <LivePeople peers={peers} selfClientId={selfClientId} />
+          </>
         ) : null}
       </div>
     </footer>

@@ -24,7 +24,7 @@ export const CAPABILITY_QUERY_KEYS = {
   auth: "auth",
 } as const;
 
-export const AWARENESS_FIELDS = ["user", "typing"] as const;
+export const AWARENESS_FIELDS = ["user", "typing", "live"] as const;
 
 export const ROOM_TTL_PRESETS = [
   "never",

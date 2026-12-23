@@ -1,6 +1,6 @@
 import { exportAsMd, exportAsPdf, exportAsTex } from "./export";
 import { copyVimtexSourceToClipboard } from "./copy-note";
-import { openNoteImport } from "./ui-events";
+import { openNoteImport, runLiveAction } from "./ui-events";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
 import type { EditorMode } from "./editor-mode";
 import type { NewRoomOptions, ViewMode } from "./types";
@@ -107,6 +107,26 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
       icon: "link",
       run: () => void copyRoomLink(),
     });
+    list.push(
+      {
+        id: "live-present",
+        label: "Ask everyone to follow me",
+        keywords: "present presenter follow lead tutor teach live people",
+        hint: "Live",
+        group: "Room",
+        icon: "eye",
+        run: () => runLiveAction("present"),
+      },
+      {
+        id: "live-point",
+        label: "Point at an equation",
+        keywords: "pointer highlight show laser live people",
+        hint: "Live",
+        group: "Room",
+        icon: "eye",
+        run: () => runLiveAction("point"),
+      },
+    );
   }
   list.push({
     id: "new-sheet",

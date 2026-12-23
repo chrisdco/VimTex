@@ -98,6 +98,11 @@ import type {
   VimMode,
 } from "@/lib/types";
 
+const LiveFollow = dynamic(
+  () => import("@/components/live/LiveFollow").then((m) => m.LiveFollow),
+  { ssr: false },
+);
+
 const VimEditor = dynamic(
   () => import("@/components/VimEditor").then((m) => m.VimEditor),
   {
@@ -619,6 +624,7 @@ export function ForgeShell({
       />
 
       <ReconnectBanner status={collabStatus} localBuffer />
+      <LiveFollow />
 
       <div className="vt-workspace flex min-h-0 min-w-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">

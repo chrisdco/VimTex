@@ -29,6 +29,22 @@ test("removed ids are dropped", () => {
   assert.deepEqual(nextAwarenessIds([7, 8], true, [], [7]), [8]);
 });
 
+test("a view-only guest's follow state reaches the room unchanged", () => {
+  const client = new awarenessProtocol.Awareness(new Y.Doc());
+  const live = { at: { i: [5, 9], k: 1 }, f: 5 };
+  client.setLocalState({ user: { name: "Guest" }, live });
+  const room = createRoomAwareness();
+  handleIncoming(
+    () => assert.fail("following must not load the note"),
+    room,
+    encodeAwarenessUpdate(client, [client.clientID]),
+    "view",
+    {},
+  );
+  assert.deepEqual(room.getStates().get(client.clientID).live, live);
+  client.destroy();
+});
+
 test("a cursor renewal names its sender and never loads the note", () => {
   const client = new awarenessProtocol.Awareness(new Y.Doc());
   client.setLocalState({ user: { name: "A" } });
