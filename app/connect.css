@@ -113,7 +113,8 @@
 }
 
 .vt-embed__status[data-phase="live"]::before,
-.vt-embed__status[data-phase="offline"]::before {
+.vt-embed__status[data-phase="offline"]::before,
+.vt-embed__status[data-phase="full"]::before {
   content: "";
   display: inline-block;
   width: 7px;
@@ -124,7 +125,7 @@
   vertical-align: 1px;
 }
 
-.vt-embed__status[data-phase="offline"]::before {
+.vt-embed__status:is([data-phase="offline"], [data-phase="full"])::before {
   background: var(--warning);
 }
 

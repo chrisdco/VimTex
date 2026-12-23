@@ -20,7 +20,6 @@ import {
   CLOSE_POLICY,
   CLOSE_RATE,
   CLOSE_TOO_LARGE,
-  MAX_CONNECTIONS,
   MAX_MESSAGE_BYTES,
   MAX_SNAPSHOT_BYTES,
   MAX_YJS_STATE_BYTES,
@@ -32,6 +31,7 @@ import {
   logEvent,
 } from "./constants";
 import { json } from "./cors";
+import { hasPlace } from "./places";
 import {
   deleteAllSnapshots,
   deleteSnapshot,
@@ -415,14 +415,14 @@ export class RoomObject extends DurableObject<Env> {
       return json(this.env, request, { error: auth.error }, auth.status === 410 ? 410 : 401);
     }
     const sockets = this.ctx.getWebSockets();
-    if (sockets.length >= MAX_CONNECTIONS) {
+    const role: SocketRole =
+      auth.role === "view" ? "view" : auth.role === "edit" ? "edit" : "legacy";
+    if (!hasPlace(role, sockets)) {
       return json(this.env, request, { error: "Room is full." }, 503);
     }
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    const role: SocketRole =
-      auth.role === "view" ? "view" : auth.role === "edit" ? "edit" : "legacy";
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ role, awarenessIds: [] } satisfies SocketAttachment);
     const doc = this.ensureDoc();
@@ -738,6 +738,8 @@ export class RoomObject extends DurableObject<Env> {
         snapshots: listSnapshots(this.ctx.storage.sql).map((s) =>
           this.snapshotJson(roomId, s),
         ),
+        // A browser cannot see why a socket was refused; embeds ask here.
+        readersFull: !hasPlace("view", this.ctx.getWebSockets()),
       });
     }
     const page = querySnapshots(this.ctx.storage.sql, {

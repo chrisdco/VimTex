@@ -2,6 +2,7 @@
 // rooms over HTTP and WebSockets. Nothing here touches a Cloudflare account.
 import assert from "node:assert/strict";
 import { execSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
+import { MAX_READERS } from "../workers/collab/src/constants.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vimtex-smoke-"));
@@ -219,6 +221,34 @@ async function run() {
   await sleep(1000);
   assert.equal(a.text.toString(), "hello from A", "viewer writes are dropped");
   viewer.close();
+
+  // An audience fills its own places and never an editor's.
+  await waitFor(() => viewer.provider.wsconnected, false, "viewer left");
+  const readersFull = async () =>
+    (await (await fetch(`${api}/snapshots`, { headers: { "x-vimtex-view": viewToken } })).json())
+      .readersFull;
+  assert.equal(await readersFull(), false, "reader places are free");
+  const readers = [];
+  for (let i = 0; i < MAX_READERS; i += 1) {
+    const ws = new WebSocket(`ws://127.0.0.1:${CONFIGURED_PORT}/${room}?view=${viewToken}`, {
+      origin: APP_ORIGIN,
+    });
+    await once(ws, "open");
+    readers.push(ws);
+  }
+  assert.equal(await readersFull(), true, "reader places are taken");
+  assert.equal(await upgrade(CONFIGURED_PORT, room, { view: viewToken }, APP_ORIGIN), 503, "one reader too many");
+  assert.equal(
+    await upgrade(CONFIGURED_PORT, room, { view: viewToken, edit: "nope" }, APP_ORIGIN),
+    503,
+    "claiming edit does not take an editor place",
+  );
+  assert.equal(await upgrade(CONFIGURED_PORT, room, { edit }, APP_ORIGIN), 101, "an editor still gets in");
+  assert.equal(await readersFull(), true, "an editor leaving frees no reader place");
+  readers.pop().close();
+  await sleep(500);
+  assert.equal(await upgrade(CONFIGURED_PORT, room, { view: viewToken }, APP_ORIGIN), 101, "a freed reader place");
+  for (const ws of readers) ws.close();
 
   assert.equal(await upgrade(CONFIGURED_PORT, room, {}, APP_ORIGIN), 401, "no credentials");
   const unclaimed = `open${Date.now().toString(16)}`;
