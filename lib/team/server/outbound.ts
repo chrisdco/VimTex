@@ -6,7 +6,7 @@ export const POST_TIMEOUT_MS = 10_000;
 export const PRIVATE_ADDRESS = "PRIVATE_ADDRESS";
 
 /** Names that only mean something inside a network. */
-const INSIDE = /(^|\.)(localhost|local|localdomain|internal|intranet|lan|home|corp|home\.arpa)$/;
+export const INSIDE = /(^|\.)(localhost|local|localdomain|internal|intranet|lan|home|corp|arpa)$/;
 
 /**
  * A public https address, or an error that says why not. IP addresses are

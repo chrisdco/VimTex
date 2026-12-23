@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { PASS_TTL_MS, TEAM_ID_PATTERN, type LinkPolicy } from "../contract.ts";
 import { postFromNode } from "./outbound-node.ts";
+import { splitList } from "./fetch-json.ts";
+import { nodeWeb } from "./node-web.ts";
 import { createContext, createTeam, handleTeamRequest, runTeamJobs } from "./service.ts";
 import type { RoomGateway, Sql, SqlValue, TeamContext } from "./types.ts";
 
@@ -176,6 +178,7 @@ function contextFor(teamId: string, create: boolean): TeamContext | null {
     secret: auth.getRoomSecret(),
     rooms,
     outbound: { local: process.env.TEAM_WEBHOOKS_ALLOW_LOCAL === "1", post: postFromNode },
+    web: nodeWeb(splitList(process.env.TEAM_SSO_HOSTS)),
     wakeAt(time) {
       if (timer && timer.at <= time) return;
       if (timer) clearTimeout(timer.id);
@@ -207,5 +210,5 @@ export async function teamRequest(request: Request, parts: string[]): Promise<Re
   const [teamId, ...rest] = parts;
   const ctx = TEAM_ID_PATTERN.test(teamId!) ? contextFor(teamId!, false) : null;
   if (!ctx) return no(404, "There is no such team.");
-  return handleTeamRequest(ctx, request, rest.map(encodeURIComponent).join("/"));
+  return handleTeamRequest(ctx, request, rest.map(encodeURIComponent).join("/"), origin);
 }

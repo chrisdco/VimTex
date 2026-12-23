@@ -11,6 +11,8 @@ interface Env {
   TEAM_WEBHOOKS_ALLOW_LOCAL?: string;
   TURNSTILE_SECRET_KEY?: string;
   ALLOWED_ORIGINS?: string;
+  /** Sign-in services on private or plain-http addresses, for local tests. */
+  TEAM_SSO_HOSTS?: string;
   TTL_NEVER_ALLOWED: string;
   DEFAULT_TTL_MS: string;
   WORKER_VERSION?: string;

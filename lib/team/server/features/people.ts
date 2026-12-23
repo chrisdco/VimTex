@@ -17,6 +17,7 @@ import {
 } from "../http.ts";
 import { endDate } from "./guests.ts";
 import { addMember, dropFromRooms, findMember, listMembers, startSession } from "../members.ts";
+import { countGuess } from "../proofs.ts";
 import type { TeamContext, TeamFeature } from "../types.ts";
 
 type InviteRow = {
@@ -268,6 +269,7 @@ const routes: Route[] = [
     run({ request, ctx, body }) {
       const token = String(body.token ?? "");
       const invite = openInvites(ctx, "token_hash = ?", hashSecret(token))[0];
+      countGuess(ctx, "invite", Boolean(invite));
       if (!invite) throw new TeamError(404, whyClosed(ctx, token));
       const team = ctx.sql.all<{ name: string }>(`SELECT name FROM team`)[0]!;
       // Without a name this only shows what the invite is for.
@@ -320,10 +322,17 @@ const routes: Route[] = [
     method: "DELETE",
     path: /^sessions\/(\w+)$/,
     can: "member",
-    run({ request, ctx, params }, actor) {
+    async run({ request, ctx, params }, actor) {
       const id = params[0] === "current" ? (actor.sessionId ?? "") : params[0]!;
-      ctx.sql.run(`DELETE FROM sessions WHERE id = ? AND member_id = ?`, id, actor.id);
-      ctx.record(actor, { action: "session.ended", target: actor.id });
+      const ended = ctx.sql.all<{ device: string }>(
+        `DELETE FROM sessions WHERE id = ? AND member_id = ? RETURNING device`,
+        id,
+        actor.id,
+      )[0];
+      if (!ended) throw new TeamError(404, "That device is already signed out.");
+      ctx.record(actor, { action: "session.ended", target: actor.id, detail: { device: ended.device } });
+      // Closes rooms open on that device. Other devices come back by themselves with a new pass.
+      await dropFromRooms(ctx, actor.id);
       return {
         body: { ok: true },
         headers:
@@ -331,6 +340,28 @@ const routes: Route[] = [
             ? { "set-cookie": sessionCookie(request, ctx.teamId, "", 0) }
             : {},
       };
+    },
+  },
+  {
+    // Your own: every device but this one. Someone else's: all of them.
+    method: "DELETE",
+    path: /^members\/(\w+)\/sessions$/,
+    can: "member",
+    async run({ ctx, params }, actor) {
+      const member = findMember(ctx, params[0]!);
+      if (!member) throw new TeamError(404, "That person is not in this team.");
+      const self = member.id === actor.id;
+      if (!self && !(can(actor.role, "member.manage") && canAssign(actor.role, member.role))) {
+        throw new TeamError(403, "Your role can't sign this person out.");
+      }
+      const ended = ctx.sql.all(
+        `DELETE FROM sessions WHERE member_id = ? AND id <> ? RETURNING id`,
+        member.id,
+        actor.sessionId ?? "",
+      ).length;
+      ctx.record(actor, { action: "session.ended", target: member.id, detail: { name: member.name, devices: ended } });
+      await dropFromRooms(ctx, member.id);
+      return { body: { ended } };
     },
   },
   {
@@ -370,6 +401,7 @@ const routes: Route[] = [
         ctx.now(),
       )[0];
       const member = row && findMember(ctx, row.member_id);
+      countGuess(ctx, "sign-in link", Boolean(member));
       if (!member) throw new TeamError(404, "This sign-in link has been used or has expired.");
       ctx.sql.run(`DELETE FROM sign_in_links WHERE token_hash = ?`, hash);
       ctx.record(member, { action: "member.signed_in", target: member.id, detail: { with: "link" } });

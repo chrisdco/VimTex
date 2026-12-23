@@ -1,8 +1,11 @@
 import type { TeamFeature } from "../types.ts";
 import { guests } from "./guests.ts";
 import { linkRules } from "./link-rules.ts";
+import { passkeys } from "./passkeys.ts";
 import { people } from "./people.ts";
 import { rooms } from "./rooms.ts";
+import { signin } from "./signin.ts";
+import { sso } from "./sso.ts";
 import { team } from "./team.ts";
 import { mcp } from "./mcp.ts";
 import { tokens } from "./tokens.ts";
@@ -21,4 +24,7 @@ export const FEATURES: TeamFeature[] = [
   tokens,
   webhooks,
   mcp,
+  signin,
+  passkeys,
+  sso,
 ];

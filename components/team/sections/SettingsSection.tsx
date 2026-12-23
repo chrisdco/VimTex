@@ -6,6 +6,7 @@ import { linksWider, type LinkPolicy, type TeamRoom, type TeamSettings } from "@
 import type { RoomAccess } from "@/lib/team/policy";
 import "@/app/team/people.css";
 import type { SectionProps } from "../sections";
+import { SsoSettings } from "./SsoSettings";
 import { Ask, Block, ErrorLine, SectionHead, StatusLine, useAction, useLoad } from "../ui";
 
 const yesNo = { yes: "Yes", no: "No" };
@@ -70,6 +71,7 @@ export default function SettingsSection({ team, reload }: SectionProps) {
           save={(value) => set({ defaultLinkPolicy: value })}
         />
       </Block>
+      <SsoSettings team={team} />
       {/* The end of the page is kept for "Delete team", which brings its own Block. */}
     </>
   );

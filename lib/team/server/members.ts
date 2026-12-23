@@ -1,5 +1,5 @@
 /** Reads and writes about people that more than one route needs. */
-import { SESSION_TTL_MS, TEAM_LIMITS, type TeamMember } from "../contract.ts";
+import { SESSION_TTL_MS, SSO_SESSION_TTL_MS, TEAM_LIMITS, type TeamMember } from "../contract.ts";
 import type { TeamRole } from "../policy.ts";
 import { deviceName, hashSecret, newId, newSecret, sessionCookie, TeamError } from "./http.ts";
 import type { TeamContext } from "./types.ts";
@@ -71,10 +71,19 @@ export function mustNotHaveEnded(ctx: TeamContext, memberId: string): void {
   );
 }
 
-/** Signs a member in on this browser and returns the Set-Cookie value. */
-export function startSession(ctx: TeamContext, request: Request, memberId: string): string {
+/**
+ * Signs a member in on this browser and returns the Set-Cookie value. After a
+ * sign-in with the team's own service the session ends within a day.
+ */
+export function startSession(
+  ctx: TeamContext,
+  request: Request,
+  memberId: string,
+  bySso = false,
+): string {
   const token = newSecret();
   const now = ctx.now();
+  const ttl = bySso ? SSO_SESSION_TTL_MS : SESSION_TTL_MS;
   ctx.sql.transaction(() => {
     ctx.sql.run(`DELETE FROM sessions WHERE expires_at <= ?`, now);
     ctx.sql.run(
@@ -85,18 +94,19 @@ export function startSession(ctx: TeamContext, request: Request, memberId: strin
       TEAM_LIMITS.sessionsPerMember - 1,
     );
     ctx.sql.run(
-      `INSERT INTO sessions (id, token_hash, member_id, device, created_at, last_seen_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO sessions (id, token_hash, member_id, device, created_at, last_seen_at, expires_at, sso_until)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       newId("s"),
       hashSecret(token),
       memberId,
       deviceName(request),
       now,
       now,
-      now + SESSION_TTL_MS,
+      now + ttl,
+      bySso ? now + ttl : 0,
     );
   });
-  return sessionCookie(request, ctx.teamId, token, SESSION_TTL_MS);
+  return sessionCookie(request, ctx.teamId, token, ttl);
 }
 
 /** A Durable Object may only make so many calls per request; the rest wait for the job. */

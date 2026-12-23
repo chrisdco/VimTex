@@ -48,10 +48,10 @@ export function bearer(request: Request): string | null {
   return request.headers.get("authorization")?.match(/^Bearer +(\S+)$/i)?.[1] ?? null;
 }
 
-export function readCookie(request: Request): string | null {
+export function readCookie(request: Request, wanted = TEAM_COOKIE): string | null {
   for (const part of (request.headers.get("cookie") ?? "").split(";")) {
     const [name, value] = part.trim().split("=");
-    if (name === TEAM_COOKIE && value) return value;
+    if (name === wanted && value) return value;
   }
   return null;
 }
@@ -62,12 +62,13 @@ export function sessionCookie(
   teamId: string,
   token: string,
   maxAgeMs: number,
+  name = TEAM_COOKIE,
 ): string {
   const secure =
     new URL(request.url).protocol === "https:" ||
     request.headers.get("x-forwarded-proto") === "https";
   return [
-    `${TEAM_COOKIE}=${token}`,
+    `${name}=${token}`,
     `Path=${teamPath(teamId)}`,
     `Max-Age=${Math.floor(maxAgeMs / 1000)}`,
     "HttpOnly",
