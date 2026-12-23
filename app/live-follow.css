@@ -150,8 +150,10 @@
 
 .vt-live-ring__name {
   position: absolute;
-  top: -10px;
-  left: 8px;
+  /* Above the ring, so it never hides part of the equation. */
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 1px;
   max-width: 12rem;
   overflow: hidden;
   padding: 1px 7px;
@@ -327,4 +329,14 @@ button.vt-peers__chip--button:hover {
   .vt-live-ring {
     animation: none;
   }
+}
+
+/* The people button must stay on screen: on narrower windows whole shortcut
+   hints drop off the end of the footer instead of pushing it out. */
+.ui-studio .vt-studio-footer .vt-footer__hint {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-height: 22px;
+  overflow: hidden;
 }

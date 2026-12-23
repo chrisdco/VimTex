@@ -16,6 +16,7 @@ import {
 } from "@/lib/live-panes";
 import type { LiveSession } from "@/lib/live-session";
 import { notify } from "@/lib/toasts";
+import { subscribeLiveAction } from "@/lib/ui-events";
 
 /** Scroll events this soon after a wheel, touch or key are the person's own. */
 const INTENT_MS = 700;
@@ -318,7 +319,7 @@ function showEquation(index: number): void {
  * the thin border, the invitation and the rings. Renders nothing until used.
  */
 export function LiveFollow() {
-  const { session, live } = useLiveSession();
+  const { session, live, readOnly } = useLiveSession();
   const { following, invite, pointMode } = live;
   const [aim, setAim] = useState(-1);
 
@@ -326,6 +327,19 @@ export function LiveFollow() {
   usePointClicks(session, pointMode);
 
   useEffect(() => session?.onNotice((text) => notify.info(text)), [session]);
+
+  useEffect(() => {
+    if (!session) return;
+    return subscribeLiveAction((action) => {
+      if (action === "present") {
+        if (readOnly) notify.info("View-only guests can follow, not present.");
+        else session.startPresenting();
+        return;
+      }
+      // The palette hands focus back as it closes; take it after that.
+      setTimeout(() => session.setPointMode(true), 120);
+    });
+  }, [session, readOnly]);
 
   useEffect(() => {
     if (pointMode) setAim(firstEquation());

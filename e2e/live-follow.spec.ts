@@ -223,8 +223,12 @@ test.describe("Follow, present and point (#81)", () => {
       await ada.locator(".cm-content").click();
       await ada.keyboard.press("Shift+G");
       await expect.poll(() => equationInView(ada, 40)).toBe(false);
-      await ada.getByRole("button", { name: /\d online/i }).click();
-      await ada.getByRole("button", { name: /point at an equation/i }).click();
+      await ada.keyboard.press("ControlOrMeta+k");
+      const palette = ada.getByRole("dialog", { name: /command/i });
+      await palette.getByRole("combobox").fill("point at an equation");
+      await expect(palette.getByRole("option")).toHaveCount(1);
+      await ada.keyboard.press("Enter");
+      await expect(ada.getByRole("group", { name: /point at an equation/i })).toBeFocused();
       for (let i = 0; i < 45; i += 1) await ada.keyboard.press("ArrowDown");
       await ada.keyboard.press("Enter");
       const show = bob.getByRole("button", { name: /Ada is pointing further down/ });
