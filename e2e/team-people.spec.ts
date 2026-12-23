@@ -17,6 +17,8 @@ const goTo = (page: Page, name: string) =>
 async function invite(page: Page, role: string) {
   await goTo(page, "People");
   await page.getByRole("button", { name: "Invite people" }).click();
+  // Nobody here saved a passkey or codes yet.
+  await expect(page.getByRole("link", { name: "Add a passkey or recovery codes" })).toBeVisible();
   await page.getByLabel("They join as").selectOption(role);
   await page.getByRole("button", { name: "Make invite link" }).click();
   const url = await page.getByLabel("Invite link").inputValue();

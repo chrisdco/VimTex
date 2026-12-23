@@ -1,13 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useCallback, useState } from "react";
 import { teamFetch } from "@/lib/team/client";
 import type { TeamInfo } from "@/lib/team/contract";
+import type { MySignIn } from "@/lib/team/signin";
 import { canAssign, type TeamRole } from "@/lib/team/policy";
 import { aRole, day, ROLE_NOTES, ROLE_WORDS } from "@/lib/team/words";
 import { dateFrom, dateValue } from "./dates";
 import { secretUrl } from "./link-secret";
-import { CopyOnce, ErrorLine, Field, useAction } from "./ui";
+import { CopyOnce, ErrorLine, Field, useAction, useLoad } from "./ui";
+
+/** An owner nobody can let back in should hear it before others depend on the team. */
+function SaveAWayIn({ team }: { team: TeamInfo }) {
+  const load = useCallback(
+    (signal: AbortSignal) => teamFetch<MySignIn>(team.id, "/sign-in/mine", { signal }),
+    [team.id],
+  );
+  const { data } = useLoad(load);
+  if (team.me.role !== "owner" || !data || data.passkeys.length > 0 || data.codesLeft > 0) return null;
+  return (
+    <p className="vt-team-invite-first">
+      First, save a way back in for yourself. You are an owner, and if this browser forgets you, you
+      can&apos;t get in again by yourself.{" "}
+      <Link href={`/team/${team.id}/you`}>Add a passkey or recovery codes</Link>
+    </p>
+  );
+}
 
 /** Makes one invite link, and shows it once. */
 export function InvitePeople({ team, onMade, onClose }: { team: TeamInfo; onMade: () => void; onClose: () => void }) {
@@ -59,6 +78,7 @@ export function InvitePeople({ team, onMade, onClose }: { team: TeamInfo; onMade
         void make();
       }}
     >
+      <SaveAWayIn team={team} />
       <div className="vt-team-fields">
         <Field label="They join as" hint={ROLE_NOTES[role]}>
           <select

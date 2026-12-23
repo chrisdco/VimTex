@@ -135,3 +135,14 @@
     display: none;
   }
 }
+
+.vt-team-invite-first {
+  max-width: 60ch;
+  padding-left: 12px;
+  border-left: 2px solid var(--warning);
+}
+
+.vt-team-invite-first a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
