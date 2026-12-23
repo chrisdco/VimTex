@@ -62,7 +62,10 @@ const rooms: RoomGateway = {
     if (!meta || roomMeta.isRoomExpired(meta)) {
       return fail(410, "This room has expired or was never opened.");
     }
-    if (meta.teamId) return fail(409, "This room already belongs to a team.");
+    // The same team again finishes a move that stopped half way.
+    if (meta.teamId && meta.teamId !== teamId) {
+      return fail(409, "This room already belongs to a team.");
+    }
     if (!auth.verifyEditSecret(edit, meta.editSecret)) {
       return fail(403, "You need edit access to the room to add it to a team.");
     }

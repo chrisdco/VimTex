@@ -22,6 +22,7 @@ const { forkSnapshot } = require(
 const {
   parseSnapshotCredentials,
   authorizeSnapshotWrite,
+  snapshotAuthor,
 } = require("../../../../../../../scripts/y-ws/snapshot-access.js") as {
   parseSnapshotCredentials: (req: Request) => {
     edit?: string;
@@ -32,6 +33,10 @@ const {
     roomId: string,
     creds: { edit?: string; view?: string; auth?: string },
   ) => { ok: true } | { ok: false; status: number; error: string };
+  snapshotAuthor: (
+    auth: object,
+    typed?: unknown,
+  ) => { name?: string; clientId?: number } | undefined;
 };
 
 const ROOM_ID_PATTERN = /^[a-zA-Z0-9_-]{4,64}$/;
@@ -65,7 +70,8 @@ export async function POST(req: Request, context: RouteContext) {
       createdBy?: { name?: string; clientId?: number };
     };
     if (body.createdBy && typeof body.createdBy === "object") {
-      createdBy = body.createdBy;
+      // The copy leaves the team, so it takes no member's name with it.
+      createdBy = snapshotAuthor({}, body.createdBy);
     }
   } catch {
     // empty ok

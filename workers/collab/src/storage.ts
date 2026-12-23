@@ -35,6 +35,8 @@ export type SnapshotRow = {
   charLength: number | null;
   createdByName: string | null;
   createdByClientId: number | null;
+  /** Set only when a team pass proved who it was. */
+  createdByMember: string | null;
   pinned: boolean;
   update: ArrayBuffer;
 };
@@ -68,6 +70,7 @@ export function migrateSchema(sql: SqlStorage): void {
       char_length INTEGER,
       created_by_name TEXT,
       created_by_client_id INTEGER,
+      created_by_member TEXT,
       pinned INTEGER NOT NULL DEFAULT 0,
       update_blob BLOB NOT NULL
     );
@@ -76,12 +79,17 @@ export function migrateSchema(sql: SqlStorage): void {
       issued_after INTEGER NOT NULL
     );
   `);
-  const columns = new Set(
-    sql
-      .exec(`PRAGMA table_info(room_meta)`)
-      .toArray()
-      .map((c) => String(c.name)),
-  );
+  const columnsOf = (table: "room_meta" | "snapshots") =>
+    new Set(
+      sql
+        .exec(`PRAGMA table_info(${table})`)
+        .toArray()
+        .map((c) => String(c.name)),
+    );
+  if (!columnsOf("snapshots").has("created_by_member")) {
+    sql.exec(`ALTER TABLE snapshots ADD COLUMN created_by_member TEXT`);
+  }
+  const columns = columnsOf("room_meta");
   for (const [name, type] of [
     ["team_id", "TEXT"],
     ["link_policy", "TEXT NOT NULL DEFAULT 'edit'"],
@@ -244,7 +252,7 @@ export function deleteYjsState(sql: SqlStorage): void {
 export type SnapshotMeta = Omit<SnapshotRow, "update">;
 
 const SNAPSHOT_META_COLUMNS = `id, label, created_at, byte_length, kind, content_hash, char_length,
-              created_by_name, created_by_client_id, pinned`;
+              created_by_name, created_by_client_id, created_by_member, pinned`;
 
 /** Metadata only: loading every blob here could exceed the 128 MB memory limit. */
 export function listSnapshots(sql: SqlStorage, limit?: number): SnapshotMeta[] {
@@ -298,7 +306,7 @@ export function readSnapshot(
   const row = sql
     .exec(
       `SELECT id, label, created_at, byte_length, kind, content_hash, char_length,
-              created_by_name, created_by_client_id, pinned, update_blob
+              created_by_name, created_by_client_id, created_by_member, pinned, update_blob
        FROM snapshots WHERE id = ?`,
       id,
     )
@@ -313,8 +321,8 @@ export function insertSnapshot(
   sql.exec(
     `INSERT INTO snapshots (
       id, label, created_at, byte_length, kind, content_hash, char_length,
-      created_by_name, created_by_client_id, pinned, update_blob
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      created_by_name, created_by_client_id, created_by_member, pinned, update_blob
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     row.id,
     row.label,
     row.createdAt,
@@ -324,6 +332,7 @@ export function insertSnapshot(
     row.charLength,
     row.createdByName,
     row.createdByClientId,
+    row.createdByMember,
     row.pinned ? 1 : 0,
     row.update,
   );
@@ -412,6 +421,7 @@ function rowToSnapshotMeta(row: Record<string, unknown>): SnapshotMeta {
       row.created_by_client_id == null
         ? null
         : Number(row.created_by_client_id),
+    createdByMember: (row.created_by_member as string | null) ?? null,
     pinned: Boolean(row.pinned),
   };
 }

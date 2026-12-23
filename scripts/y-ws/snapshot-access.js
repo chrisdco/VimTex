@@ -44,7 +44,7 @@ function parseSnapshotCredentials (req) {
  * @param {any} meta
  * @param {SnapshotCredentials} creds
  * @param {boolean} write
- * @returns {{ ok: true } | { ok: false, status: number, error: string } | null}
+ * @returns {{ ok: true, member: { id: string, name: string } } | { ok: false, status: number, error: string } | null}
  */
 function authorizeByPass (roomId, meta, creds, write) {
   if (!meta?.teamId || !creds.pass) return null
@@ -53,7 +53,23 @@ function authorizeByPass (roomId, meta, creds, write) {
   if (write && access.role !== 'edit') {
     return { ok: false, status: 403, error: 'You can read this room, not edit it.' }
   }
-  return { ok: true }
+  return { ok: true, member: { id: access.memberId, name: access.name } }
+}
+
+/**
+ * Who a new version is by. A member's name comes from their signed pass; what
+ * the browser says about itself is kept only as a typed name.
+ * @param {{ member?: { id: string, name: string } }} auth
+ * @param {any} [typed]
+ * @returns {{ name?: string, clientId?: number, memberId?: string } | undefined}
+ */
+function snapshotAuthor (auth, typed) {
+  if (auth.member) return { name: auth.member.name, memberId: auth.member.id }
+  if (!typed || typeof typed !== 'object') return undefined
+  return {
+    ...(typeof typed.name === 'string' ? { name: typed.name } : {}),
+    ...(typeof typed.clientId === 'number' ? { clientId: typed.clientId } : {}),
+  }
 }
 
 /**
@@ -91,7 +107,7 @@ function authorizeSnapshotRead (roomId, creds) {
 /**
  * @param {string} roomId
  * @param {SnapshotCredentials} creds
- * @returns {{ ok: true } | { ok: false, status: number, error: string }}
+ * @returns {{ ok: true, member?: { id: string, name: string } } | { ok: false, status: number, error: string }}
  */
 function authorizeSnapshotWrite (roomId, creds) {
   const meta = readRoomMeta(roomId)
@@ -120,4 +136,5 @@ module.exports = {
   parseSnapshotCredentials,
   authorizeSnapshotRead,
   authorizeSnapshotWrite,
+  snapshotAuthor,
 }
