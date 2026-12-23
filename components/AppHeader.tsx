@@ -14,6 +14,8 @@ type AppHeaderProps = {
   onNewSheet: () => void;
   onOpenSheetPicker: () => void;
   roomId?: string | null;
+  /** The team the room is opened through, if any. */
+  teamId?: string | null;
   headerExtra?: ReactNode;
   uiVariant?: import("@/lib/ui-variant").UiVariant;
   onUiVariantChange?: (variant: import("@/lib/ui-variant").UiVariant) => void;
@@ -40,6 +42,7 @@ export function AppHeader({
   onNewSheet,
   onOpenSheetPicker,
   roomId,
+  teamId = null,
   headerExtra,
   uiVariant,
   onUiVariantChange,
@@ -67,6 +70,8 @@ export function AppHeader({
           {roomId ? (
             <ShareRoom
               roomId={roomId}
+              teamId={teamId}
+              note={note}
               readOnly={readOnly}
               onOpenSettings={onOpenRoomSettings}
               onEditSecret={onEditSecret}

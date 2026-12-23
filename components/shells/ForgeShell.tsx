@@ -29,6 +29,7 @@ import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
 import { RoomAutosnapHost } from "@/components/RoomAutosnapHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
 import { RoomAccessDenied } from "@/components/RoomAccessDenied";
+import { TeamRoomRefused } from "@/components/team/TeamRoomRefused";
 import { RoomUnavailableScreen } from "@/components/RoomUnavailableScreen";
 import { SidePanel } from "@/components/SidePanel";
 import { openPreferences } from "@/lib/ui-events";
@@ -153,6 +154,8 @@ export function ForgeShell({
   const [viewToken, setViewToken] = useState<string | null>(null);
   const [viewRoomId, setViewRoomId] = useState<string | null>(null);
   const [editSecret, setEditSecret] = useState<string | null>(null);
+  /** The team the open room is entered through, if any. */
+  const [team, setTeam] = useState<{ roomId: string; id: string } | null>(null);
   const [capabilityReady, setCapabilityReady] = useState(false);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const editorRef = useRef<VimEditorHandle>(null);
@@ -249,9 +252,14 @@ export function ForgeShell({
       setUrlRoomId(roomFromUrl);
       const caps = roomFromUrl
         ? hydrateRoomCapabilities(roomFromUrl)
-        : { editSecret: null, viewToken: null };
+        : { editSecret: null, viewToken: null, teamId: null };
       setViewToken(caps.viewToken);
       setViewRoomId(caps.viewToken ? roomFromUrl : null);
+      setTeam(
+        roomFromUrl && caps.teamId
+          ? { roomId: roomFromUrl, id: caps.teamId }
+          : null,
+      );
       setRightPanelView(loadRightPanelView());
       setEditorMode(loadEditorMode());
       setRelativeLineNumbers(loadRelativeLineNumbers());
@@ -319,7 +327,9 @@ export function ForgeShell({
         });
       return;
     }
-    setEditSecret(hydrateRoomCapabilities(roomId).editSecret);
+    const caps = hydrateRoomCapabilities(roomId);
+    setEditSecret(caps.editSecret);
+    setTeam(caps.teamId ? { roomId, id: caps.teamId } : null);
     setCapabilityReady(true);
   }, [roomId, viewToken]);
 
@@ -524,7 +534,9 @@ export function ForgeShell({
   const nameReady = hydrated && capabilityReady && !!roomId && !!user;
   const effectiveViewToken =
     viewToken && roomId && roomId === viewRoomId ? viewToken : null;
+  const teamId = team && team.roomId === roomId ? team.id : null;
   const gate = useRoomGate(roomId, nameReady, {
+    teamId,
     editSecret: effectiveViewToken ? null : editSecret,
     viewToken: effectiveViewToken,
   });
@@ -533,6 +545,7 @@ export function ForgeShell({
     nameReady &&
     gate.checked &&
     !gate.unavailable &&
+    !gate.refused &&
     !gate.expired &&
     !gate.needsPassword &&
     !gate.needsShareLink;
@@ -545,6 +558,7 @@ export function ForgeShell({
     viewToken: effectiveViewToken,
     editSecret: effectiveViewToken ? null : editSecret,
     authToken: gate.authToken,
+    pass: gate.pass,
     localSeed,
     onTextChange: handleNoteChange,
     onCollabStatus: setCollabStatus,
@@ -552,7 +566,8 @@ export function ForgeShell({
   });
 
   const selfClientId = workspace?.getClientId() ?? null;
-  const readOnly = Boolean(effectiveViewToken);
+  const readOnly =
+    Boolean(effectiveViewToken) || gate.pass?.access === "view";
 
   const openRoomIds = useMemo(
     () => new Set(tabs.map((tab) => tab.roomId)),
@@ -571,6 +586,17 @@ export function ForgeShell({
 
   if (gate.expired) {
     return <RoomExpiredScreen expiresAt={gate.meta?.expiresAt} />;
+  }
+
+  if (gate.refused && roomId) {
+    return (
+      <TeamRoomRefused
+        roomId={roomId}
+        teamId={gate.refused.teamId}
+        reason={gate.refused.reason}
+        onRetry={() => void gate.refreshMeta()}
+      />
+    );
   }
 
   if (gate.needsShareLink && roomId) {
@@ -598,6 +624,7 @@ export function ForgeShell({
         onNewSheet={handleNewSheet}
         onOpenSheetPicker={() => setSheetPickerOpen(true)}
         roomId={roomId}
+        teamId={teamId}
         uiVariant={uiVariant}
         onUiVariantChange={onUiVariantChange}
         relativeLineNumbers={relativeLineNumbers}

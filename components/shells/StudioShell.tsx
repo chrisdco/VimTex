@@ -27,6 +27,7 @@ import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
 import { RoomAutosnapHost } from "@/components/RoomAutosnapHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
 import { RoomAccessDenied } from "@/components/RoomAccessDenied";
+import { TeamRoomRefused } from "@/components/team/TeamRoomRefused";
 import { RoomUnavailableScreen } from "@/components/RoomUnavailableScreen";
 import { VtToaster } from "@/components/VtToaster";
 import { NamePicker } from "@/components/NamePicker";
@@ -175,6 +176,8 @@ export function StudioShell({
   const [relativeLineNumbers, setRelativeLineNumbers] = useState(true);
   const [viewToken, setViewToken] = useState<string | null>(null);
   const [editSecret, setEditSecret] = useState<string | null>(null);
+  /** The team this room is opened through, if any. */
+  const [teamId, setTeamId] = useState<string | null>(null);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [hasSelectionRange, setHasSelectionRange] = useState(false);
   const [hasEquationScope, setHasEquationScope] = useState(false);
@@ -193,14 +196,15 @@ export function StudioShell({
     const room = existing ?? createRoomId();
     const createdHere = !existing;
     const caps = createdHere
-      ? { editSecret: null, viewToken: null }
+      ? { editSecret: null, viewToken: null, teamId: null }
       : hydrateRoomCapabilities(room);
     setRoomId(room);
     setViewToken(caps.viewToken);
+    setTeamId(caps.teamId);
     // An edit link means the room exists. If its note is empty, someone
     // cleared it, so a joiner must not type the starter note into it.
     // The exception is a room just created on /rooms, which brings its template.
-    if (caps.editSecret) setSeed(takeStartNote(room));
+    if (caps.editSecret || caps.teamId) setSeed(takeStartNote(room));
 
     const finish = (edit: string | null) => {
       if (cancelled) return;
@@ -246,6 +250,7 @@ export function StudioShell({
           ? { editSecret: caps.editSecret }
           : { clearEditSecret: true }),
         clearViewToken: true,
+        teamId: caps.teamId,
       });
       finish(caps.editSecret);
     }
@@ -318,6 +323,7 @@ export function StudioShell({
       const createdHere = !roomIdOverride;
       setRoomId(room);
       setViewToken(null);
+      setTeamId(null);
       setNote("");
       // Reopening a recent room must not seed starter content into an empty
       // (or GC'd) server doc — only brand-new rooms get a template/starter.
@@ -343,9 +349,11 @@ export function StudioShell({
             : access.viewToken
               ? { viewToken: access.viewToken, clearEditSecret: true }
               : { clearEditSecret: true, clearViewToken: true }),
+          teamId: access.teamId,
         });
         setEditSecret(access.editSecret);
         setViewToken(access.viewToken);
+        setTeamId(access.teamId);
       }
       requestAnimationFrame(() => editorRef.current?.focus());
     },
@@ -446,12 +454,14 @@ export function StudioShell({
   const gate = useRoomGate(roomId, nameReady, {
     editSecret,
     viewToken,
+    teamId,
   });
   useRoomLibraryTracker(roomId, note, gate.meta);
   const ready =
     nameReady &&
     gate.checked &&
     !gate.unavailable &&
+    !gate.refused &&
     !gate.expired &&
     !gate.needsPassword &&
     !gate.needsShareLink;
@@ -465,6 +475,7 @@ export function StudioShell({
     viewToken,
     editSecret: viewToken ? null : editSecret,
     authToken: gate.authToken,
+    pass: gate.pass,
     emptyRoomSeed: seed,
     onTextChange: setNote,
     onCollabStatus: setCollabStatus,
@@ -472,7 +483,7 @@ export function StudioShell({
   });
 
   const selfClientId = workspace?.getClientId() ?? null;
-  const readOnly = Boolean(viewToken);
+  const readOnly = Boolean(viewToken) || gate.pass?.access === "view";
   const { prefs: chromePrefs } = useAiChromePrefs();
   const readingWidth = useReadingWidth();
 
@@ -508,6 +519,17 @@ export function StudioShell({
 
   if (gate.expired) {
     return <RoomExpiredScreen expiresAt={gate.meta?.expiresAt} />;
+  }
+
+  if (gate.refused && roomId) {
+    return (
+      <TeamRoomRefused
+        roomId={roomId}
+        teamId={gate.refused.teamId}
+        reason={gate.refused.reason}
+        onRetry={() => void gate.refreshMeta()}
+      />
+    );
   }
 
   if (gate.needsShareLink && roomId) {
@@ -550,7 +572,11 @@ export function StudioShell({
               readOnly ? (
                 <span
                   className="vt-pill vt-pill--ghost text-xs text-mute"
-                  title="You opened a view-only link"
+                  title={
+                    teamId
+                      ? "Your team lets you read this room"
+                      : "You opened a view-only link"
+                  }
                 >
                   View only
                 </span>
@@ -558,6 +584,8 @@ export function StudioShell({
             ) : (
               <ShareRoom
                 roomId={roomId}
+                teamId={teamId}
+                note={note}
                 variant="studio"
                 readOnly={readOnly}
                 onEditSecret={setEditSecret}
@@ -876,6 +904,8 @@ export function StudioShell({
           <EnhancedStudioDock
             ready={ready}
             roomId={roomId}
+            teamId={teamId}
+            note={note}
             readOnly={readOnly}
             outlineOpen={outlineOpen}
             historyOpen={historyOpen}

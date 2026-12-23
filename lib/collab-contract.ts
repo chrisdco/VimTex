@@ -105,7 +105,8 @@ export type RoomSnapshotMeta = {
   kind?: SnapshotKind;
   contentHash?: string;
   charLength?: number;
-  createdBy?: { name?: string; clientId?: number };
+  /** `memberId` means a team pass proved the name; otherwise someone typed it. */
+  createdBy?: { name?: string; clientId?: number; memberId?: string };
   pinned?: boolean;
 };
 

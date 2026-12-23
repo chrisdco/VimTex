@@ -11,6 +11,9 @@ import { openPreferences } from "@/lib/ui-events";
 type EnhancedStudioDockProps = {
   ready: boolean;
   roomId: string | null;
+  /** The team the room is opened through, if any. */
+  teamId?: string | null;
+  note: string;
   readOnly?: boolean;
   outlineOpen: boolean;
   historyOpen: boolean;
@@ -26,6 +29,8 @@ type EnhancedStudioDockProps = {
 export function EnhancedStudioDock({
   ready,
   roomId,
+  teamId = null,
+  note,
   readOnly = false,
   outlineOpen,
   historyOpen,
@@ -38,7 +43,7 @@ export function EnhancedStudioDock({
 }: EnhancedStudioDockProps) {
   const showOutline = aiFeatureEnabled("studio", "outlineTodo");
   const chatShortcut = formatShortcut({ mod: true, shift: true, key: "C" });
-  const showShare = Boolean(roomId) && !readOnly;
+  const showShare = Boolean(roomId) && (!readOnly || teamId !== null);
 
   return (
     <div className="vt-studio-dock pointer-events-none absolute inset-x-0 bottom-3 z-40 flex justify-center px-3">
@@ -49,6 +54,8 @@ export function EnhancedStudioDock({
         {showShare && roomId ? (
           <EnhancedShareRoom
             roomId={roomId}
+            teamId={teamId}
+            note={note}
             disabled={!ready}
             onEditSecret={onEditSecret}
             onSavedSettings={onSavedSettings}

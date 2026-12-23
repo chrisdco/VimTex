@@ -218,6 +218,14 @@ export function authorizeRoom(
   };
 }
 
+export type SnapshotAuthor = { name?: string; clientId?: number; memberId?: string };
+
+/** Who a new version is by. A member's name comes from their signed pass, never from the request. */
+export function snapshotAuthor(auth: AuthResult, typed?: SnapshotAuthor): SnapshotAuthor | undefined {
+  if (auth.ok && auth.member) return { name: auth.member.name, memberId: auth.member.id };
+  return typed ? { name: typed.name, clientId: typed.clientId } : undefined;
+}
+
 function timingEqual(a: string, b: string): boolean {
   try {
     const left = Buffer.from(a);

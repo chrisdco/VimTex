@@ -223,14 +223,14 @@ function verifyTeamPass (roomId, pass, secret = getRoomSecret()) {
  * @param {string} roomId
  * @param {{ teamId?: string | null, passFloor?: Record<string, number> } | null} meta
  * @param {string | null | undefined} pass
- * @returns {{ role: 'view' | 'edit', memberId: string } | null}
+ * @returns {{ role: 'view' | 'edit', memberId: string, name: string } | null}
  */
 function teamPassAccess (roomId, meta, pass) {
   const claims = verifyTeamPass(roomId, pass)
   if (!claims || !meta?.teamId || claims.t !== meta.teamId) return null
   // "*" is everyone: the room was put in the team's trash.
   if (claims.i <= Math.max(meta.passFloor?.[claims.m] ?? 0, meta.passFloor?.['*'] ?? 0)) return null
-  return { role: claims.a, memberId: claims.m }
+  return { role: claims.a, memberId: claims.m, name: claims.n }
 }
 
 /**

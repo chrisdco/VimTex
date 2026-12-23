@@ -11,9 +11,11 @@ import {
   hashPassword,
   parseCredentials,
   requireRoomSecret,
+  snapshotAuthor,
   verifyEditSecret,
   verifyPassword,
   type RoomCredentials,
+  type SnapshotAuthor,
 } from "./auth";
 import { PASS_TTL_MS } from "../../../lib/team/contract";
 import type { RoomAbout } from "../../../lib/team/server/types";
@@ -827,7 +829,7 @@ export class RoomObject extends DurableObject<Env> {
     try {
       const snap = this.writeSnapshot(roomId, update, label, {
         kind,
-        createdBy,
+        createdBy: snapshotAuthor(auth, createdBy),
       });
       return json(this.env, request, { snapshot: snap }, 201);
     } catch (err) {
@@ -900,6 +902,7 @@ export class RoomObject extends DurableObject<Env> {
       this.writeSnapshot(roomId, encodeCodemirror(pre), "Pre-restore checkpoint", {
         kind: "pre_restore",
         skipDedupe: true,
+        createdBy: snapshotAuthor(auth),
       });
     }
     const restoredText = decodeCodemirror(new Uint8Array(snap.update));
@@ -1082,7 +1085,10 @@ export class RoomObject extends DurableObject<Env> {
       return reply({ error: "This room has expired or was never opened." }, 410);
     }
     if (body.op === "attach") {
-      if (meta.teamId) return reply({ error: "This room already belongs to a team." }, 409);
+      // The same team again finishes a move that stopped half way.
+      if (meta.teamId && meta.teamId !== body.teamId) {
+        return reply({ error: "This room already belongs to a team." }, 409);
+      }
       if (!verifyEditSecret(body.edit, meta.editSecretHash || meta.editSecretLegacy)) {
         return reply({ error: "You need edit access to the room to add it to a team." }, 403);
       }
@@ -1236,7 +1242,7 @@ export class RoomObject extends DurableObject<Env> {
     label: string,
     opts: {
       kind?: string;
-      createdBy?: { name?: string; clientId?: number };
+      createdBy?: SnapshotAuthor;
       skipDedupe?: boolean;
     } = {},
   ) {
@@ -1260,6 +1266,7 @@ export class RoomObject extends DurableObject<Env> {
       charLength: text.length,
       createdByName: opts.createdBy?.name ?? null,
       createdByClientId: opts.createdBy?.clientId ?? null,
+      createdByMember: opts.createdBy?.memberId ?? null,
       pinned: false,
       update,
     };
@@ -1288,6 +1295,7 @@ export class RoomObject extends DurableObject<Env> {
       charLength: number | null;
       createdByName?: string | null;
       createdByClientId?: number | null;
+      createdByMember?: string | null;
       pinned: boolean;
     },
   ) {
@@ -1306,6 +1314,7 @@ export class RoomObject extends DurableObject<Env> {
             createdBy: {
               name: snap.createdByName || undefined,
               clientId: snap.createdByClientId || undefined,
+              memberId: snap.createdByMember || undefined,
             },
           }
         : {}),

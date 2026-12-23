@@ -536,8 +536,18 @@ export function RoomHistoryPanel({
                                 {quietMeta(snap, now)}
                               </span>
                               {snap.createdBy?.name ? (
-                                <span className="vt-history-timeline__author">
+                                <span
+                                  className="vt-history-timeline__author"
+                                  title={
+                                    snap.createdBy.memberId
+                                      ? "Signed in to the team"
+                                      : "A name someone typed. Not checked."
+                                  }
+                                >
                                   {snap.createdBy.name}
+                                  {snap.createdBy.memberId
+                                    ? null
+                                    : " (typed name)"}
                                 </span>
                               ) : null}
                             </span>

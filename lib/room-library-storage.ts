@@ -59,6 +59,11 @@ export function updateRoomEntry(
   saveRoomLibrary(library);
 }
 
+/** The team this browser opens the room through, if any. */
+export function teamOfRoom(id: string): string | null {
+  return loadRoomLibrary()[id]?.team ?? null;
+}
+
 export function loadRoomsState(): {
   library: RoomLibrary;
   recent: RecentRoom[];

@@ -2,6 +2,7 @@
 
 import { loadEditSecret } from "@/lib/room-auth";
 import { ROOM_HEADERS } from "@/lib/collab-contract";
+import { passHeaders } from "@/lib/team/room-pass";
 
 export type RoomMetaPublic = {
   roomId: string;
@@ -13,6 +14,8 @@ export type RoomMetaPublic = {
   createdAt?: number | null;
   /** Cloudflare public beta rejects "never"; Node still allows it. */
   ttlNeverAllowed?: boolean;
+  /** Set when the room belongs to a team. */
+  teamId?: string | null;
 };
 
 export type RoomTtlPreset = "never" | "1h" | "24h" | "7d" | "30d";
@@ -113,8 +116,12 @@ export async function patchRoomMeta(
   };
   const edit = loadEditSecret(roomId);
   const auth = loadRoomAuthToken(roomId);
-  if (edit) headers[ROOM_HEADERS.edit] = edit;
-  if (auth) headers[ROOM_HEADERS.auth] = auth;
+  const byPass = await passHeaders(roomId);
+  if (byPass) Object.assign(headers, byPass);
+  else {
+    if (edit) headers[ROOM_HEADERS.edit] = edit;
+    if (auth) headers[ROOM_HEADERS.auth] = auth;
+  }
   const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/meta`, {
     method: "PATCH",
     headers,

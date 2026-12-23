@@ -160,6 +160,10 @@ const routes: Route[] = [
       const fresh = body.roomId === undefined;
       const id = fresh ? newId("r") : String(body.roomId);
       if (!/^[a-zA-Z0-9_-]{4,64}$/.test(id)) throw new TeamError(400, "Invalid room id.");
+      // Otherwise an old edit link would give a reader edit access again.
+      if (ctx.sql.all(`SELECT id FROM rooms WHERE id = ?`, id).length > 0) {
+        throw new TeamError(409, "This room is already in this team.");
+      }
       const title = text(body.title, "The title", 120);
       const settings = ctx.settings();
       const policy = linkPolicy(ctx, body.linkPolicy ?? settings.defaultLinkPolicy);

@@ -84,7 +84,7 @@ function snapshotsDir (roomId) {
  *   kind?: SnapshotKind,
  *   contentHash?: string,
  *   charLength?: number,
- *   createdBy?: { name?: string, clientId?: number },
+ *   createdBy?: { name?: string, clientId?: number, memberId?: string },
  *   pinned?: boolean,
  * }} SnapshotMeta
  */
@@ -222,7 +222,7 @@ function enforceRetention (roomId) {
  * @param {string} [label]
  * @param {{
  *   kind?: SnapshotKind,
- *   createdBy?: { name?: string, clientId?: number },
+ *   createdBy?: { name?: string, clientId?: number, memberId?: string },
  *   skipDedupe?: boolean,
  * }} [opts]
  * @returns {SnapshotMeta}
@@ -384,7 +384,7 @@ function deleteAllSnapshots (roomId) {
  *
  * @param {string} sourceRoomId
  * @param {string} snapshotId
- * @param {{ createdBy?: { name?: string, clientId?: number } }} [opts]
+ * @param {{ createdBy?: { name?: string, clientId?: number, memberId?: string } }} [opts]
  * @returns {{
  *   roomId: string,
  *   edit: string,

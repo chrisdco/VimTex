@@ -12,6 +12,7 @@ import {
   WorkspaceController,
   type WorkspaceCallbacks,
 } from "@/lib/workspace-controller";
+import type { TeamRoomPass } from "@/lib/team/room-pass";
 import type { CollabStatus, CollabUser, PeerInfo } from "@/lib/types";
 
 const WorkspaceContext = createContext<WorkspaceController | null>(null);
@@ -47,6 +48,8 @@ export type UseWorkspaceControllerOptions = {
   authToken?: string | null;
   /** Guest edit capability (`edit` WS param). */
   editSecret?: string | null;
+  /** For a room opened through a team; used instead of the three above. */
+  pass?: TeamRoomPass | null;
   localSeed?: string | null;
   emptyRoomSeed?: string | null;
   onTextChange: (text: string) => void;
@@ -70,6 +73,7 @@ export function useWorkspaceController(
     viewToken = null,
     authToken = null,
     editSecret = null,
+    pass = null,
     localSeed,
     emptyRoomSeed,
     onTextChange,
@@ -77,6 +81,8 @@ export function useWorkspaceController(
     onPeersChange,
   } = options;
 
+  // Raised when a member's access changes: the room is then joined afresh.
+  const [access, setAccess] = useState(0);
   const [workspace, setWorkspace] = useState<WorkspaceController | null>(null);
 
   const callbacksRef = useRef<WorkspaceCallbacks>({
@@ -98,6 +104,8 @@ export function useWorkspaceController(
       viewToken,
       authToken,
       editSecret,
+      pass,
+      onAccessChange: () => setAccess((n) => n + 1),
       localSeed,
       emptyRoomSeed,
     });
@@ -108,7 +116,7 @@ export function useWorkspaceController(
     };
     // Recreate only on room/collab/token changes — user/seed/callbacks sync below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, roomId, collaborationEnabled, viewToken, authToken, editSecret]);
+  }, [enabled, roomId, collaborationEnabled, viewToken, authToken, editSecret, pass, access]);
 
   useEffect(() => {
     if (!workspace || !user) return;
