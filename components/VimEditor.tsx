@@ -414,8 +414,14 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
         }
       };
       const cm = vimEnabled ? getCM(view) : null;
+      // Yjs groups edits made within 500 ms. End the group after every
+      // normal-mode command so `u` takes back one command, not several.
+      const onCommandDone = () => {
+        if (!cm?.state.vim?.insertMode) um.stopCapturing();
+      };
       if (vimEnabled) {
         cm?.on("vim-mode-change", onMode);
+        cm?.on("vim-command-done", onCommandDone);
       } else {
         onVimModeChangeRef.current("normal");
       }
@@ -425,6 +431,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
         view.scrollDOM.removeEventListener("scroll", onScroll);
         if (vimEnabled) {
           cm?.off("vim-mode-change", onMode);
+          cm?.off("vim-command-done", onCommandDone);
         }
         CodeMirror.commands.undo = prevUndo;
         CodeMirror.commands.redo = prevRedo;
