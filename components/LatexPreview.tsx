@@ -11,7 +11,7 @@ type LatexPreviewProps = {
 };
 
 /** Replace only the run of blocks that differs, so untouched math stays put. */
-function patchBlocks(
+export function patchBlocks(
   container: HTMLElement,
   prev: readonly string[],
   next: readonly string[],
