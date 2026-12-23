@@ -1,6 +1,11 @@
 import { exportAsMd, exportAsPdf, exportAsTex } from "./export";
 import { copyVimtexSourceToClipboard } from "./copy-note";
-import { openNoteImport, openRoomsPage, runLiveAction } from "./ui-events";
+import {
+  openNoteImport,
+  openRoomsPage,
+  runCommentAction,
+  runLiveAction,
+} from "./ui-events";
 import { toggleCheckSteps } from "./check-steps/prefs.ts";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
 import type { EditorMode } from "./editor-mode";
@@ -130,6 +135,24 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
         group: "Room",
         icon: "eye",
         run: () => runLiveAction("point"),
+      },
+      {
+        id: "comment-add",
+        label: "Comment on the selection",
+        keywords: "comment note review ask thread annotate discuss",
+        hint: "Comments",
+        group: "Note",
+        icon: "message-square",
+        run: () => runCommentAction({ type: "add" }),
+      },
+      {
+        id: "comments-open",
+        label: "Show comments",
+        keywords: "comments panel threads replies resolved review",
+        hint: "Comments",
+        group: "Note",
+        icon: "message-square",
+        run: () => runCommentAction({ type: "open" }),
       },
     );
   }

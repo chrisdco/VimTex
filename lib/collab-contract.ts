@@ -8,6 +8,8 @@ export const SNAP_ID_PATTERN = /^[a-zA-Z0-9_-]{4,64}$/;
 
 export const YJS_TEXT_KEY = "codemirror";
 export const YJS_CHAT_KEY = "chat";
+/** Y.Map of comment entries, see lib/comments/entries.ts. */
+export const YJS_COMMENTS_KEY = "comments";
 
 export const WS_MESSAGE_SYNC = 0;
 export const WS_MESSAGE_AWARENESS = 1;

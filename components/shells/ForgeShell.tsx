@@ -16,6 +16,7 @@ import { SnippetMenu } from "@/components/SnippetMenu";
 import { VtToaster } from "@/components/VtToaster";
 import {
   CommandPalette,
+  CommentsPanel,
   NewSheetDialog,
   RoomChatSidebar,
   RoomHistoryPanel,
@@ -24,6 +25,9 @@ import {
   TemplateVariablesDialog,
   VimCheatsheetDialog,
 } from "@/components/lazy-dialogs";
+import { CommentsHost } from "@/components/comments/CommentsHost";
+import { useHasComments } from "@/components/comments/use-has-comments";
+import { CommentSelectionButton } from "@/components/comments/CommentSelectionButton";
 import { NoteImportHost } from "@/components/NoteImportHost";
 import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
 import { RoomAutosnapHost } from "@/components/RoomAutosnapHost";
@@ -35,6 +39,7 @@ import { SidePanel } from "@/components/SidePanel";
 import { openPreferences } from "@/lib/ui-events";
 import {
   ChatIcon,
+  CommentsIcon,
   HistoryIcon,
   PreviewIcon,
   ReferenceIcon,
@@ -151,6 +156,10 @@ export function ForgeShell({
   const [relativeLineNumbers, setRelativeLineNumbers] = useState(true);
   const [rightPanelView, setRightPanelView] =
     useState<RightPanelView | null>(null);
+  const [selectionAnchor, setSelectionAnchor] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
   const [viewToken, setViewToken] = useState<string | null>(null);
   const [viewRoomId, setViewRoomId] = useState<string | null>(null);
   const [editSecret, setEditSecret] = useState<string | null>(null);
@@ -168,6 +177,7 @@ export function ForgeShell({
   const previewOpen = rightPanelView === "preview";
   const chatOpen = rightPanelView === "chat";
   const historyOpen = rightPanelView === "history";
+  const commentsOpen = rightPanelView === "comments";
   const rightPanelOpen = rightPanelView !== null;
 
   const { layout, resizePane, resizeMobileBottom, resetPane } = usePaneLayout({
@@ -429,6 +439,20 @@ export function ForgeShell({
     });
   }, [focusEditor]);
 
+  const toggleComments = useCallback(() => {
+    setRightPanelView((view) => {
+      if (view === "comments") {
+        focusEditor();
+        return null;
+      }
+      return "comments";
+    });
+  }, [focusEditor]);
+
+  const openCommentsPanel = useCallback(() => {
+    setRightPanelView("comments");
+  }, []);
+
   const openChatPanel = useCallback(() => {
     setRightPanelView("chat");
   }, []);
@@ -568,6 +592,7 @@ export function ForgeShell({
   const selfClientId = workspace?.getClientId() ?? null;
   const readOnly =
     Boolean(effectiveViewToken) || gate.pass?.access === "view";
+  const showComments = useHasComments(workspace) || commentsOpen;
 
   const openRoomIds = useMemo(
     () => new Set(tabs.map((tab) => tab.roomId)),
@@ -607,6 +632,7 @@ export function ForgeShell({
     <WorkspaceProvider value={workspace}>
     <AiReviewProvider>
     <NoteImportHost />
+    <CommentsHost panelOpen={commentsOpen} onOpenPanel={openCommentsPanel} />
     <RoomAutosnapHost
       roomId={roomId}
       readOnly={readOnly}
@@ -689,7 +715,14 @@ export function ForgeShell({
                       inlineMath
                       relativeLineNumbers={relativeLineNumbers && editorMode === "vim"}
                       onVimModeChange={setVimMode}
+                      onSelectionRangeChange={({ hasRange, anchor }) =>
+                        // Null stays null, so plain caret moves don't re-render.
+                        setSelectionAnchor(hasRange ? anchor : null)
+                      }
                     />
+                    {readOnly ? null : (
+                      <CommentSelectionButton anchor={selectionAnchor} />
+                    )}
                   </div>
                 </>
               ) : (
@@ -712,7 +745,9 @@ export function ForgeShell({
                   ? "Problem reference"
                   : rightPanelView === "history"
                     ? "Version history"
-                    : "Rendered preview"
+                    : rightPanelView === "comments"
+                      ? "Comments"
+                      : "Rendered preview"
             }
             surfaceClassName={
               rightPanelView === "problem"
@@ -731,6 +766,14 @@ export function ForgeShell({
                 open={problemOpen}
                 roomId={roomId}
                 note={note}
+              />
+            ) : null}
+            {commentsOpen && user ? (
+              <CommentsPanel
+                userName={user.name}
+                peers={peers}
+                selfClientId={selfClientId}
+                onClose={closeRightPanel}
               />
             ) : null}
             {previewOpen ? <ForgePreviewPane note={note} /> : null}
@@ -795,6 +838,15 @@ export function ForgeShell({
             onClick={toggleHistory}
             icon={<HistoryIcon />}
           />
+          {showComments ? (
+            <SidePanelRailButton
+              label="Comments"
+              pressed={commentsOpen}
+              disabled={!ready}
+              onClick={toggleComments}
+              icon={<CommentsIcon />}
+            />
+          ) : null}
           <SidePanelRailButton
             label="Chat"
             pressed={chatOpen}
@@ -810,11 +862,13 @@ export function ForgeShell({
         previewOpen={previewOpen}
         chatOpen={chatOpen}
         historyOpen={historyOpen}
+        commentsOpen={showComments ? commentsOpen : null}
         disabled={!ready}
         onToggleProblem={toggleProblem}
         onTogglePreview={togglePreview}
         onToggleChat={toggleChat}
         onToggleHistory={toggleHistory}
+        onToggleComments={toggleComments}
       />
 
       <StatusBar

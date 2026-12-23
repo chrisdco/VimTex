@@ -78,7 +78,7 @@ export function loadRoomsState(): {
 
 /** Local values that belong to one room and nothing else. */
 function perRoomKeys(id: string): string[] {
-  return [`vimtex:note:${id}`, `vimtex:aiRoom:${id}`];
+  return [`vimtex:note:${id}`, `vimtex:aiRoom:${id}`, `vimtex:commentAs:${id}`];
 }
 
 export type ForgottenRooms = {

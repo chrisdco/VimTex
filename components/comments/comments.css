@@ -1,0 +1,260 @@
+/* Comments: the side panel, and the marks beside equations in the preview. */
+.vt-comments {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.vt-comments__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--body);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.vt-comments__body:focus {
+  outline: none;
+}
+.vt-comments__note,
+.vt-comments__foot {
+  margin: 0;
+  padding: 14px var(--space-lg);
+  color: var(--body-mid);
+  font-size: 13px;
+}
+.vt-comments__foot {
+  font-size: 12px;
+}
+
+.vt-comments__filter {
+  display: flex;
+  gap: 4px;
+  padding: 8px calc(var(--space-lg) - 8px);
+  border-bottom: 1px solid var(--hairline);
+}
+.vt-comments__filter button {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--body-mid);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.vt-comments__filter button:hover {
+  color: var(--ink);
+}
+.vt-comments__filter button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink);
+}
+
+.vt-comments__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vt-comment {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px var(--space-lg);
+  border-bottom: 1px solid var(--hairline);
+}
+.vt-comment--active {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.vt-comment > * {
+  max-width: 100%;
+}
+.vt-comment__quote {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--warning);
+  color: var(--body-mid);
+  font: 12px/1.5 var(--font-geist-mono), ui-monospace, monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.vt-comment__gone {
+  margin: 0;
+  color: var(--body-mid);
+  font-size: 13px;
+}
+.vt-comment__message {
+  width: 100%;
+  margin-top: 4px;
+}
+.vt-comment__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin: 0;
+  color: var(--body-mid);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.vt-comment__name {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.vt-comment__own {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+  padding-left: 12px;
+}
+.vt-comment__text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.vt-comment__mention {
+  color: var(--ink);
+  font-weight: 600;
+}
+.vt-comment__display {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.vt-comment__actions,
+.vt-comment__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.vt-comment__confirm {
+  gap: 8px;
+}
+.vt-comment__confirm p {
+  width: 100%;
+  margin: 0;
+}
+
+.vt-comment-link {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--body-mid);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.vt-comment-link:hover {
+  color: var(--ink);
+}
+.vt-comment__own .vt-comment-link {
+  font-size: 12px;
+}
+
+.vt-comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.vt-comment-form__box {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+  field-sizing: content;
+  max-height: 40vh;
+}
+.vt-comment-form__box::placeholder {
+  color: var(--body-mid);
+}
+.vt-comment-form__names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  color: var(--body-mid);
+  font-size: 12px;
+}
+.vt-comment-form__problem {
+  margin: 0;
+  color: var(--error);
+  font-size: 13px;
+}
+.vt-comment-form__actions {
+  display: flex;
+  gap: 8px;
+}
+.vt-comment-form .vt-btn,
+.vt-comment__confirm .vt-btn {
+  min-height: 32px;
+}
+
+.vt-comments__filter button:focus-visible,
+.vt-comment-link:focus-visible,
+.vt-comment-form__box:focus-visible,
+.vt-comment-mark:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* In the preview. "Check steps" uses the right side, so this is on the left. */
+.latex-preview .vt-has-comment {
+  position: relative;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+.vt-comment-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.vt-comment-mark::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 11px;
+  height: 9px;
+  border: 1.5px solid var(--warning);
+  border-radius: 3px 3px 3px 0;
+}
+
+@media (pointer: coarse) {
+  .vt-comment-form__box {
+    /* Smaller text makes iOS zoom the page on focus. */
+    font-size: 16px;
+  }
+  .vt-comment-link,
+  .vt-comments__filter button {
+    min-height: 40px;
+  }
+  .vt-comment-form .vt-btn,
+  .vt-comment__confirm .vt-btn {
+    min-height: 40px;
+  }
+}

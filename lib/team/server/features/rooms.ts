@@ -164,6 +164,10 @@ const routes: Route[] = [
       if (ctx.sql.all(`SELECT id FROM rooms WHERE id = ?`, id).length > 0) {
         throw new TeamError(409, "This room is already in this team.");
       }
+      // Or the trash would later delete a room people are using.
+      if (ctx.sql.all(`SELECT room_id FROM trash WHERE room_id = ?`, id).length > 0) {
+        throw new TeamError(409, "This room is in the team's trash. Restore it from there.");
+      }
       const title = text(body.title, "The title", 120);
       const settings = ctx.settings();
       const policy = linkPolicy(ctx, body.linkPolicy ?? settings.defaultLinkPolicy);

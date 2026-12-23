@@ -354,7 +354,7 @@ export function RoomHistoryPanel({
   const handleFork = async (snap: RoomSnapshotMeta) => {
     const ok = await notify.confirm({
       id: "vt-history-fork",
-      message: `Fork “${snap.label}” into a new room? You’ll leave this room and open the fork with edit access.`,
+      message: `Fork “${snap.label}” into a new room? You’ll leave this room and open the fork with edit access. Comments and chat stay here.`,
       confirmLabel: "Fork",
       cancelLabel: "Cancel",
     });

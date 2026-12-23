@@ -60,6 +60,9 @@ export const EnhancedPreferencesDrawer = lazyDialog(() =>
 export const RoomHistoryPanel = lazyPanel(() =>
   import("@/components/RoomHistoryPanel").then((m) => m.RoomHistoryPanel),
 );
+export const CommentsPanel = lazyPanel(() =>
+  import("@/components/comments/CommentsPanel").then((m) => m.CommentsPanel),
+);
 export const StudioRoomChat = lazyPanel(() =>
   import("@/components/studio/StudioRoomChat").then((m) => m.StudioRoomChat),
 );
