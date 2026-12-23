@@ -610,7 +610,7 @@ export function useRoomChat({
             hunks: appliedHunks,
           });
         } else {
-          ws.applyAiEdit(proposedAfter);
+          ws.applyAiEdit(proposedAfter, beforeSnapshot);
         }
       } catch (err) {
         if (ac.signal.aborted || isAbortError(err)) {

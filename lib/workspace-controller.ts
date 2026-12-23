@@ -1,6 +1,7 @@
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { getCollabWsBase } from "@/lib/collab";
+import { applyTextDiff, mergeTextEdit } from "@/lib/merge-text-edit";
 import type { RoomChatMessage } from "@/lib/room-chat";
 import type { CollabStatus, CollabUser, PeerInfo } from "@/lib/types";
 
@@ -333,22 +334,21 @@ export class WorkspaceController {
     this.ydoc.transact(() => fn(this.ytext), origin);
   }
 
-  /** Replace the entire buffer (syncs to all peers). */
+  /**
+   * Make the buffer read `content` (syncs to all peers). Only the parts that
+   * differ are touched, so peers keep their carets and unsynced typing.
+   */
   replaceAll(content: string, origin = "ai-edit"): void {
     if (this.readOnly) return;
-    this.transact(
-      (ytext) => {
-        const len = ytext.length;
-        if (len > 0) ytext.delete(0, len);
-        if (content.length > 0) ytext.insert(0, content);
-      },
-      origin,
-    );
+    this.transact((ytext) => applyTextDiff(ytext, content), origin);
   }
 
-  /** Alias for replaceAll — used by room @ai edits. */
-  applyAiEdit(content: string): void {
-    this.replaceAll(content);
+  /**
+   * Apply an AI edit that was made from `before`. Text typed since then, by
+   * anyone in the room, is kept.
+   */
+  applyAiEdit(after: string, before: string): void {
+    this.replaceAll(mergeTextEdit(before, after, this.getText()));
   }
 
   /** Apply a Version history checkpoint to the live note (syncs to peers). */

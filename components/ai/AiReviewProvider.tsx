@@ -84,7 +84,7 @@ export function AiReviewProvider({ children }: { children: ReactNode }) {
     const ws = workspace;
     const edit = store.takeLastAuto();
     if (!ws || !edit || ws.readOnly) return;
-    ws.applyAiEdit(edit.before);
+    ws.applyAiEdit(edit.before, edit.after);
     toast.success("AI edit undone");
   }, [workspace, store]);
 
@@ -95,7 +95,7 @@ export function AiReviewProvider({ children }: { children: ReactNode }) {
 
       if (prefs.applyMode === "auto") {
         // Auto-apply skips room snapshot (#89) — Undo toast is the recovery path.
-        ws.applyAiEdit(edit.after);
+        ws.applyAiEdit(edit.after, edit.before);
         store.commitAuto(edit);
         toast(
           (t) => (
@@ -131,7 +131,7 @@ export function AiReviewProvider({ children }: { children: ReactNode }) {
     const stale = ws.getText() !== pending.before;
     if (stale) {
       toast(
-        "Note changed since the proposal — applying may overwrite peer edits.",
+        "Note changed since the proposal. Newer edits are kept; check the result.",
         { icon: "⚠️", duration: 5_000 },
       );
     }
@@ -142,7 +142,7 @@ export function AiReviewProvider({ children }: { children: ReactNode }) {
         await createRoomSnapshot(
           ws.roomId,
           formatAiAcceptSnapshotLabel(pending.source, pending.createdAt),
-          pending.before,
+          ws.getText(),
         );
         toast.success("Checkpoint saved — restore via Version history", {
           duration: 3_500,
@@ -157,7 +157,7 @@ export function AiReviewProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    ws.applyAiEdit(pending.after);
+    ws.applyAiEdit(pending.after, pending.before);
     store.commitAccepted(pending.messageId);
     return { stale };
   }, [workspace, store, prefs.snapshotOnAccept]);
