@@ -1,6 +1,7 @@
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { getCollabWsBase } from "@/lib/collab";
+import { cleanAwarenessUser } from "@/lib/awareness-user";
 import { applyTextDiff, mergeTextEdit } from "@/lib/merge-text-edit";
 import { isRoomChatMessage, type RoomChatMessage } from "@/lib/room-chat";
 import type { CollabStatus, CollabUser, PeerInfo } from "@/lib/types";
@@ -171,6 +172,16 @@ export class WorkspaceController {
       params,
     });
     setAwarenessUser(this.provider, user);
+    // Registered before the editor mounts, so it runs before carets are drawn.
+    this.provider.awareness.on(
+      "change",
+      ({ added, updated }: { added: number[]; updated: number[] }) => {
+        const states = this.provider.awareness.getStates();
+        for (const id of added.concat(updated)) {
+          if (id !== this.ydoc.clientID) cleanAwarenessUser(states.get(id));
+        }
+      },
+    );
 
     this.undoManager = new Y.UndoManager(this.ytext);
 
