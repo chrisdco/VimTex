@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { roomHref } from "@/lib/collab";
 import {
   accessLabel,
   expiryLabel,
@@ -60,7 +61,7 @@ export function RoomListItem({
           <a
             className="vt-room__title"
             // Only the room id. The key stays in this browser's storage.
-            href={`/?room=${encodeURIComponent(room.id)}`}
+            href={roomHref(room.id, room.team)}
             data-room-link
           >
             {room.label}

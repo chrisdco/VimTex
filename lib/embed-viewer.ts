@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { getCollabWsBase } from "@/lib/collab";
-import { YJS_TEXT_KEY } from "@/lib/collab-contract";
+import { ROOM_HEADERS, YJS_TEXT_KEY } from "@/lib/collab-contract";
 import { embedRetryDelay } from "@/lib/embed-retry";
 import { whyReaderRefused } from "@/lib/readers-full";
 import { fetchRoomMeta } from "@/lib/room-meta";
@@ -77,7 +77,7 @@ export class EmbedViewer {
       const meta = await fetchRoomMeta(this.roomId);
       if (meta.expired) phase = "expired";
       else if (meta.requiresPassword) phase = "locked";
-      else if (this.failures > 0) phase = await whyReaderRefused(this.roomId, this.viewToken);
+      else if (this.failures > 0) phase = await whyReaderRefused(this.roomId, { [ROOM_HEADERS.view]: this.viewToken });
       if (!phase) this.watchExpiry(meta.expiresAt);
     } catch {
       this.retryLater();

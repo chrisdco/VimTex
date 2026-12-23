@@ -4,6 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/workspace/WorkspaceContext";
 import { notify } from "@/lib/toasts";
 import type { CollabStatus } from "@/lib/types";
+import type { JoinRefusal } from "@/lib/workspace-controller";
+
+/** Joining has stopped. Each says what happens to the text on screen. */
+const REFUSED: Record<JoinRefusal, string> = {
+  "signed-out":
+    "You are no longer signed in to this team. New edits stay only in this tab until you sign in again.",
+  "no-access":
+    "Your access to this room was taken away. What you type here is no longer saved.",
+  "read-only":
+    "You can now only read this room, so your last changes were not saved. Copy them before you reload.",
+  link: "The link you used no longer opens this room. What you type here is no longer saved.",
+};
 
 type ReconnectBannerProps = {
   status: CollabStatus;
@@ -58,9 +70,13 @@ export function ReconnectBanner({
   const reconnecting = status === "connecting" && wasConnectedRef.current;
   // Set only while a view-only visitor waits; stays during each quiet retry.
   const readersFull = Boolean(workspace?.readersFull) && status !== "connected";
+  const refused = disconnected ? (workspace?.refused ?? null) : null;
+  const teamId = workspace?.pass?.teamId;
   if (online && !disconnected && !reconnecting && !readersFull) return null;
 
-  const message = online
+  const message = refused
+    ? REFUSED[refused]
+    : online
     ? readersFull
       ? "This room is full of readers. It opens here when a place is free."
       : disconnected
@@ -86,13 +102,22 @@ export function ReconnectBanner({
     >
       <span className="vt-reconnect-banner__dot" aria-hidden />
       <span className="vt-reconnect-banner__text">{message}</span>
+      {refused === "signed-out" && teamId ? (
+        <a className="vt-reconnect-banner__cta" href={`/team/${teamId}`} target="_blank">
+          Sign in
+        </a>
+      ) : null}
       {disconnected ? (
         <button
           type="button"
           className="vt-reconnect-banner__cta"
           onClick={() => workspace?.reconnect()}
         >
-          Reconnect
+          {refused === "read-only"
+            ? "Reload to read"
+            : refused
+              ? "Try again"
+              : "Reconnect"}
         </button>
       ) : null}
     </div>
