@@ -1,7 +1,7 @@
 /** The report as one HTML file with no scripts and nothing to download. */
 import { shortDiff } from "./diff.mjs";
 import { byFailureType, compareRuns, countVerdicts } from "./runs.mjs";
-import { agreementLine, costLine, headline, sampleNote } from "./text-report.mjs";
+import { HAND_NOTICE, agreementLine, costLine, headline, sampleNote } from "./text-report.mjs";
 
 /** Notes and replies are untrusted text: everything goes through here. */
 export const esc = (value) =>
@@ -88,7 +88,9 @@ function compareSection(a, b) {
   const types = byFailureType(a.items).map((g, i) => ({ ...g, other: byFailureType(b.items)[i].items.length }));
   const row = (r, word) => `<tr><td>${esc(r.testCase.id)}</td><td class="n">${share(r.before)}</td><td class="n">${share(r.after)}</td><td class="${word}">${word}</td></tr>`;
   const head = `<th class="n">${esc(a.run.name)}</th><th class="n">${esc(b.run.name)}</th>`;
+  const hand = [a, b].some((r) => r.run.source === "hand");
   return `<section><h2>What changed</h2>
+${hand ? `<p class="notice">${esc(HAND_NOTICE)}</p>` : ""}
 <p class="big">${c.better.length} better, ${c.worse.length} worse, ${c.same.length} the same, on the ${c.rows.length} cases in both runs.</p>
 ${c.promptChanged ? `<p class="notice">The prompts or cases changed between these two runs.</p>` : ""}
 <div class="scroll" tabindex="0" role="region" aria-label="Failures by type"><table><thead><tr><th>Answers that failed because</th>${head}</tr></thead><tbody>

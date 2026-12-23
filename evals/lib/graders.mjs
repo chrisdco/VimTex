@@ -75,7 +75,7 @@ export function gradePatch({ testCase, raw, turn }) {
     .filter((hunk) => !hunk.applied)
     .map((hunk) => ({
       type: "patch",
-      why: `skipped one change (${hunk.error}): ${JSON.stringify(hunk.find)}`,
+      why: `skipped one change (${hunk.error}): "${hunk.find}"`,
     }));
 }
 

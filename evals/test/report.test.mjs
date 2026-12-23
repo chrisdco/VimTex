@@ -18,7 +18,7 @@ describe("reports", () => {
   it("never shows hand-written answers as a score", () => {
     const runs = [gradeRun(loadRun("hand-good")), gradeRun(loadRun("hand-bad"))];
     for (const out of [textReport(runs, noLabels), htmlReport(runs, noLabels)]) {
-      assert.equal(out.split("This is not a model").length - 1, 2);
+      assert.ok(out.split("This is not a model").length - 1 >= 2);
       assert.doesNotMatch(out.replace(/<style>[\s\S]*?<\/style>/, ""), /\d%/);
     }
     assert.match(HAND_NOTICE, /by hand/);
