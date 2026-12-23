@@ -75,7 +75,7 @@ export function EmbedPanel({ roomId, viewToken, onBack }: EmbedPanelProps) {
       </div>
       <textarea
         readOnly
-        rows={4}
+        rows={6}
         value={code}
         aria-label="Embed code"
         spellCheck={false}

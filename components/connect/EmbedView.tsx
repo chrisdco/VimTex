@@ -110,16 +110,18 @@ export function EmbedView() {
           </p>
         )}
       </main>
-      <footer className="vt-embed__bar">
-        <span className="vt-embed__status" data-phase={state.phase} role="status">
-          {status}
-        </span>
-        {showLink ? (
-          <a href={openUrl} target="_blank" rel="noopener noreferrer">
-            Open in VimTex
-          </a>
-        ) : null}
-      </footer>
+      {status || showLink ? (
+        <footer className="vt-embed__bar">
+          <span className="vt-embed__status" data-phase={state.phase} role="status">
+            {status}
+          </span>
+          {showLink ? (
+            <a href={openUrl} target="_blank" rel="noopener noreferrer">
+              Open in VimTex
+            </a>
+          ) : null}
+        </footer>
+      ) : null}
     </div>
   );
 }
