@@ -135,6 +135,10 @@ function readRow(raw: string, base: Pick<Line, "display" | "tex" | "row" | "rows
   return line;
 }
 
+/** Words that say the usual rules for numbers may not apply in this note. */
+const OTHER_RULES =
+  /\b(?:mod(?:ulo|ular)?|binary|hexadecimal|boolean|matri(?:x|ces)|vectors?|sets?|complex|imaginary|approx\w*|unit circle)\b|\\(?:p?mod|bmod|equiv|mathbb)(?![a-zA-Z])/i;
+
 type Group = Line[];
 
 /** Derivations: runs of display equations with at most plain linking words between. */
@@ -152,7 +156,7 @@ function readNote(note: string): { groups: Group[]; prose: string[]; hasIntegral
     }
     display += 1;
     if (gap.trim()) prose.push(...gap.split("\n"));
-    if (group.length && !PLAIN_WORDS.test(gap)) {
+    if (group.length && (!PLAIN_WORDS.test(gap) || /\b(?:and|or)\W*$/i.test(gap))) {
       groups.push(group);
       group = [];
     }
@@ -224,6 +228,8 @@ function exampleWords({ at, left, right }: Example): string {
   return `at ${names.map((n) => `${n} = ${show(at[n]!)}`).join(", ")}: ${a} and ${b}`;
 }
 
+const RULES_WHY = "the note mentions maths where the usual rules may not apply";
+
 type Verdict = { result: StepResult; words: string };
 const unknown = (why: string): Verdict => ({ result: "unknown", words: cantSay(why) });
 
@@ -232,6 +238,7 @@ type Context = {
   prose: Set<string>;
   hasIntegral: boolean;
   noted: boolean;
+  otherRules: boolean;
 };
 
 /** Two expressions joined by an = sign. */
@@ -257,6 +264,7 @@ function judgeEqual(a: Side, b: Side, ctx: Context): Verdict {
   if (vars.some((v) => /^[CK]$/.test(root(v)) || (ctx.hasIntegral && /^[ckA]$/.test(root(v))))) {
     return unknown("a constant may have been renamed");
   }
+  if (ctx.otherRules) return unknown(RULES_WHY);
   if (ctx.noted) return unknown("the note beside it may add a condition");
   if (vars.some((v) => ctx.prose.has(root(v))) || tied(vars, ctx.relations)) {
     return unknown("another line in the note says something about these letters");
@@ -411,6 +419,11 @@ function judgeValue(
   if (doubt) return unknown(doubt);
   if (all.some((x) => x.decimal)) return unknown("a number may have been rounded");
   if (all.some((x) => x.branchy)) return unknown("roots and powers can add or lose solutions");
+  if (ctx.otherRules) return unknown(RULES_WHY);
+  // 2x + 1 = 5 above 3x = 9 may just be a list of questions.
+  if (!now.l.expr!.lone && !now.r.expr!.lone && line.row === 0) {
+    return unknown("it may be a separate equation");
+  }
   if (ctx.prose.has(root(name)) || line.note) return unknown("the text around it may add a condition");
   return {
     result: "differs",
@@ -427,13 +440,14 @@ export function checkNote(note: string): StepMark[] {
   const marks: StepMark[] = [];
   const pinned = proseLetters(prose);
   const relations: Relation[] = [];
+  const otherRules = OTHER_RULES.test(note);
 
   for (const group of groups) {
     let last: Side | null = null;
     let head: Side | null = null;
     const equations: Equation[] = [];
     group.forEach((line, index) => {
-      const ctx: Context = { relations, prose: pinned, hasIntegral, noted: line.note };
+      const ctx: Context = { relations, prose: pinned, hasIntegral, noted: line.note, otherRules };
       const verdicts: Verdict[] = [];
       const starts = line.sides[0] !== null;
       if (line.why) {

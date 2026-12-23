@@ -69,7 +69,7 @@ test.describe("Check steps", () => {
     await page.keyboard.press("Control+K");
     const palette = page.getByRole("dialog", { name: /command palette/i });
     await expect(palette).toBeVisible();
-    await palette.getByLabel("Command palette").fill("check steps");
+    await palette.getByPlaceholder(/type a command/i).fill("check steps");
     await palette.getByRole("option", { name: /step checks/i }).click();
     await expect(page.locator(".vt-step-mark")).toHaveCount(5);
     await page.reload();
