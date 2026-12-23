@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { WEBHOOK_EVENTS, type Delivery, type Webhook, type WebhookFormat } from "../../connect.ts";
 import type { AuditEntry } from "../../contract.ts";
 import { newId, TeamError, text, type Route } from "../http.ts";
-import { limit } from "../limit.ts";
+import { limitCalls } from "../rate.ts";
 import { PRIVATE_ADDRESS, publicUrl } from "../outbound.ts";
 import { seal, unseal } from "../seal.ts";
 import type { TeamContext, TeamFeature } from "../types.ts";
@@ -382,7 +382,7 @@ const routes: Route[] = [
     can: "integration.manage",
     async run({ ctx, params }, actor) {
       const hook = findHook(ctx, params[0]!);
-      limit(ctx, "webhook sends", 10);
+      limitCalls(ctx, "webhook sends", 10);
       const entry = { id: 0, at: ctx.now(), actorId: actor.id, actorName: actor.name };
       const id = queue(ctx, hook, { ...entry, action: "webhook.test", target: hook.id, detail: {} });
       await attempt(ctx, hook, id, false);
@@ -398,7 +398,7 @@ const routes: Route[] = [
       const hook = findHook(ctx, params[0]!);
       const row = findDelivery(ctx, params[1]!);
       if (row?.webhook_id !== hook.id) throw new TeamError(404, "That message is no longer kept.");
-      limit(ctx, "webhook sends", 10);
+      limitCalls(ctx, "webhook sends", 10);
       await attempt(ctx, hook, row.id, row.status === "waiting");
       return { body: { delivery: toDelivery(findDelivery(ctx, row.id)!) } };
     },

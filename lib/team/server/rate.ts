@@ -6,7 +6,7 @@ const windows = new WeakMap<TeamContext, Map<string, { count: number; endsAt: nu
 
 /** Allows `max` calls a minute for each key. Kept in memory: it guards against
  *  loops and floods, and is not a quota, so a restart may forget it. */
-export function limit(ctx: TeamContext, key: string, max: number): void {
+export function limitCalls(ctx: TeamContext, key: string, max: number): void {
   const seen = windows.get(ctx) ?? new Map();
   windows.set(ctx, seen);
   const now = ctx.now();

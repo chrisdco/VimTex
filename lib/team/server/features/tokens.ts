@@ -2,7 +2,7 @@ import { TOKEN_SCOPES, type ApiToken } from "../../connect.ts";
 import { TOKEN_DAYS } from "../../contract.ts";
 import type { TeamAction } from "../../policy.ts";
 import { bearer, hashSecret, newId, newSecret, TeamError, text, type Route } from "../http.ts";
-import { limit } from "../limit.ts";
+import { limitCalls } from "../rate.ts";
 import { findMember } from "../members.ts";
 import type { TeamContext, TeamFeature } from "../types.ts";
 
@@ -124,7 +124,7 @@ export const tokens: TeamFeature = {
     )[0];
     const maker = row && findMember(ctx, row.member_id);
     if (!row || !maker) throw new TeamError(401, "This token is wrong, revoked or has expired.");
-    limit(ctx, row.id, CALLS_A_MINUTE);
+    limitCalls(ctx, row.id, CALLS_A_MINUTE);
     if (now - (row.last_used_at ?? 0) > 60 * 1000) {
       ctx.sql.run(`UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, now, row.id);
     }
