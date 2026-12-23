@@ -8,14 +8,8 @@ import {
   useState,
   type RefObject,
 } from "react";
-import {
-  earliestEditMarkerIndex,
-  parseAssistantReply,
-} from "@/lib/ai-chat";
-import {
-  applyAiPatch,
-  type AppliedAiPatchHunk,
-} from "@/lib/ai-patch";
+import { earliestEditMarkerIndex } from "@/lib/ai-chat";
+import { resolveAiTurn } from "@/lib/ai-turn";
 import {
   packAiChatContext,
   selectionContextPreview,
@@ -520,7 +514,6 @@ export function useRoomChat({
         delete chatModeOverridesRef.current[userMsg.id];
         const askOnly = !coach && effectiveMode === "ask";
         const planOnly = !coach && effectiveMode === "plan";
-        const noPatch = askOnly || planOnly;
         const req = {
           instruction,
           document: packed.document,
@@ -556,26 +549,15 @@ export function useRoomChat({
 
         if (ac.signal.aborted) return;
 
-        const parsed = parseAssistantReply(data.message ?? "");
-        // Coach / Ask / Plan: never propose or attach note mutations.
-        let proposedAfter: string | null =
-          coach || noPatch ? null : parsed.documentEdit;
-        let editKind: "document" | "patch" = "document";
-        let appliedHunks: AppliedAiPatchHunk[] | undefined;
-
-        if (!coach && !noPatch && parsed.patch) {
-          const applied = applyAiPatch(beforeSnapshot, parsed.patch);
-          if (applied.ok) {
-            proposedAfter = applied.after;
-            editKind = "patch";
-            appliedHunks = applied.hunks;
-          } else {
-            notify.error(
-              `Could not apply AI patch: ${applied.error}`,
-            );
-            proposedAfter = null;
-          }
+        const turn = resolveAiTurn({
+          raw: data.message ?? "",
+          before: beforeSnapshot,
+          mode: coach ? "coach" : effectiveMode,
+        });
+        if (turn.error) {
+          notify.error(`Could not apply AI patch: ${turn.error}`);
         }
+        const { proposedAfter } = turn;
 
         const clientId = ws.getClientId() ?? userMsg.clientId;
         const aiMsg: RoomChatMessage = {
@@ -584,7 +566,7 @@ export function useRoomChat({
           authorName: "Vimothy",
           authorColor: "var(--primary)",
           role: "ai",
-          text: parsed.message,
+          text: turn.message,
           mentionAi: false,
           createdAt: Date.now(),
           documentEdit: proposedAfter,
@@ -606,8 +588,8 @@ export function useRoomChat({
             after: proposedAfter,
             source,
             createdAt: Date.now(),
-            kind: editKind,
-            hunks: appliedHunks,
+            kind: turn.kind,
+            hunks: turn.hunks,
           });
         } else {
           ws.applyAiEdit(proposedAfter, beforeSnapshot);
