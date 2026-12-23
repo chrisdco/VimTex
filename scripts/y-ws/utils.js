@@ -350,7 +350,11 @@ exports.eraseRoomText = async (roomId) => {
   docs.delete(roomId)
   // Destroying first also stops late edits from being written after the clear.
   doc?.destroy()
-  await persistence?.provider?.clearDocument(roomId)
+  if (!persistence?.provider) return
+  // The disk works in order. Waiting for a read lets a room that was just loading
+  // write first, so the clear is the last thing that happens to it.
+  await persistence.provider.getYDoc(roomId)
+  await persistence.provider.clearDocument(roomId)
 }
 
 const pingTimeout = 30000
