@@ -47,8 +47,7 @@ test.describe("Check steps", () => {
     expect([...tops].sort((a, b) => a - b)).toEqual(tops);
 
     await marks.nth(1).focus();
-    await expect(page.locator(".vt-step-tip")).toHaveText(/at x = 2: 7 and 11/);
-    if (process.env.STEPS_SHOTS) await page.screenshot({ path: `${process.env.STEPS_SHOTS}-${test.info().project.name}.png` });
+    await expect(page.locator(".vt-step-tip")).toHaveText(/at x\s=\s2: 7 and 11/);
     await page.keyboard.press("Escape");
     await expect(page.locator(".vt-step-tip")).toHaveCount(0);
 
@@ -70,7 +69,7 @@ test.describe("Check steps", () => {
     const palette = page.getByRole("dialog", { name: /command palette/i });
     await expect(palette).toBeVisible();
     await palette.getByPlaceholder(/type a command/i).fill("check steps");
-    await palette.getByRole("option", { name: /step checks/i }).click();
+    await palette.getByRole("option", { name: /check steps/i }).click();
     await expect(page.locator(".vt-step-mark")).toHaveCount(5);
     await page.reload();
     await expect(page.locator(".vt-step-mark")).toHaveCount(5, { timeout: 20_000 });
