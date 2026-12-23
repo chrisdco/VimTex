@@ -102,6 +102,17 @@ test("make a room from a template, manage it, and move it to another browser", a
   });
   expect(new URL(second.url()).hash).toBe(`#edit=${key}`);
 
+  // "Clear" in the menu forgets every key, so it asks first.
+  await second.keyboard.press("Escape");
+  await second.getByRole("button", { name: "Room menu" }).click();
+  await second.getByRole("button", { name: "Clear", exact: true }).click();
+  const stored = () =>
+    second.evaluate(() => localStorage.getItem("vimtex:roomAccess"));
+  await expect(second.getByRole("alertdialog")).toBeVisible();
+  expect(await stored()).toContain(key);
+  await second.getByRole("button", { name: "Forget all" }).click();
+  await expect.poll(stored).toBeNull();
+
   // The page itself never puts a key in an address the server sees.
   expect(requests.filter((url) => url.includes(key))).toEqual([]);
   await other.close();

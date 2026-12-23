@@ -8,6 +8,7 @@ import { openNoteImport, openRoomsPage, subscribeOpenPreferences } from "@/lib/u
 import { exportAsMd, exportAsPdf, exportAsTex } from "@/lib/export";
 import { copyVimtexSourceToClipboard } from "@/lib/copy-note";
 import type { EditorMode } from "@/lib/editor-mode";
+import { RecentRoomLabel } from "@/components/rooms/RecentRoomLabel";
 import type { RecentRoom } from "@/lib/recent-rooms";
 import type { UiVariant } from "@/lib/ui-variant";
 import {
@@ -304,9 +305,7 @@ export function SheetMenu({
                       }
                       onClick={() => run(() => onOpenRoom?.(r.id))}
                     >
-                      <span className="vt-header-menu__label font-mono">
-                        {r.id}
-                      </span>
+                      <RecentRoomLabel id={r.id} />
                       <span className="vt-header-menu__hint">
                         {roomNotOpenable ? "Max 5 tabs" : "Open"}
                       </span>
@@ -329,7 +328,7 @@ export function SheetMenu({
               onClick={() => run(openRoomsPage)}
             >
               <span className="vt-header-menu__label">Your rooms</span>
-              <span className="vt-header-menu__hint">All rooms</span>
+              <span className="vt-header-menu__hint">See all</span>
             </button>
           </>
         ) : null}

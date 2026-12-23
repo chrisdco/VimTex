@@ -66,7 +66,8 @@ Browser                    Vercel                         Cloudflare
 Local fallback: node server.mjs :3001 (do not dual-serve the same room ids)
 ```
 
-- **Single route:** `/` + room APIs under `/api/rooms/...` + `POST /api/chat`
+- **Routes:** `/` (editor) and `/rooms` (Your rooms) + room APIs under `/api/rooms/...` + `POST /api/chat`
+- **Your rooms:** built only from this browser's storage (`vimtex:roomLibrary`, `vimtex:roomAccess`, `vimtex:recentRooms`); it does not call the server to list rooms. "Move to another browser" writes a file that holds edit keys; the CSV list does not
 - **UI default:** Studio (`.ui-studio` + `app/studio-theme.css`)
 - **Studio experience:** `localStorage` `vimtex:studioExperience` = `enhanced` (default) \| `basic`
 - **Optional shell:** Forge via `localStorage` `vimtex:uiVariant` (always Basic UI)
