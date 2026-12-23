@@ -19,6 +19,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: npm run eval:test
+      - run: npm run eval
       - run: npm run test:cf
       - run: npm run typecheck:cf
       - run: npm run smoke:cf
