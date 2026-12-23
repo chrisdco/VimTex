@@ -48,6 +48,9 @@ export type WorkspaceControllerOptions = {
   emptyRoomSeed?: string | null;
 };
 
+/** Close code the room server sends when a note is over its size limit. */
+const CLOSE_TOO_LARGE = 1009;
+
 function setAwarenessUser(
   provider: WebsocketProvider,
   user: CollabUser,
@@ -97,6 +100,9 @@ export class WorkspaceController {
   readonly collaborationEnabled: boolean;
   /** True when this client joined with a view-only capability token. */
   readonly readOnly: boolean;
+
+  /** The server refused the note for its size; retrying would only repeat it. */
+  tooLargeToSync = false;
 
   private callbacks: WorkspaceCallbacks = {
     onTextChange: () => {},
@@ -151,6 +157,11 @@ export class WorkspaceController {
   /** Closing or reloading the tab now would lose text, so let the browser ask. */
   private readonly onBeforeUnload = (event: BeforeUnloadEvent) => {
     if (this.unsynced) event.preventDefault();
+  };
+  private readonly onConnectionClose = (event: CloseEvent | null) => {
+    if (event?.code !== CLOSE_TOO_LARGE) return;
+    this.tooLargeToSync = true;
+    this.unsynced = true;
   };
   private readonly textObserve: () => void;
   private readonly onStatus: (event: { status: string }) => void;
@@ -213,6 +224,9 @@ export class WorkspaceController {
         event.status === "disconnected" ||
         event.status === "connecting"
       ) {
+        if (event.status === "disconnected" && this.tooLargeToSync) {
+          this.provider.disconnect();
+        }
         this.collabStatus = event.status;
         this.callbacks.onCollabStatus(event.status);
       }
@@ -244,6 +258,7 @@ export class WorkspaceController {
       this.scheduleEmitPeers();
       this.provider.on("sync", this.maybeSeed);
       this.provider.on("sync", this.onSync);
+      this.provider.on("connection-close", this.onConnectionClose);
       this.ydoc.on("update", this.onDocUpdate);
       if (typeof document !== "undefined") {
         document.addEventListener("visibilitychange", this.onVisibility);
@@ -311,6 +326,7 @@ export class WorkspaceController {
 
   /** Force the collab transport to re-establish (used by reconnect CTA). */
   reconnect(): void {
+    this.tooLargeToSync = false;
     this.provider.disconnect();
     this.provider.connect();
   }

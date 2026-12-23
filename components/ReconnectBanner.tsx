@@ -60,9 +60,11 @@ export function ReconnectBanner({
 
   const message = online
     ? disconnected
-      ? localBuffer
-        ? "Connection lost — edits keep saving locally and will resync."
-        : "Connection lost — edits stay in this tab until you reconnect."
+      ? workspace?.tooLargeToSync
+        ? "This note is too large to save. New edits stay only in this tab: export or copy them."
+        : localBuffer
+          ? "Connection lost — edits keep saving locally and will resync."
+          : "Connection lost — edits stay in this tab until you reconnect."
       : "Reconnecting…"
     : localBuffer
       ? "You're offline — edits keep saving locally and will resync when you're back online."
