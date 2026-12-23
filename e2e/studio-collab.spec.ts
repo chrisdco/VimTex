@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
 import {
   editorDocText,
+  insertMode,
   joinStudioRoom,
   openStudioChat,
+  prepareApp,
   replaceDocWithMarker,
   studioChatButton,
   waitConnected,
@@ -89,5 +91,49 @@ test.describe("Studio collaboration (#10)", () => {
       await ctxA.close();
       await ctxB.close();
     }
+  });
+
+  test("joining a cleared room leaves it empty", async ({ browser }) => {
+    const ctxA = await browser.newContext();
+    const ctxB = await browser.newContext();
+    const pageA = await ctxA.newPage();
+    const pageB = await ctxB.newPage();
+    try {
+      await prepareApp(pageA, { displayName: "Alice" });
+      await prepareApp(pageB, { displayName: "Bob" });
+      await pageA.goto("/");
+      await waitConnected(pageA);
+      await expect(pageA).toHaveURL(/#edit=/);
+      await replaceDocWithMarker(pageA, "x");
+      await pageA.keyboard.press("x");
+
+      await pageB.goto(pageA.url());
+      await waitConnected(pageB);
+      await expect(pageA.getByText(/2 online/i).first()).toBeVisible();
+      // The starter note would have arrived with B's first sync.
+      await insertMode(pageA);
+      await pageA.keyboard.type("only this");
+      await expect
+        .poll(() => editorDocText(pageB), { timeout: 20_000 })
+        .toBe("only this");
+    } finally {
+      await ctxA.close();
+      await ctxB.close();
+    }
+  });
+
+  test("Vim u takes back one of two quick commands", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "keyboard path");
+    await joinStudioRoom(page, { name: "Undo" });
+    await waitConnected(page);
+    await replaceDocWithMarker(page, "one two three");
+    await page.keyboard.press("0");
+    await page.keyboard.press("x");
+    await page.keyboard.press("x");
+    await page.keyboard.press("u");
+    await expect.poll(() => editorDocText(page)).toBe("ne two three");
   });
 });
