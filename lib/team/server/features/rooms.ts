@@ -22,7 +22,8 @@ type RoomRow = {
   opened_at: number | null;
 };
 
-const POLICIES: LinkPolicy[] = ["off", "view", "edit"];
+/** From least to most. */
+export const POLICIES: LinkPolicy[] = ["off", "view", "edit"];
 
 function linkPolicy(ctx: TeamContext, value: unknown): LinkPolicy {
   if (!POLICIES.includes(value as LinkPolicy)) throw new TeamError(400, "Unknown link setting.");

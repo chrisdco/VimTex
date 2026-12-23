@@ -11,7 +11,7 @@ import { can } from "../../policy.ts";
 import { TeamError, type Route } from "../http.ts";
 import { requireSpace } from "../limits.ts";
 import type { Actor, SqlValue, TeamContext, TeamFeature } from "../types.ts";
-import { findRoom, mayManageRoom } from "./rooms.ts";
+import { findRoom, mayManageRoom, POLICIES } from "./rooms.ts";
 
 /** A Durable Object may only make so many calls per run; the rest wait for the next. */
 const ROOMS_AT_ONCE = 40;
@@ -198,6 +198,9 @@ const routes: Route[] = [
       if (!row.shut) throw new TeamError(409, "This room is still being closed. Try again in a moment.");
       requireSpace(ctx, "rooms");
       const room = JSON.parse(row.room) as Record<string, SqlValue> & { link_policy: LinkPolicy };
+      // The team may have narrowed its rule for links in the meantime.
+      const most = ctx.settings().maxLinkPolicy;
+      if (POLICIES.indexOf(room.link_policy) > POLICIES.indexOf(most)) room.link_policy = most;
       const opened = await ctx.rooms.reopen(row.room_id, ctx.teamId, room.link_policy);
       if (!opened.ok) throw new TeamError(opened.status, opened.error);
       const columns = Object.keys(room);
