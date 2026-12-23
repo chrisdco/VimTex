@@ -6,15 +6,23 @@ import type { Actor, TeamRequest } from "./types.ts";
 /** Thrown by a route to answer with a clear sentence and a status. */
 export class TeamError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly headers: Record<string, string>;
+  constructor(status: number, message: string, headers: Record<string, string> = {}) {
     super(message);
     this.status = status;
+    this.headers = headers;
   }
 }
 
+/** A null body sends nothing at all. */
 export type Reply = { status?: number; body?: unknown; headers?: Record<string, string | undefined> };
 
-type Base = { method: "GET" | "POST" | "PATCH" | "DELETE"; path: RegExp };
+type Base = {
+  method: "GET" | "POST" | "PATCH" | "DELETE";
+  path: RegExp;
+  /** API tokens may use this route, if they hold its scope. Without it they are refused. */
+  tokens?: true;
+};
 /** `can` is checked before the handler runs. "member" means anyone signed in. */
 export type Route = Base &
   (
@@ -33,6 +41,11 @@ export function newSecret(): string {
 /** Secrets are stored only as hashes. They are random, so plain SHA-256 is enough. */
 export function hashSecret(secret: string): string {
   return createHash("sha256").update(secret, "utf8").digest("hex");
+}
+
+/** Browsers send Basic credentials by themselves, but never a bearer token. */
+export function bearer(request: Request): string | null {
+  return request.headers.get("authorization")?.match(/^Bearer +(\S+)$/i)?.[1] ?? null;
 }
 
 export function readCookie(request: Request): string | null {

@@ -118,6 +118,7 @@ const routes: Route[] = [
     method: "GET",
     path: /^members$/,
     can: "member.list",
+    tokens: true,
     run: ({ ctx }) => ({ body: { members: listMembers(ctx) } }),
   },
   {

@@ -9,7 +9,7 @@ import {
 } from "../../contract.ts";
 import { signPass } from "../../pass.ts";
 import { can, isRoomAccess, roomAccessFor, type RoomAccess } from "../../policy.ts";
-import { TeamError, text, type Route } from "../http.ts";
+import { newId, TeamError, text, type Route } from "../http.ts";
 import { dropFromRooms, findMember, listMembers, sendDrops } from "../members.ts";
 import type { Actor, RoomResult, TeamContext, TeamFeature } from "../types.ts";
 
@@ -88,6 +88,30 @@ export function listRooms(ctx: TeamContext, actor: Actor): TeamRoom[] {
     .filter((room) => room.access !== "none");
 }
 
+/** The note's text. A token's reads go in the log, at most once an hour for each room. */
+export async function readRoom(
+  ctx: TeamContext,
+  actor: Actor,
+  id: string,
+): Promise<{ id: string; title: string; text: string }> {
+  const { row } = findRoom(ctx, actor, id);
+  const { text } = must(await ctx.rooms.readText(row.id, ctx.teamId));
+  if (actor.scopes) {
+    const action = "room.read_by_token";
+    const logged = ctx.sql.all(
+      `SELECT id FROM audit WHERE at > ? AND action = ? AND target = ? AND actor_name = ? LIMIT 1`,
+      ctx.now() - 60 * 60 * 1000,
+      action,
+      row.id,
+      actor.name,
+    );
+    if (logged.length === 0) {
+      ctx.record(actor, { action, target: row.id, detail: { title: row.title } });
+    }
+  }
+  return { id: row.id, title: row.title, text };
+}
+
 function managed(ctx: TeamContext, actor: Actor, id: string): RoomRow {
   const { row } = findRoom(ctx, actor, id);
   if (!mayManageRoom(actor, row)) {
@@ -122,26 +146,32 @@ const routes: Route[] = [
     method: "GET",
     path: /^rooms$/,
     can: "room.list",
+    tokens: true,
     run: ({ ctx }, actor) => ({ body: { rooms: listRooms(ctx, actor) } }),
   },
   {
     method: "POST",
     path: /^rooms$/,
     can: "room.add",
+    tokens: true,
     async run({ ctx, body }, actor) {
-      const id = String(body.roomId ?? "");
+      // Without an id this makes a new room, with `text` in it.
+      const fresh = body.roomId === undefined;
+      const id = fresh ? newId("r") : String(body.roomId);
       if (!/^[a-zA-Z0-9_-]{4,64}$/.test(id)) throw new TeamError(400, "Invalid room id.");
       const title = text(body.title, "The title", 120);
       const settings = ctx.settings();
       const policy = linkPolicy(ctx, body.linkPolicy ?? settings.defaultLinkPolicy);
+      if (fresh && body.text !== undefined && typeof body.text !== "string") {
+        throw new TeamError(400, "The text must be a string.");
+      }
       const { n } = ctx.sql.all<{ n: number }>(`SELECT COUNT(*) AS n FROM rooms`)[0]!;
       if (n >= TEAM_LIMITS.rooms) throw new TeamError(409, "This team has no space for more rooms.");
+      const { teamId } = ctx;
       must(
-        await ctx.rooms.attach(id, {
-          teamId: ctx.teamId,
-          edit: String(body.edit ?? ""),
-          linkPolicy: policy,
-        }),
+        fresh
+          ? await ctx.rooms.create(id, { teamId, text: String(body.text ?? ""), linkPolicy: policy })
+          : await ctx.rooms.attach(id, { teamId, edit: String(body.edit ?? ""), linkPolicy: policy }),
       );
       ctx.sql.run(
         `INSERT OR IGNORE INTO rooms (id, title, default_access, link_policy, added_by, added_at)
@@ -298,6 +328,13 @@ const routes: Route[] = [
       }
       return { body: { pass, access, expiresAt: now + PASS_TTL_MS } satisfies RoomPass };
     },
+  },
+  {
+    method: "GET",
+    path: under("text"),
+    can: "room.read",
+    tokens: true,
+    run: async ({ ctx, params }, actor) => ({ body: await readRoom(ctx, actor, params[0]!) }),
   },
   {
     // Old links stop, so this is also how to undo a link sent to the wrong place.

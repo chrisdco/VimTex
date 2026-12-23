@@ -7,6 +7,7 @@ import {
   handleTeamRequest,
   runTeamJobs,
 } from "../../../lib/team/server/service";
+import { postWithFetch } from "../../../lib/team/server/outbound";
 import type { RoomGateway, RoomResult, Sql, TeamContext } from "../../../lib/team/server/types";
 import { requireRoomSecret } from "./auth";
 import { json, originAllowed } from "./cors";
@@ -15,6 +16,7 @@ import { logEvent } from "./constants";
 /** One object per team: its own database, so no query can cross into another. */
 export class TeamObject extends DurableObject<Env> {
   private context: TeamContext | null = null;
+  private waking: Promise<void> = Promise.resolve();
 
   private open(teamId: string): TeamContext {
     return (this.context ??= createContext({
@@ -23,7 +25,13 @@ export class TeamObject extends DurableObject<Env> {
       secret: requireRoomSecret(this.env),
       rooms: roomGateway(this.env),
       later: (work) => this.ctx.waitUntil(work.catch(() => {})),
-      wakeAt: (time) => this.ctx.waitUntil(this.wakeNoLaterThan(time)),
+      wakeAt: (time) => {
+        // One after another, or two calls could both see no alarm and the later one win.
+        this.waking = this.waking.then(() => this.wakeNoLaterThan(time)).catch(() => {});
+        this.ctx.waitUntil(this.waking);
+      },
+      // Fetch on a Worker can't reach a private network, and can't look a name up first.
+      outbound: { local: this.env.TEAM_WEBHOOKS_ALLOW_LOCAL === "1", post: postWithFetch },
     }));
   }
 
@@ -96,6 +104,8 @@ function roomGateway(env: Env): RoomGateway {
       : { ok: false, status: res.status, error: value?.error ?? "The room did not answer." };
   };
   return {
+    create: (roomId, opts) => send(roomId, { op: "create", ...opts }),
+    readText: (roomId, teamId) => send(roomId, { op: "text", teamId }),
     attach: (roomId, opts) => send(roomId, { op: "attach", ...opts }),
     setLinkPolicy: (roomId, teamId, linkPolicy) => send(roomId, { op: "policy", teamId, linkPolicy }),
     newLinks: (roomId, teamId) => send(roomId, { op: "links", teamId }),

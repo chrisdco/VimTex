@@ -1,8 +1,14 @@
-import type { AuditEntry, LinkPolicy, TeamInfo, TeamSettings } from "../../contract.ts";
+import {
+  TOKEN_DAYS,
+  type AuditEntry,
+  type LinkPolicy,
+  type TeamInfo,
+  type TeamSettings,
+} from "../../contract.ts";
 import { isRoomAccess } from "../../policy.ts";
 import { TeamError, text, type Route } from "../http.ts";
 import { findMember } from "../members.ts";
-import type { TeamFeature } from "../types.ts";
+import type { TeamContext, TeamFeature } from "../types.ts";
 
 const isPolicy = (v: unknown): v is LinkPolicy => v === "off" || v === "view" || v === "edit";
 const isFlag = (v: unknown): v is boolean => typeof v === "boolean";
@@ -14,6 +20,8 @@ const SETTINGS: { [K in keyof TeamSettings]: (value: unknown) => boolean } = {
   defaultLinkPolicy: isPolicy,
   maxLinkPolicy: isPolicy,
   defaultRoomAccess: isRoomAccess,
+  tokenMaxDays: (v) => TOKEN_DAYS.includes(v as (typeof TOKEN_DAYS)[number]),
+  mcp: isFlag,
 };
 
 const SCHEMA = [
@@ -26,6 +34,56 @@ const SCHEMA = [
     `CREATE INDEX audit_at ON audit(at)`,
   ],
 ];
+
+/** Newest first. `action` matches the start of a name, so "room." finds all of them. */
+export function readAudit(
+  ctx: TeamContext,
+  find: {
+    limit: number;
+    before?: number;
+    action?: string;
+    who?: string;
+    since?: number;
+    until?: number;
+  },
+): AuditEntry[] {
+  const { limit, before = Number.MAX_SAFE_INTEGER, action = "", who = "" } = find;
+  const { since = 0, until = Number.MAX_SAFE_INTEGER } = find;
+  return ctx.sql
+    .all<{
+      id: number;
+      at: number;
+      actor_id: string | null;
+      actor_name: string;
+      action: string;
+      target: string | null;
+      detail: string;
+    }>(
+      `SELECT * FROM audit WHERE id < ? AND at >= ? AND at <= ?
+         AND (? = '' OR substr(action, 1, length(?)) = ?)
+         AND (? = '' OR actor_id = ? OR target = ?)
+       ORDER BY id DESC LIMIT ?`,
+      before,
+      since,
+      until,
+      action,
+      action,
+      action,
+      who,
+      who,
+      who,
+      limit,
+    )
+    .map((r) => ({
+      id: r.id,
+      at: r.at,
+      actorId: r.actor_id,
+      actorName: r.actor_name,
+      action: r.action,
+      target: r.target,
+      detail: JSON.parse(r.detail) as Record<string, unknown>,
+    }));
+}
 
 const routes: Route[] = [
   {
@@ -72,6 +130,7 @@ const routes: Route[] = [
     method: "GET",
     path: /^audit$/,
     can: "audit.read",
+    tokens: true,
     run({ ctx, url }) {
       const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
       const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 50, 1), 200);
@@ -79,42 +138,8 @@ const routes: Route[] = [
       const who = url.searchParams.get("member") ?? "";
       const since = Number(url.searchParams.get("since")) || 0;
       const until = Number(url.searchParams.get("until")) || Number.MAX_SAFE_INTEGER;
-      const rows = ctx.sql.all<{
-        id: number;
-        at: number;
-        actor_id: string | null;
-        actor_name: string;
-        action: string;
-        target: string | null;
-        detail: string;
-      }>(
-        `SELECT * FROM audit WHERE id < ? AND at >= ? AND at <= ?
-           AND (? = '' OR substr(action, 1, length(?)) = ?)
-           AND (? = '' OR actor_id = ? OR target = ?)
-         ORDER BY id DESC LIMIT ?`,
-        before,
-        since,
-        until,
-        action,
-        action,
-        action,
-        who,
-        who,
-        who,
-        limit,
-      );
-      const entries = rows.map(
-        (r): AuditEntry => ({
-          id: r.id,
-          at: r.at,
-          actorId: r.actor_id,
-          actorName: r.actor_name,
-          action: r.action,
-          target: r.target,
-          detail: JSON.parse(r.detail) as Record<string, unknown>,
-        }),
-      );
-      return { body: { entries, next: rows.length === limit ? rows.at(-1)!.id : null } };
+      const entries = readAudit(ctx, { before, limit, action, who, since, until });
+      return { body: { entries, next: entries.length === limit ? entries.at(-1)!.id : null } };
     },
   },
 ];

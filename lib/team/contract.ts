@@ -26,6 +26,9 @@ export const TEAM_LIMITS = {
   auditDays: 365,
 } as const;
 
+/** Lives an API token can be given. */
+export const TOKEN_DAYS = [7, 30, 90, 365] as const;
+
 /** What people holding a plain room link can still do in a team room. Least first. */
 export const LINK_POLICIES = ["off", "view", "edit"] as const;
 export type LinkPolicy = (typeof LINK_POLICIES)[number];
@@ -43,6 +46,10 @@ export type TeamSettings = {
   maxLinkPolicy: LinkPolicy;
   /** What members can do in a room unless the room says otherwise. */
   defaultRoomAccess: RoomAccess;
+  /** The longest life a new API token may have. */
+  tokenMaxDays: (typeof TOKEN_DAYS)[number];
+  /** Whether AI tools may read rooms through /mcp, with a token. */
+  mcp: boolean;
 };
 
 export const DEFAULT_TEAM_SETTINGS: TeamSettings = {
@@ -51,6 +58,8 @@ export const DEFAULT_TEAM_SETTINGS: TeamSettings = {
   defaultLinkPolicy: "off",
   maxLinkPolicy: "edit",
   defaultRoomAccess: "edit",
+  tokenMaxDays: 365,
+  mcp: false,
 };
 
 export type TeamMember = {

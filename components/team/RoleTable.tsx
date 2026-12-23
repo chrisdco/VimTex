@@ -11,6 +11,7 @@ import { ROLE_WORDS } from "@/lib/team/words";
 const ACTIONS: Record<TeamAction, string | null> = {
   "team.read": null,
   "room.list": null,
+  "room.read": null,
   "library.read": "Use the library",
   "member.list": "See who is in the team",
   "room.add": "Add rooms",

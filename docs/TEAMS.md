@@ -44,3 +44,10 @@ browser ── /team pages ──► /api/teams/<id>/… ──► one team = on
 2. Add it to `features/index.ts`. Every route names the action it needs in `can`.
 3. Never edit a schema step that has shipped. Add a new list.
 4. Put its page in `components/team/sections/` and its line in `sections.tsx`.
+5. A route is closed to API tokens unless it says `tokens: true`. To let webhooks tell about a new
+   log entry, add it to `WEBHOOK_EVENTS` in `lib/team/connect.ts`.
+
+## Guides
+
+- [API and MCP](teams/api.md), [receiving webhooks](teams/webhooks.md), [saving notes to GitHub](teams/save-to-github.md)
+- [How connections are built, and why](teams/connect.md)

@@ -21,6 +21,16 @@ export type RoomGateway = {
     opts: { teamId: string; edit: string; linkPolicy: LinkPolicy },
   ): Promise<RoomResult>;
   setLinkPolicy(roomId: string, teamId: string, policy: LinkPolicy): Promise<RoomResult>;
+  /** Makes a new room that belongs to the team from the start. */
+  create(
+    roomId: string,
+    opts: { teamId: string; text: string; linkPolicy: LinkPolicy },
+  ): Promise<RoomResult>;
+  /** The note as it is now. */
+  readText(
+    roomId: string,
+    teamId: string,
+  ): Promise<{ ok: true; text: string } | Exclude<RoomResult, { ok: true }>>;
   /** Replaces the room's links; every old one stops working. */
   newLinks(
     roomId: string,
@@ -40,7 +50,8 @@ export type Actor = {
   id: string;
   name: string;
   role: TeamRole;
-  /** Null when the request came with an API token instead of a browser session. */
+  /** Null when the request came with an API token instead of a browser session.
+   *  The name then says so: "Ada (token: Backup)". */
   sessionId: string | null;
   /** An API token can do these things and no others, whatever its owner's role. */
   scopes?: ReadonlySet<TeamAction>;
@@ -52,6 +63,14 @@ export type TeamEvent = {
   detail?: Record<string, unknown>;
 };
 
+/** How the team sends a message to an address someone typed in. */
+export type Outbound = {
+  /** Development only: also allow http and this machine. */
+  local: boolean;
+  /** Posts once, follows no redirect, and answers with the status. Throws if it can't. */
+  post(url: string, headers: Record<string, string>, body: string): Promise<number>;
+};
+
 export type TeamContext = {
   teamId: string;
   sql: Sql;
@@ -59,6 +78,7 @@ export type TeamContext = {
   secret: string;
   rooms: RoomGateway;
   now(): number;
+  outbound: Outbound;
   /** Keeps work going after the response is sent. */
   later(work: Promise<unknown>): void;
   /** Runs the features' jobs no later than this time. */

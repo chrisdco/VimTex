@@ -5,11 +5,12 @@ import {
   type TeamSettings,
 } from "../contract.ts";
 import { can, type TeamRole } from "../policy.ts";
-import { hashSecret, readCookie, TeamError, text, type Reply, type Route } from "./http.ts";
+import { bearer, hashSecret, readCookie, TeamError, text, type Reply, type Route } from "./http.ts";
 import { addMember, mustNotHaveEnded, startSession } from "./members.ts";
 import { FEATURES } from "./features/index.ts";
 import { migrateTeam } from "./schema.ts";
-import type { Actor, RoomGateway, Sql, TeamContext, TeamRequest } from "./types.ts";
+import { postWithFetch } from "./outbound.ts";
+import type { Actor, Outbound, RoomGateway, Sql, TeamContext, TeamRequest } from "./types.ts";
 
 const ROUTES: Route[] = FEATURES.flatMap((feature) => feature.routes ?? []);
 
@@ -24,6 +25,7 @@ export type TeamHost = {
   now?: () => number;
   later?: (work: Promise<unknown>) => void;
   wakeAt?: (time: number) => void;
+  outbound?: Outbound;
 };
 
 export function createContext(host: TeamHost): TeamContext {
@@ -38,6 +40,7 @@ export function createContext(host: TeamHost): TeamContext {
     now,
     later: host.later ?? ((work) => void work.catch(() => {})),
     wakeAt: host.wakeAt ?? (() => {}),
+    outbound: host.outbound ?? { local: false, post: postWithFetch },
     settings() {
       const saved = Object.fromEntries(
         sql
@@ -96,14 +99,15 @@ function respond(reply: Reply): Response {
   for (const [name, value] of Object.entries(reply.headers ?? {})) {
     if (value !== undefined) headers.set(name, value);
   }
-  return new Response(JSON.stringify(reply.body ?? {}), {
+  return new Response(reply.body === null ? null : JSON.stringify(reply.body ?? {}), {
     status: reply.status ?? 200,
     headers,
   });
 }
 
 function whoIs(ctx: TeamContext, request: Request): Actor | null {
-  const token = readCookie(request);
+  // A request that shows a token is judged by the token alone, never by a cookie beside it.
+  const token = bearer(request) ? null : readCookie(request);
   if (!token) {
     for (const feature of FEATURES) {
       const actor = feature.authenticate?.(ctx, request);
@@ -151,7 +155,7 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
 
 function guard(request: Request): void {
   // A bearer token is never sent by a browser on its own, so it needs no header.
-  if (request.headers.get("authorization")) return;
+  if (bearer(request)) return;
   if (request.method !== "GET" && !request.headers.get(TEAM_HEADER)) {
     throw new TeamError(403, `The ${TEAM_HEADER} header is missing.`);
   }
@@ -161,7 +165,9 @@ async function answer(run: () => Promise<Response>): Promise<Response> {
   try {
     return await run();
   } catch (err) {
-    if (err instanceof TeamError) return respond({ status: err.status, body: { error: err.message } });
+    if (err instanceof TeamError) {
+      return respond({ status: err.status, body: { error: err.message }, headers: err.headers });
+    }
     console.error("[vimtex] team request failed", err);
     return respond({ status: 500, body: { error: "Something went wrong on the server." } });
   }
@@ -187,7 +193,7 @@ export function handleTeamRequest(
         actor = whoIs(ctx, request);
         if (!actor) throw new TeamError(401, "Sign in to this team first.");
         mustNotHaveEnded(ctx, actor.id);
-        if (actor.scopes && (route.can === "member" || !actor.scopes.has(route.can))) {
+        if (actor.scopes && !(route.tokens && (route.can === "member" || actor.scopes.has(route.can)))) {
           throw new TeamError(403, "This token is not allowed to do that.");
         }
         if (route.can !== "member" && !can(actor.role, route.can, ctx.settings())) {

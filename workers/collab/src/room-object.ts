@@ -1044,9 +1044,10 @@ export class RoomObject extends DurableObject<Env> {
       return json(this.env, request, { error: "Unauthorized." }, 401);
     }
     const body = (await request.json()) as {
-      op: "attach" | "policy" | "links" | "detach" | "drop";
+      op: "create" | "attach" | "policy" | "links" | "detach" | "drop" | "text";
       teamId: string;
       edit?: string;
+      text?: string;
       linkPolicy?: RoomMetaRow["linkPolicy"];
       memberId?: string;
       at?: number;
@@ -1055,6 +1056,15 @@ export class RoomObject extends DurableObject<Env> {
     const secret = requireRoomSecret(this.env);
     const meta = readMeta(sql);
     const reply = (value: object, status = 200) => json(this.env, request, value, status);
+    if (body.op === "create") {
+      if (meta) return reply({ error: "That room exists already." }, 409);
+      // Nobody has this secret; "New links" makes one people can use.
+      upsertMeta(sql, { editSecretHash: hashEditSecret(createEditSecret()) });
+      await this.joinTeam(body.teamId, body.linkPolicy ?? "off");
+      this.ensureDoc().getText("codemirror").insert(0, body.text ?? "");
+      await this.flush();
+      return reply({ ok: true });
+    }
     if (!meta || this.metaAuthShape(meta).expired) {
       return reply({ error: "This room has expired or was never opened." }, 410);
     }
@@ -1063,20 +1073,15 @@ export class RoomObject extends DurableObject<Env> {
       if (!verifyEditSecret(body.edit, meta.editSecretHash || meta.editSecretLegacy)) {
         return reply({ error: "You need edit access to the room to add it to a team." }, 403);
       }
-      const ttl = this.defaultTtlMs();
-      const expiresAt = ttl > 0 ? Date.now() + ttl : null;
-      upsertMeta(sql, {
-        teamId: body.teamId,
-        linkPolicy: body.linkPolicy ?? "off",
-        expiresAt,
-        autoRenew: true,
-      });
-      if (expiresAt) await this.ctx.storage.setAlarm(expiresAt);
+      await this.joinTeam(body.teamId, body.linkPolicy ?? "off");
       this.closeLinksOver(body.linkPolicy ?? "off");
       return reply({ ok: true });
     }
     if (meta.teamId !== body.teamId) {
       return reply({ error: "This room does not belong to that team." }, 409);
+    }
+    if (body.op === "text") {
+      return reply({ ok: true, text: this.ensureDoc().getText("codemirror").toString() });
     }
     if (body.op === "policy") {
       upsertMeta(sql, { linkPolicy: body.linkPolicy ?? "off" });
@@ -1100,6 +1105,13 @@ export class RoomObject extends DurableObject<Env> {
     });
     this.closeWhere((s) => body.op === "detach" || !s.memberId, "links replaced");
     return reply({ ok: true, edit, view: createViewToken(roomId, secret, linkEpoch) });
+  }
+
+  private async joinTeam(teamId: string, linkPolicy: RoomMetaRow["linkPolicy"]): Promise<void> {
+    const ttl = this.defaultTtlMs();
+    const expiresAt = ttl > 0 ? Date.now() + ttl : null;
+    upsertMeta(this.ctx.storage.sql, { teamId, linkPolicy, expiresAt, autoRenew: true });
+    if (expiresAt) await this.ctx.storage.setAlarm(expiresAt);
   }
 
   /** Closes people who came by link when links may no longer do what they do. */
