@@ -117,11 +117,18 @@ function isValidBareMathSpan(text: string, start: number, end: number): boolean 
   return /[\^_+\-*/=]/.test(span) || /\d\.\d/.test(span);
 }
 
+/**
+ * Longest `{…}` / `[…]` group followed in auto-detected math. Without a limit,
+ * a line of unclosed braces rescans to its end for each one.
+ */
+const MAX_GROUP_CHARS = 2_000;
+
 function consumeBraced(text: string, from: number): number {
   if (text[from] !== "{") return from;
   let depth = 0;
   let i = from;
-  while (i < text.length) {
+  const limit = Math.min(text.length, from + MAX_GROUP_CHARS);
+  while (i < limit) {
     const ch = text[i];
     if (ch === "\\" && i + 1 < text.length) {
       i += 2;
@@ -141,7 +148,8 @@ function consumeBracketed(text: string, from: number): number {
   if (text[from] !== "[") return from;
   let depth = 0;
   let i = from;
-  while (i < text.length) {
+  const limit = Math.min(text.length, from + MAX_GROUP_CHARS);
+  while (i < limit) {
     const ch = text[i];
     if (ch === "\\" && i + 1 < text.length) {
       i += 2;
@@ -340,6 +348,8 @@ function parseNoteUncached(text: string): NoteSegment[] {
 
 function parseExplicitDelimiters(text: string): NoteSegment[] {
   const segments: NoteSegment[] = [];
+  // Once one opener has no closer, neither does any later one of its kind.
+  const unclosed = new Set<string>();
   let i = 0;
   let textStart = 0;
 
@@ -353,7 +363,7 @@ function parseExplicitDelimiters(text: string): NoteSegment[] {
       }
     }
 
-    if (!matched) {
+    if (!matched || unclosed.has(matched.open)) {
       i += 1;
       continue;
     }
@@ -362,6 +372,7 @@ function parseExplicitDelimiters(text: string): NoteSegment[] {
     const closeAt = findClosing(text, bodyStart, matched.close);
 
     if (closeAt === -1) {
+      unclosed.add(matched.open);
       i += 1;
       continue;
     }
@@ -487,7 +498,9 @@ function parseInlineAutoMath(line: string, baseOffset: number): NoteSegment[] {
     }
 
     if (fromBare && !isValidBareMathSpan(line, i, spanEnd)) {
-      i += 1;
+      // Nothing inside is math either, except a TeX command: skip to that.
+      const command = line.indexOf("\\", i + 1);
+      i = command === -1 ? spanEnd : Math.min(spanEnd, command);
       continue;
     }
 
