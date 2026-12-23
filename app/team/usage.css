@@ -71,8 +71,17 @@
   font-size: 13px;
 }
 
+.vt-usage-list li:last-child {
+  border-bottom: 0;
+}
+
 .vt-usage-list li > .vt-team-actions {
+  flex-shrink: 1;
   align-items: center;
+}
+
+.vt-team h3 {
+  font-weight: 500;
 }
 
 .vt-usage-table {
@@ -142,10 +151,17 @@
   gap: 8px 16px;
   margin-bottom: 28px;
   padding: 12px 0;
-  border-block: 1px solid var(--error);
+  border-top: 1px solid var(--error);
+  border-bottom: 1px solid var(--error);
 }
 
 @media (max-width: 760px) {
+  /* Below the title, a button without a border lines up by its text. */
+  .vt-usage-list li > .vt-team-btn--quiet,
+  .vt-usage-form > .vt-team-btn--quiet {
+    margin-left: -14px;
+  }
+
   .vt-usage-choices label {
     min-height: 44px;
   }

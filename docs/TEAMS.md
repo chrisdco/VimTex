@@ -22,6 +22,7 @@ browser ── /team pages ──► /api/teams/<id>/… ──► one team = on
 | Features | `lib/team/server/features/`, one module each |
 | Hosts | `workers/collab/src/team-object.ts` and `lib/team/server/node.ts` |
 | Pages | `app/team`, `components/team` |
+| Limits, export, deletion, health | [teams/data.md](teams/data.md) |
 
 ## Decisions
 

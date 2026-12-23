@@ -1103,7 +1103,11 @@ export class RoomObject extends DurableObject<Env> {
     if (body.op === "text") {
       return reply({ ok: true, text: this.ensureDoc().getText("codemirror").toString() });
     }
-    if (body.op === "about") return reply({ ok: true, ...this.about(meta) });
+    if (body.op === "about") {
+      // The size is read from storage, so store what was typed a moment ago first.
+      if (this.persistTimer) await this.flush();
+      return reply({ ok: true, ...this.about(meta) });
+    }
     if (body.op === "shut") {
       upsertMeta(sql, {
         linkPolicy: "off",
