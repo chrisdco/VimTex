@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { PaneResizeHandle } from "@/components/PaneResizeHandle";
 import { ReconnectBanner } from "@/components/ReconnectBanner";
+import { RoomExpiryNotice } from "@/components/RoomExpiryNotice";
 import { SnippetMenu } from "@/components/SnippetMenu";
 import { SidePanel } from "@/components/SidePanel";
 import { ViewToggle } from "@/components/ViewToggle";
@@ -645,6 +646,11 @@ export function StudioShell({
       </header>
 
       <ReconnectBanner status={collabStatus} localBuffer={false} />
+      <RoomExpiryNotice
+        roomId={roomId}
+        meta={gate.meta}
+        onExtend={readOnly ? undefined : () => setRoomSettingsOpen(true)}
+      />
 
       <div
         // Enhanced floats a dock over the workspace; CSS reserves room for it.

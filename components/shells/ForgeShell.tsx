@@ -11,6 +11,7 @@ import { NamePicker } from "@/components/NamePicker";
 import { OnboardingDialog } from "@/components/OnboardingDialog";
 import { ProblemReferencePanel } from "@/components/ProblemReferencePanel";
 import { ReconnectBanner } from "@/components/ReconnectBanner";
+import { RoomExpiryNotice } from "@/components/RoomExpiryNotice";
 import { SnippetMenu } from "@/components/SnippetMenu";
 import { VtToaster } from "@/components/VtToaster";
 import {
@@ -621,6 +622,11 @@ export function ForgeShell({
       />
 
       <ReconnectBanner status={collabStatus} localBuffer />
+      <RoomExpiryNotice
+        roomId={roomId}
+        meta={gate.meta}
+        onExtend={readOnly ? undefined : () => setRoomSettingsOpen(true)}
+      />
 
       <div className="vt-workspace flex min-h-0 min-w-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
