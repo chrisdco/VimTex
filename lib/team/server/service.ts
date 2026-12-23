@@ -6,7 +6,7 @@ import {
 } from "../contract.ts";
 import { can, type TeamRole } from "../policy.ts";
 import { hashSecret, readCookie, TeamError, text, type Reply, type Route } from "./http.ts";
-import { addMember, startSession } from "./members.ts";
+import { addMember, mustNotHaveEnded, startSession } from "./members.ts";
 import { FEATURES } from "./features/index.ts";
 import { migrateTeam } from "./schema.ts";
 import type { Actor, RoomGateway, Sql, TeamContext, TeamRequest } from "./types.ts";
@@ -186,6 +186,7 @@ export function handleTeamRequest(
       if (route.can !== "anyone") {
         actor = whoIs(ctx, request);
         if (!actor) throw new TeamError(401, "Sign in to this team first.");
+        mustNotHaveEnded(ctx, actor.id);
         if (actor.scopes && (route.can === "member" || !actor.scopes.has(route.can))) {
           throw new TeamError(403, "This token is not allowed to do that.");
         }

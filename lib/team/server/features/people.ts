@@ -15,6 +15,7 @@ import {
   text,
   type Route,
 } from "../http.ts";
+import { endDate } from "./guests.ts";
 import { addMember, dropFromRooms, findMember, listMembers, startSession } from "../members.ts";
 import type { TeamContext, TeamFeature } from "../types.ts";
 
@@ -27,11 +28,13 @@ type InviteRow = {
   expires_at: number;
   max_uses: number;
   uses: number;
+  guest_until: number | null;
+  cancelled_at: number | null;
 };
 
 const openInvites = (ctx: TeamContext, where = "1 = 1", ...params: string[]) =>
   ctx.sql.all<InviteRow>(
-    `SELECT * FROM invites WHERE expires_at > ? AND uses < max_uses AND ${where}
+    `SELECT * FROM invites WHERE cancelled_at IS NULL AND expires_at > ? AND uses < max_uses AND ${where}
      ORDER BY created_at DESC`,
     ctx.now(),
     ...params,
@@ -46,7 +49,19 @@ const toInvite = (row: InviteRow): TeamInvite => ({
   expiresAt: row.expires_at,
   maxUses: row.max_uses,
   uses: row.uses,
+  guestUntil: row.guest_until,
 });
+
+/** Says which of the things that end an invite has happened. */
+function whyClosed(ctx: TeamContext, token: string): string {
+  const row = ctx.sql.all<InviteRow>(`SELECT * FROM invites WHERE token_hash = ?`, hashSecret(token))[0];
+  if (!row) return "This invite link isn't complete, or it is very old. Copy the whole link, or ask for a new one.";
+  if (row.cancelled_at !== null) return "This invite was cancelled. Ask the person who sent it for a new one.";
+  if (row.uses >= row.max_uses) return "This invite has already been used. Ask for a new one.";
+  return "This invite has expired. Ask the person who sent it for a new one.";
+}
+
+const DAY = 24 * 60 * 60 * 1000;
 
 /** A team must always have an owner, or nobody could manage it again. */
 function keepAnOwner(ctx: TeamContext, leavingId: string): void {
@@ -62,7 +77,11 @@ async function removeMember(ctx: TeamContext, id: string): Promise<void> {
     ctx.sql.run(`DELETE FROM sessions WHERE member_id = ?`, id);
     ctx.sql.run(`DELETE FROM sign_in_links WHERE member_id = ?`, id);
     ctx.sql.run(`DELETE FROM room_grants WHERE member_id = ?`, id);
-    ctx.sql.run(`DELETE FROM invites WHERE created_by = ?`, id);
+    ctx.sql.run(
+      `UPDATE invites SET cancelled_at = ? WHERE created_by = ? AND cancelled_at IS NULL`,
+      ctx.now(),
+      id,
+    );
   });
   await dropFromRooms(ctx, id);
 }
@@ -84,6 +103,13 @@ const SCHEMA = [
       id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, role TEXT NOT NULL,
       note TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
       expires_at INTEGER NOT NULL, max_uses INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0)`,
+  ],
+  [
+    `ALTER TABLE members ADD COLUMN ends_at INTEGER`,
+    // Set once the rooms were told that a guest's time is up.
+    `ALTER TABLE members ADD COLUMN ended_at INTEGER`,
+    `ALTER TABLE invites ADD COLUMN guest_until INTEGER`,
+    `ALTER TABLE invites ADD COLUMN cancelled_at INTEGER`,
   ],
 ];
 
@@ -119,7 +145,8 @@ const routes: Route[] = [
           throw new TeamError(403, "Your role can't make that change.");
         }
         if (member.role === "owner") keepAnOwner(ctx, member.id);
-        ctx.sql.run(`UPDATE members SET role = ? WHERE id = ?`, role, member.id);
+        // An end date belongs to being a guest.
+        ctx.sql.run(`UPDATE members SET role = ?, ends_at = NULL WHERE id = ?`, role, member.id);
         ctx.record(actor, {
           action: "member.role_changed",
           target: member.id,
@@ -178,34 +205,45 @@ const routes: Route[] = [
       if (!canAssign(actor.role, role)) {
         throw new TeamError(403, "You can't invite someone to a role above yours.");
       }
+      // A link can be passed on, so it never makes an owner.
+      if (role === "owner") throw new TeamError(400, "Invite them as an admin, then make them an owner.");
       if (openInvites(ctx).length >= TEAM_LIMITS.openInvites) {
         throw new TeamError(409, "Too many open invites. Cancel some first.");
       }
       const uses = Number(body.maxUses ?? 1);
       // A shared link that makes admins is too easy to pass on.
-      const most = role === "owner" || role === "admin" ? 1 : 50;
+      const most = role === "admin" ? 1 : 50;
       if (!Number.isInteger(uses) || uses < 1 || uses > most) {
         throw new TeamError(400, `This invite can be used 1 to ${most} times.`);
       }
-      const token = newSecret();
+      const days = Number(body.days ?? INVITE_TTL_MS / DAY);
+      if (!Number.isInteger(days) || days < 1 || days > 90) {
+        throw new TeamError(400, "An invite can stay open for 1 to 90 days.");
+      }
       const now = ctx.now();
+      const guestUntil = role === "guest" ? endDate(body.guestUntil ?? null, now) : null;
+      const expiresAt = Math.min(now + days * DAY, guestUntil ?? Infinity);
+      const token = newSecret();
       const id = newId("i");
+      // Closed invites are kept for a while only to say why they stopped.
+      ctx.sql.run(`DELETE FROM invites WHERE expires_at < ?`, now - 90 * DAY);
       const note = body.note ? text(body.note, "The note", 80) : "";
       ctx.sql.run(
-        `INSERT INTO invites (id, token_hash, role, note, created_by, created_at, expires_at, max_uses)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO invites (id, token_hash, role, note, created_by, created_at, expires_at, max_uses, guest_until)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         hashSecret(token),
         role,
         note,
         actor.id,
         now,
-        now + INVITE_TTL_MS,
+        expiresAt,
         uses,
+        guestUntil,
       );
-      ctx.record(actor, { action: "invite.created", target: id, detail: { role, maxUses: uses } });
+      ctx.record(actor, { action: "invite.created", target: id, detail: { role, note, maxUses: uses } });
       // The token is shown once. Only its hash is kept.
-      return { status: 201, body: { id, token, role, expiresAt: now + INVITE_TTL_MS } };
+      return { status: 201, body: { id, token, role, expiresAt } };
     },
   },
   {
@@ -217,8 +255,8 @@ const routes: Route[] = [
       if (!row || (row.created_by !== actor.id && !can(actor.role, "invite.list"))) {
         throw new TeamError(404, "That invite is no longer open.");
       }
-      ctx.sql.run(`DELETE FROM invites WHERE id = ?`, row.id);
-      ctx.record(actor, { action: "invite.cancelled", target: row.id, detail: { role: row.role } });
+      ctx.sql.run(`UPDATE invites SET cancelled_at = ? WHERE id = ?`, ctx.now(), row.id);
+      ctx.record(actor, { action: "invite.cancelled", target: row.id, detail: { role: row.role, note: row.note } });
       return { body: { ok: true } };
     },
   },
@@ -227,15 +265,18 @@ const routes: Route[] = [
     path: /^join$/,
     can: "anyone",
     run({ request, ctx, body }) {
-      const invite = openInvites(ctx, "token_hash = ?", hashSecret(String(body.token ?? "")))[0];
-      if (!invite) throw new TeamError(404, "This invite has been used, cancelled or has expired.");
+      const token = String(body.token ?? "");
+      const invite = openInvites(ctx, "token_hash = ?", hashSecret(token))[0];
+      if (!invite) throw new TeamError(404, whyClosed(ctx, token));
       const team = ctx.sql.all<{ name: string }>(`SELECT name FROM team`)[0]!;
       // Without a name this only shows what the invite is for.
-      if (body.name === undefined) return { body: { team: team.name, role: invite.role } };
+      if (body.name === undefined) {
+        return { body: { team: team.name, role: invite.role, guestUntil: invite.guest_until } };
+      }
       const name = text(body.name, "Your name", 60);
       const member = ctx.sql.transaction(() => {
         ctx.sql.run(`UPDATE invites SET uses = uses + 1 WHERE id = ?`, invite.id);
-        return addMember(ctx, name, invite.role);
+        return addMember(ctx, name, invite.role, invite.guest_until);
       });
       ctx.record(member, {
         action: "member.joined",

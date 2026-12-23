@@ -77,6 +77,8 @@ const routes: Route[] = [
       const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 50, 1), 200);
       const action = url.searchParams.get("action") ?? "";
       const who = url.searchParams.get("member") ?? "";
+      const since = Number(url.searchParams.get("since")) || 0;
+      const until = Number(url.searchParams.get("until")) || Number.MAX_SAFE_INTEGER;
       const rows = ctx.sql.all<{
         id: number;
         at: number;
@@ -86,11 +88,13 @@ const routes: Route[] = [
         target: string | null;
         detail: string;
       }>(
-        `SELECT * FROM audit WHERE id < ?
+        `SELECT * FROM audit WHERE id < ? AND at >= ? AND at <= ?
            AND (? = '' OR substr(action, 1, length(?)) = ?)
            AND (? = '' OR actor_id = ? OR target = ?)
          ORDER BY id DESC LIMIT ?`,
         before,
+        since,
+        until,
         action,
         action,
         action,

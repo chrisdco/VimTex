@@ -10,6 +10,7 @@ type Row = {
   role: TeamRole;
   joined_at: number;
   last_seen_at: number | null;
+  ends_at: number | null;
 };
 
 export function toMember(row: Row): TeamMember {
@@ -19,6 +20,7 @@ export function toMember(row: Row): TeamMember {
     role: row.role,
     joinedAt: row.joined_at,
     lastSeenAt: row.last_seen_at,
+    endsAt: row.ends_at,
   };
 }
 
@@ -36,20 +38,37 @@ export function findMember(ctx: TeamContext, id: string): TeamMember | null {
   return row ? toMember(row) : null;
 }
 
-export function addMember(ctx: TeamContext, name: string, role: TeamRole): TeamMember {
+export function addMember(
+  ctx: TeamContext,
+  name: string,
+  role: TeamRole,
+  endsAt: number | null = null,
+): TeamMember {
   if (listMembers(ctx).length >= TEAM_LIMITS.members) {
     throw new TeamError(409, `This team is full (${TEAM_LIMITS.members} people).`);
   }
-  const member = { id: newId("m"), name, role, joinedAt: ctx.now(), lastSeenAt: ctx.now() };
+  const member = { id: newId("m"), name, role, joinedAt: ctx.now(), lastSeenAt: ctx.now(), endsAt };
   ctx.sql.run(
-    `INSERT INTO members (id, name, role, joined_at, last_seen_at) VALUES (?, ?, ?, ?, ?)`,
+    `INSERT INTO members (id, name, role, joined_at, last_seen_at, ends_at) VALUES (?, ?, ?, ?, ?, ?)`,
     member.id,
     name,
     role,
     member.joinedAt,
     member.lastSeenAt,
+    endsAt,
   );
+  if (endsAt !== null) ctx.wakeAt(endsAt);
   return member;
+}
+
+/** Refuses a guest whose time is up, with a sentence they can act on. */
+export function mustNotHaveEnded(ctx: TeamContext, memberId: string): void {
+  const endsAt = findMember(ctx, memberId)?.endsAt ?? null;
+  if (endsAt === null || endsAt > ctx.now()) return;
+  throw new TeamError(
+    403,
+    "Your guest access to this team has ended. If you still need it, ask the person who invited you to extend it.",
+  );
 }
 
 /** Signs a member in on this browser and returns the Set-Cookie value. */

@@ -26,8 +26,13 @@ export const TEAM_LIMITS = {
   auditDays: 365,
 } as const;
 
-/** What people holding a plain room link can still do in a team room. */
-export type LinkPolicy = "off" | "view" | "edit";
+/** What people holding a plain room link can still do in a team room. Least first. */
+export const LINK_POLICIES = ["off", "view", "edit"] as const;
+export type LinkPolicy = (typeof LINK_POLICIES)[number];
+
+export function linksWider(a: LinkPolicy, b: LinkPolicy): boolean {
+  return LINK_POLICIES.indexOf(a) > LINK_POLICIES.indexOf(b);
+}
 
 export type TeamSettings = {
   membersCanInvite: boolean;
@@ -54,6 +59,8 @@ export type TeamMember = {
   role: TeamRole;
   joinedAt: number;
   lastSeenAt: number | null;
+  /** When a guest's access ends. Null: no end. */
+  endsAt: number | null;
 };
 
 export type TeamInfo = {
@@ -73,6 +80,8 @@ export type TeamInvite = {
   expiresAt: number;
   maxUses: number;
   uses: number;
+  /** When access ends for guests who join with it. Null: no end. */
+  guestUntil: number | null;
 };
 
 export type TeamRoom = {
@@ -83,6 +92,8 @@ export type TeamRoom = {
   /** What the person asking can do here. */
   access: RoomAccess;
   addedBy: string;
+  /** Kept here because guests have no list of people, and people leave. */
+  addedByName: string;
   addedAt: number;
   openedAt: number | null;
 };

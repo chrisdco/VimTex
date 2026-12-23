@@ -1,4 +1,6 @@
 import {
+  LINK_POLICIES,
+  linksWider,
   PASS_TTL_MS,
   TEAM_LIMITS,
   type LinkPolicy,
@@ -19,14 +21,16 @@ type RoomRow = {
   added_by: string;
   added_at: number;
   opened_at: number | null;
+  added_by_name: string;
 };
 
-const POLICIES: LinkPolicy[] = ["off", "view", "edit"];
+const ROOMS = `SELECT rooms.*, (SELECT name FROM members WHERE id = added_by) AS added_by_name FROM rooms`;
+/** How often opening a restricted room through one's role is written in the log. */
+const ROLE_OPEN_EVERY = 12 * 60 * 60 * 1000;
 
 function linkPolicy(ctx: TeamContext, value: unknown): LinkPolicy {
-  if (!POLICIES.includes(value as LinkPolicy)) throw new TeamError(400, "Unknown link setting.");
-  const most = ctx.settings().maxLinkPolicy;
-  if (POLICIES.indexOf(value as LinkPolicy) > POLICIES.indexOf(most)) {
+  if (!LINK_POLICIES.includes(value as LinkPolicy)) throw new TeamError(400, "Unknown link setting.");
+  if (linksWider(value as LinkPolicy, ctx.settings().maxLinkPolicy)) {
     throw new TeamError(403, "This team does not allow links that open that much.");
   }
   return value as LinkPolicy;
@@ -52,7 +56,7 @@ export function findRoom(
   actor: Pick<Actor, "id" | "role">,
   id: string,
 ): { row: RoomRow; access: "view" | "edit" } {
-  const row = ctx.sql.all<RoomRow>(`SELECT * FROM rooms WHERE id = ?`, id)[0];
+  const row = ctx.sql.all<RoomRow>(`${ROOMS} WHERE id = ?`, id)[0];
   const access = row ? accessOf(ctx, actor, row) : "none";
   if (!row || access === "none") throw new TeamError(404, "That room is not in this team.");
   return { row, access };
@@ -71,6 +75,7 @@ function toRoom(row: RoomRow, access: RoomAccess): TeamRoom {
     linkPolicy: row.link_policy,
     access,
     addedBy: row.added_by,
+    addedByName: row.added_by_name,
     addedAt: row.added_at,
     openedAt: row.opened_at,
   };
@@ -78,7 +83,7 @@ function toRoom(row: RoomRow, access: RoomAccess): TeamRoom {
 
 export function listRooms(ctx: TeamContext, actor: Actor): TeamRoom[] {
   return ctx.sql
-    .all<RoomRow>(`SELECT * FROM rooms ORDER BY COALESCE(opened_at, added_at) DESC, id`)
+    .all<RoomRow>(`${ROOMS} ORDER BY COALESCE(opened_at, added_at) DESC, id`)
     .map((row) => toRoom(row, accessOf(ctx, actor, row)))
     .filter((room) => room.access !== "none");
 }
@@ -262,6 +267,22 @@ const routes: Route[] = [
         actor.id,
       )[0]!;
       const issued = Math.max(now, passes_from);
+      const last = ctx.sql.all<{ at: number }>(
+        `SELECT at FROM room_opens WHERE room_id = ? AND member_id = ?`,
+        row.id,
+        actor.id,
+      )[0];
+      // An owner or admin can open a room nobody shared with them. That is never silent.
+      if (
+        accessOf(ctx, { id: actor.id, role: "member" }, row) === "none" &&
+        now - (last?.at ?? 0) > ROLE_OPEN_EVERY
+      ) {
+        ctx.record(actor, {
+          action: "room.opened_by_role",
+          target: row.id,
+          detail: { title: row.title, role: actor.role },
+        });
+      }
       ctx.sql.run(
         `INSERT OR REPLACE INTO room_opens (room_id, member_id, at) VALUES (?, ?, ?)`,
         row.id,
