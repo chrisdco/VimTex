@@ -24,6 +24,7 @@ import { createLatexCompletionExtension } from "@/lib/cm-latex-completion";
 import { latexHighlightExtension } from "@/lib/cm-latex-highlight";
 import { ghostTextExtension } from "@/lib/cm-ghost-text";
 import { aiDiffExtension, setAiDiffLines } from "@/lib/cm-ai-diff";
+import { commentMarksExtension } from "@/lib/cm-comments";
 import {
   createLineNumberCompartment,
   lineNumberExtensions,
@@ -34,6 +35,7 @@ import {
   SNIPPET_SEL_CLOSE,
   SNIPPET_SEL_OPEN,
 } from "@/lib/snippets";
+import { runCommentAction } from "@/lib/ui-events";
 import { EDITOR_PLACEHOLDER } from "@/lib/starter-content";
 import type { VimMode } from "@/lib/types";
 import {
@@ -148,6 +150,26 @@ const remoteSelectionTheme = EditorView.theme({
 
 /** Active Y.UndoManager for the live editor — used by Vim chord maps. */
 let activeUndoManager: Y.UndoManager | null = null;
+
+let vimCommentsWired = false;
+/** `gc` comments on the selection, equation or line; `]c` and `[c` move. */
+function wireVimComments(): void {
+  if (vimCommentsWired) return;
+  vimCommentsWired = true;
+  Vim.defineAction("vtComment", (cm) => {
+    // The range is read before this returns, so visual mode can end.
+    runCommentAction({ type: "add" });
+    if (cm.state.vim?.visualMode) Vim.exitVisualMode(cm);
+  });
+  Vim.defineAction("vtNextComment", () => runCommentAction({ type: "next" }));
+  Vim.defineAction("vtPreviousComment", () =>
+    runCommentAction({ type: "previous" }),
+  );
+  Vim.mapCommand("gc", "action", "vtComment", {}, { context: "normal" });
+  Vim.mapCommand("gc", "action", "vtComment", {}, { context: "visual" });
+  Vim.mapCommand("]c", "action", "vtNextComment", {}, { context: "normal" });
+  Vim.mapCommand("[c", "action", "vtPreviousComment", {}, { context: "normal" });
+}
 
 let vimUndoWired = false;
 function wireVimUndoRedo(): void {
@@ -292,6 +314,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       const { ytext, provider, undoManager: um } = workspace;
 
       wireVimUndoRedo();
+      wireVimComments();
       activeUndoManager = um;
 
       const prevUndo = CodeMirror.commands.undo;
@@ -350,6 +373,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
           ...latexHighlightExtension,
           ...(ghostText ? ghostTextExtension() : []),
           ...(aiDiff ? aiDiffExtension() : []),
+          commentMarksExtension,
           keymap.of(defaultKeymap),
           vimTexTheme,
           remoteSelectionTheme,

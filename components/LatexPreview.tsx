@@ -1,10 +1,18 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
+import { useHasComments } from "@/components/comments/use-has-comments";
 import { CheckSteps, CheckStepsButton } from "@/components/CheckSteps";
 import { SidePanelHeader } from "@/components/SidePanelHeader";
+import { useWorkspace } from "@/components/workspace/WorkspaceContext";
 import { attachEquationCopyBar } from "@/lib/equation-copy-bar";
 import { renderNoteBlocks } from "@/lib/render-note";
+
+const CommentsPreview = dynamic(
+  () => import("@/components/comments/CommentsPreview").then((m) => m.CommentsPreview),
+  { ssr: false },
+);
 
 type LatexPreviewProps = {
   note: string;
@@ -46,6 +54,7 @@ export function patchBlocks(
 export function LatexPreview({ note, debounceMs = 75 }: LatexPreviewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const shown = useRef<string[] | null>(null);
+  const hasComments = useHasComments(useWorkspace());
 
   useEffect(() => {
     const update = () => {
@@ -73,6 +82,7 @@ export function LatexPreview({ note, debounceMs = 75 }: LatexPreviewProps) {
     <div className="flex h-full min-h-0 flex-col">
       <SidePanelHeader title="Preview" actions={<CheckStepsButton />} />
       <CheckSteps note={note} preview={scrollRef} />
+      {hasComments ? <CommentsPreview note={note} preview={scrollRef} /> : null}
       {/* Contents are patched by the effect above, not by React. */}
       <div
         ref={scrollRef}

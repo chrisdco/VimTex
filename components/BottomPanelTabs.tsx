@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import {
   ChatIcon,
+  CommentsIcon,
   HistoryIcon,
   PreviewIcon,
   ReferenceIcon,
@@ -13,11 +14,14 @@ export type BottomPanelTabsProps = {
   previewOpen: boolean;
   chatOpen: boolean;
   historyOpen: boolean;
+  /** Null while the room has no comments. */
+  commentsOpen: boolean | null;
   disabled?: boolean;
   onToggleProblem: () => void;
   onTogglePreview: () => void;
   onToggleChat: () => void;
   onToggleHistory: () => void;
+  onToggleComments: () => void;
 };
 
 export function BottomPanelTabs({
@@ -25,11 +29,13 @@ export function BottomPanelTabs({
   previewOpen,
   chatOpen,
   historyOpen,
+  commentsOpen,
   disabled,
   onToggleProblem,
   onTogglePreview,
   onToggleChat,
   onToggleHistory,
+  onToggleComments,
 }: BottomPanelTabsProps) {
   return (
     <nav
@@ -58,6 +64,15 @@ export function BottomPanelTabs({
         onClick={onToggleHistory}
         icon={<HistoryIcon />}
       />
+      {commentsOpen !== null ? (
+        <BottomTabButton
+          label="Comments"
+          pressed={commentsOpen}
+          disabled={disabled}
+          onClick={onToggleComments}
+          icon={<CommentsIcon />}
+        />
+      ) : null}
       <BottomTabButton
         label="Chat"
         pressed={chatOpen}

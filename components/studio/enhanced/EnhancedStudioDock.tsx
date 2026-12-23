@@ -2,6 +2,7 @@
 
 import { History, ListTree, MessageSquare, Settings2 } from "lucide-react";
 import { Dock, DockItem, DockSeparator } from "@/components/beui/motion/dock";
+import { CommentsIcon } from "@/components/SidePanelRail";
 import { EnhancedShareRoom } from "@/components/studio/enhanced/EnhancedShareRoom";
 import { formatShortcut } from "@/components/ShortcutHint";
 import { aiFeatureEnabled } from "@/lib/ai-features";
@@ -15,14 +16,17 @@ type EnhancedStudioDockProps = {
   outlineOpen: boolean;
   historyOpen: boolean;
   chatOpen: boolean;
+  /** Null while the room has no comments. */
+  commentsOpen: boolean | null;
   onToggleOutline: () => void;
   onToggleHistory: () => void;
   onToggleChat: () => void;
+  onToggleComments: () => void;
   onEditSecret?: (edit: string) => void;
   onSavedSettings?: (meta: RoomMetaPublic) => void;
 };
 
-/** Bottom dock: Share / Outline / History / Chat / Preferences (Import & Export lives in the topbar). */
+/** Bottom dock: Share / Outline / History / Comments (once there are any) / Chat / Preferences (Import & Export lives in the topbar). */
 export function EnhancedStudioDock({
   ready,
   roomId,
@@ -30,9 +34,11 @@ export function EnhancedStudioDock({
   outlineOpen,
   historyOpen,
   chatOpen,
+  commentsOpen,
   onToggleOutline,
   onToggleHistory,
   onToggleChat,
+  onToggleComments,
   onEditSecret,
   onSavedSettings,
 }: EnhancedStudioDockProps) {
@@ -74,6 +80,17 @@ export function EnhancedStudioDock({
         >
           <History className="size-4" aria-hidden />
         </DockItem>
+        {commentsOpen !== null ? (
+          <DockItem
+            active={commentsOpen}
+            disabled={!ready}
+            aria-label="Comments"
+            tooltip={commentsOpen ? "Close comments" : "Comments"}
+            onClick={onToggleComments}
+          >
+            <CommentsIcon size={16} />
+          </DockItem>
+        ) : null}
         <DockItem
           active={chatOpen}
           disabled={!ready}

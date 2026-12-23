@@ -127,6 +127,21 @@ export function ChatIcon() {
   );
 }
 
+/** Two lines of text with a remark on them; the chat icon is the plain bubble. */
+export function CommentsIcon({ size = 18 }: { size?: number }) {
+  return (
+    <SafeSvg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path
+        d="M2.5 3.5h11M2.5 6.5h4M2.5 9.5h3M2.5 12.5h3M9 7h3.5a1 1 0 0 1 1 1v2.5a1 1 0 0 1-1 1H11l-1.5 1.5v-1.5H9a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </SafeSvg>
+  );
+}
+
 export function HistoryIcon() {
   return (
     <SafeSvg width={18} height={18} viewBox="0 0 16 16" fill="none" aria-hidden>

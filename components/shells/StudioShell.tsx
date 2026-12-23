@@ -13,6 +13,7 @@ import { StudioMenu } from "@/components/studio/StudioMenu";
 import { NoteImportHost } from "@/components/NoteImportHost";
 import { StudioCommandPalette } from "@/components/studio/StudioCommandPalette";
 import {
+  CommentsPanel,
   NewSheetDialog,
   RoomHistoryPanel,
   RoomSettingsDialog,
@@ -34,6 +35,9 @@ import { OnboardingDialog } from "@/components/OnboardingDialog";
 import type { StudioAiRunner } from "@/components/studio/studio-room-chat-types";
 import { StudioOutlinePanel } from "@/components/studio/StudioOutlinePanel";
 import { StudioAiDiffBridge } from "@/components/studio/StudioAiDiffBridge";
+import { CommentsHost } from "@/components/comments/CommentsHost";
+import { useHasComments } from "@/components/comments/use-has-comments";
+import { CommentsIcon } from "@/components/SidePanelRail";
 import { SelectionActionBar } from "@/components/editor/SelectionActionBar";
 import { StudioDiagnosticsBar } from "@/components/diagnostics/StudioDiagnosticsBar";
 import { formatShortcut } from "@/components/ShortcutHint";
@@ -76,7 +80,7 @@ import { loadViewMode, saveViewMode } from "@/lib/storage";
 import { loadRelativeLineNumbers, saveRelativeLineNumbers } from "@/lib/editor-settings";
 import { useStudioSplitLayout } from "@/lib/use-studio-split-layout";
 import { usePaneLayout } from "@/lib/use-pane-layout";
-import { openPreferences } from "@/lib/ui-events";
+import { openPreferences, runCommentAction } from "@/lib/ui-events";
 import { STARTER_NOTE } from "@/lib/starter-content";
 import {
   buildTemplateDefaults,
@@ -155,9 +159,9 @@ export function StudioShell({
   const [user, setUser] = useState<CollabUser | null>(null);
   const [needsName, setNeedsName] = useState(false);
   const [editingName, setEditingName] = useState(false);
-  const [rightPanelView, setRightPanelView] = useState<"chat" | "history" | null>(
-    null,
-  );
+  const [rightPanelView, setRightPanelView] = useState<
+    "chat" | "history" | "comments" | null
+  >(null);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   /** First visit in Vim mode: the name step also carries the welcome tips. */
@@ -407,6 +411,7 @@ export function StudioShell({
 
   const chatOpen = rightPanelView === "chat";
   const historyOpen = rightPanelView === "history";
+  const commentsOpen = rightPanelView === "comments";
   const rightPanelOpen = rightPanelView !== null;
 
   const closeRightPanel = useCallback(() => {
@@ -419,6 +424,14 @@ export function StudioShell({
 
   const openHistoryPanel = useCallback(() => {
     setRightPanelView("history");
+  }, []);
+
+  const openCommentsPanel = useCallback(() => {
+    setRightPanelView("comments");
+  }, []);
+
+  const toggleComments = useCallback(() => {
+    setRightPanelView((view) => (view === "comments" ? null : "comments"));
   }, []);
 
   const toggleChat = useCallback(() => {
@@ -473,6 +486,7 @@ export function StudioShell({
 
   const selfClientId = workspace?.getClientId() ?? null;
   const readOnly = Boolean(viewToken);
+  const showComments = useHasComments(workspace) || commentsOpen;
   const { prefs: chromePrefs } = useAiChromePrefs();
   const readingWidth = useReadingWidth();
 
@@ -528,6 +542,7 @@ export function StudioShell({
       }}
     />
     <StudioAiDiffBridge editorRef={editorRef} />
+    <CommentsHost panelOpen={commentsOpen} onOpenPanel={openCommentsPanel} />
     <div
       className="app-shell ui-studio flex h-dvh flex-col text-ink"
       data-vt-theme={colorTheme}
@@ -602,6 +617,23 @@ export function StudioShell({
               }
             >
               <HistoryIcon />
+            </button>
+          ) : null}
+          {!isEnhanced && showComments ? (
+            <button
+              type="button"
+              aria-pressed={commentsOpen}
+              aria-label={commentsOpen ? "Close comments" : "Open comments"}
+              title={commentsOpen ? "Close comments" : "Comments"}
+              disabled={!ready}
+              onClick={toggleComments}
+              className={
+                commentsOpen
+                  ? "vt-pill vt-pill--solid vt-pill--icon"
+                  : "vt-pill vt-pill--ghost vt-pill--icon"
+              }
+            >
+              <CommentsIcon size={15} />
             </button>
           ) : null}
           {!isEnhanced ? (
@@ -747,6 +779,7 @@ export function StudioShell({
                   }
                   showCoach={aiFeatureEnabled("studio", "derivationCoach")}
                   anchor={selectionAnchor}
+                  onComment={() => runCommentAction({ type: "add" })}
                   onAction={(action: SelectionAiAction) => {
                     const ctx = editorRef.current?.getEditorContext();
                     if (
@@ -829,7 +862,13 @@ export function StudioShell({
             keepMounted
             width={paneLayout.right}
             mobileHeight={paneLayout.mobileBottomHeight}
-            ariaLabel={historyOpen ? "Version history" : "Room chat"}
+            ariaLabel={
+              historyOpen
+                ? "Version history"
+                : commentsOpen
+                  ? "Comments"
+                  : "Room chat"
+            }
             surfaceClassName="vt-chat-panel"
             onResize={(delta) => resizePane("right", delta)}
             onResizeMobile={(delta) => resizeMobileBottom(delta)}
@@ -851,6 +890,13 @@ export function StudioShell({
                       viewToken,
                       authToken: gate.authToken,
                     }}
+                  />
+                ) : rightPanelView === "comments" ? (
+                  <CommentsPanel
+                    userName={user.name}
+                    peers={peers}
+                    selfClientId={selfClientId}
+                    onClose={closeRightPanel}
                   />
                 ) : (
                   <StudioRoomChat
@@ -880,9 +926,11 @@ export function StudioShell({
             outlineOpen={outlineOpen}
             historyOpen={historyOpen}
             chatOpen={chatOpen}
+            commentsOpen={showComments ? commentsOpen : null}
             onToggleOutline={() => setOutlineOpen((v) => !v)}
             onToggleHistory={toggleHistory}
             onToggleChat={toggleChat}
+            onToggleComments={toggleComments}
             onEditSecret={setEditSecret}
             onSavedSettings={gate.applyMeta}
           />
