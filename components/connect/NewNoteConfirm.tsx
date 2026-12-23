@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NoteBody } from "@/components/connect/EmbedView";
 import { createRoomWithText } from "@/lib/create-room-with-text";
+import { definesMacros } from "@/lib/math-limits";
 import {
   NEW_NOTE_MAX_BYTES,
   parseNewNoteLink,
@@ -25,6 +26,12 @@ const PROBLEMS = {
   },
 } as const;
 
+const HEAVY_CHARS = 20_000;
+
+function isHeavy(content: string): boolean {
+  return content.length > HEAVY_CHARS || definesMacros(content);
+}
+
 export function NewNoteConfirm() {
   const [link, setLink] = useState<NewNoteLink | null>(null);
   const [view, setView] = useState<"preview" | "source">("preview");
@@ -34,7 +41,11 @@ export function NewNoteConfirm() {
 
   useEffect(() => {
     const read = () => {
-      if (!started.current) setLink(parseNewNoteLink(window.location.hash));
+      if (started.current) return;
+      const next = parseNewNoteLink(window.location.hash);
+      // Heavy maths can slow the page down: show the text and let them choose.
+      if (next.ok && isHeavy(next.content)) setView("source");
+      setLink(next);
     };
     read();
     window.addEventListener("hashchange", read);

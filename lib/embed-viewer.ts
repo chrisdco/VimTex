@@ -2,6 +2,7 @@ import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { getCollabWsBase } from "@/lib/collab";
 import { ROOM_HEADERS, YJS_TEXT_KEY, roomApiPath } from "@/lib/collab-contract";
+import { embedRetryDelay } from "@/lib/embed-retry";
 import { fetchRoomMeta } from "@/lib/room-meta";
 
 export type EmbedPhase =
@@ -10,8 +11,10 @@ export type EmbedPhase =
   | "live"
   /** Connection lost; the last text stays on screen. */
   | "offline"
-  /** Never connected: service down or room full. Keeps trying. */
+  /** Never connected: the service is down or out of reach. Keeps trying. */
   | "unavailable"
+  /** Every reader place is taken. Keeps trying, slowly. */
+  | "full"
   | "expired"
   | "locked"
   /** The view token does not open this room. */
@@ -26,8 +29,6 @@ const FINAL: readonly EmbedPhase[] = ["expired", "locked", "denied"];
 const RESYNC_MS = 20_000;
 /** An open socket keeps the room server awake, so let go in hidden tabs. */
 const HIDDEN_DISCONNECT_MS = 60_000;
-const RETRY_BASE_MS = 1_000;
-const RETRY_MAX_MS = 30_000;
 /** setTimeout overflows above this and would fire at once. */
 const TIMER_MAX_MS = 2_147_000_000;
 
@@ -75,13 +76,17 @@ export class EmbedViewer {
       const meta = await fetchRoomMeta(this.roomId);
       if (meta.expired) phase = "expired";
       else if (meta.requiresPassword) phase = "locked";
-      else if (this.failures > 0 && (await this.isRefused())) phase = "denied";
+      else if (this.failures > 0) phase = await this.whyRefused();
       if (!phase) this.watchExpiry(meta.expiresAt);
     } catch {
       this.retryLater();
       return;
     }
     if (this.destroyed || this.paused) return;
+    if (phase === "full") {
+      this.retryLater(true);
+      return;
+    }
     if (phase) {
       this.finish(phase);
       return;
@@ -90,11 +95,16 @@ export class EmbedViewer {
   }
 
   /** Reading the checkpoint list needs the same capability as joining. */
-  private async isRefused(): Promise<boolean> {
+  private async whyRefused(): Promise<"denied" | "full" | null> {
     const res = await fetch(roomApiPath(this.roomId, "/snapshots"), {
       headers: { [ROOM_HEADERS.view]: this.viewToken },
     });
-    return res.status === 403;
+    if (res.status === 403) return "denied";
+    // Only the Worker limits readers; the Node server never sends this.
+    const body = (await res.json().catch(() => null)) as {
+      readersFull?: boolean;
+    } | null;
+    return body?.readersFull === true ? "full" : null;
   }
 
   private connect(): void {
@@ -130,18 +140,18 @@ export class EmbedViewer {
     provider.connect();
   }
 
-  private retryLater(): void {
+  private retryLater(roomFull = false): void {
     if (this.destroyed || this.paused || FINAL.includes(this.state.phase)) return;
     this.failures += 1;
     // The first miss is often a network blip; check once before saying so.
-    if (this.state.text != null) this.set({ ...this.state, phase: "offline" });
+    if (roomFull) this.set({ ...this.state, phase: "full" });
+    else if (this.state.text != null) this.set({ ...this.state, phase: "offline" });
     else if (this.failures > 1) this.set({ phase: "unavailable", text: null });
     if (this.retryTimer) clearTimeout(this.retryTimer);
-    const wait = Math.min(
-      RETRY_MAX_MS,
-      RETRY_BASE_MS * 2 ** Math.min(this.failures - 1, 5),
+    this.retryTimer = setTimeout(
+      () => void this.open(),
+      embedRetryDelay(this.failures, roomFull),
     );
-    this.retryTimer = setTimeout(() => void this.open(), wait);
   }
 
   private watchExpiry(expiresAt: number | null): void {

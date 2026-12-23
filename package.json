@@ -21,7 +21,7 @@
     "eval:label": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./evals/alias.mjs evals/label.mjs",
     "eval:live": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./evals/alias.mjs evals/live.mjs",
     "typecheck:cf": "tsc --noEmit -p workers/collab/tsconfig.json",
-    "smoke:cf": "node scripts/smoke-cf.mjs",
+    "smoke:cf": "node --experimental-strip-types scripts/smoke-cf.mjs",
     "dev:cf": "node scripts/dev-cf.mjs",
     "deploy:collab:staging": "wrangler deploy -c workers/collab/wrangler.jsonc --env staging",
     "deploy:collab:production": "wrangler deploy -c workers/collab/wrangler.jsonc --env production",

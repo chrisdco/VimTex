@@ -29,9 +29,13 @@ Good to know:
 
 - Anyone who can see the page can read the note, and can find its view link in
   the page source. They cannot edit.
-- Readers are not shown as people in the room, but each open embed uses one of
-  the room's connections. The Cloudflare service allows 32 per room, editors
-  included, so this suits a class or a small page, not a busy public one.
+- Readers are not shown as people in the room. On the Cloudflare service a room
+  has 32 places for readers (embeds and view links together) and 32 separate
+  places for people who can edit, so readers can never lock an editor out. This
+  suits a class or a small page, not a busy public one.
+- When the reader places are taken, the embed says "This room is full of
+  readers" and tries again by itself, less often each time. The Node server has
+  no limit on either.
 - An embed lets go of the room after a minute in a hidden tab and rejoins when
   the tab is shown.
 - A room with a password shows "This note has a password". Embeds never ask for

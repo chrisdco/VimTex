@@ -172,6 +172,32 @@ test.describe("embed", () => {
     }
   });
 
+  test("says when every reader place is taken, and keeps trying", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    // Only the Worker limits readers, so its answers are stood in for here;
+    // scripts/smoke-cf.mjs fills a real room.
+    const { room, viewToken } = await makeRoom(request);
+    await page.clock.install();
+    let full = true;
+    await page.routeWebSocket(new RegExp(`/${room}\\?`), (ws) => {
+      if (full) void ws.close();
+      else ws.connectToServer();
+    });
+    await page.route(`**/api/rooms/${room}/snapshots`, (route) =>
+      route.fulfill({ json: { snapshots: [], readersFull: full } }),
+    );
+    await page.goto(buildEmbedUrl(origin(baseURL), room, viewToken));
+    await expect(page.getByText("This room is full of readers")).toBeVisible();
+    await expect(page.getByText("Waiting for a free place")).toBeVisible();
+
+    full = false;
+    await page.clock.runFor(60_000);
+    await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  });
+
   test("only /embed may be framed", async ({ request }) => {
     const framing = async (path: string) => {
       const headers = (await request.get(path)).headers();
@@ -247,5 +273,21 @@ test.describe("open with content", () => {
     await page.goto("/new#tex=100%");
     await expect(page.getByText("This link is damaged")).toBeVisible();
     await expect(page.getByRole("button", { name: "Create note" })).toHaveCount(0);
+  });
+
+  test("shows the source first when the text defines macros", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.goto(
+      buildNewNoteUrl(origin(baseURL), {
+        tex: "\\(\\def\\a#1{\\a{#1#1}}\\a{x}\\) and \\(y^2\\)",
+      }),
+    );
+    const source = page.getByRole("button", { name: "Source" });
+    await expect(source).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Preview" }).click();
+    await expect(page.locator(".vt-new__text .math-error")).toBeVisible();
+    await expect(page.locator(".vt-new__text .katex").first()).toBeVisible();
   });
 });

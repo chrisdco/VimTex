@@ -37,8 +37,12 @@ const PROBLEMS: Partial<Record<EmbedPhase | "bad-link", Problem>> = {
   },
   unavailable: {
     title: "Cannot reach this note right now",
+    detail: "You may be offline, or VimTex may be down. Still trying.",
+  },
+  full: {
+    title: "This room is full of readers",
     detail:
-      "You may be offline, the room may be full, or VimTex may be down. Still trying.",
+      "No more people can read along right now. This page will try again by itself.",
   },
 };
 
@@ -47,6 +51,7 @@ const STATUS: Partial<Record<EmbedPhase, string>> = {
   live: "Live",
   offline: "Offline. Showing the last text received",
   unavailable: "Trying again…",
+  full: "Waiting for a free place",
 };
 
 export function EmbedView() {
@@ -84,8 +89,16 @@ export function EmbedView() {
     };
   }, []);
 
-  const problem = PROBLEMS[badLink ? "bad-link" : state.phase];
-  const status = badLink ? undefined : STATUS[state.phase];
+  // A reader who loses their place keeps the text they already have.
+  const keepsText = state.phase === "full" && state.text != null;
+  const problem = keepsText
+    ? undefined
+    : PROBLEMS[badLink ? "bad-link" : state.phase];
+  const status = badLink
+    ? undefined
+    : keepsText
+      ? "Room full of readers. Showing the last text received"
+      : STATUS[state.phase];
   const showLink = openUrl && state.phase !== "denied" && state.phase !== "expired";
 
   return (

@@ -1,4 +1,12 @@
 import katex from "katex";
+import {
+  budgetedMacros,
+  definesMacros,
+  hasMacroTime,
+  MAX_EQUATION_CHARS,
+  spendMacroTime,
+  TOO_LONG,
+} from "./math-limits.ts";
 
 export type NoteSegment =
   | { type: "text"; content: string; from: number; to: number }
@@ -588,7 +596,17 @@ export function renderMathToHtml(
     mathCache.set(key, hit);
     return hit;
   }
+  const macros = definesMacros(tex);
+  if (macros && !hasMacroTime()) {
+    // Not cached, so it can still render on a later edit.
+    return {
+      html: `<span class="math-error">${escapeHtml(tex)}</span>`,
+      error: "Too many equations here define their own macros",
+    };
+  }
+  const started = macros ? performance.now() : 0;
   const rendered = renderMathUncached(tex, displayMode, opts);
+  if (macros) spendMacroTime(performance.now() - started);
   mathCache.set(key, rendered);
   if (mathCache.size > MATH_CACHE_MAX) {
     mathCache.delete(mathCache.keys().next().value!);
@@ -603,6 +621,7 @@ function renderMathUncached(
 ): RenderedMath {
   try {
     const trimmed = tex.trim();
+    if (trimmed.length > MAX_EQUATION_CHARS) throw new Error(TOO_LONG);
     const source =
       opts?.displaystyle && !displayMode
         ? `\\displaystyle ${trimmed}`
@@ -613,6 +632,7 @@ function renderMathUncached(
         throwOnError: true,
         strict: "ignore",
         trust: false,
+        macros: budgetedMacros(),
       }),
     };
   } catch (err) {
