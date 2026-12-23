@@ -326,7 +326,15 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       const state = EditorState.create({
         doc: ytext.toString(),
         extensions: [
-          ...(vimEnabled ? [vim()] : []),
+          ...(vimEnabled
+            ? [
+                vim(),
+                // Vim's block mode (Ctrl-v) is one selection per line. Only
+                // Vim gets several: a Ctrl-click still just moves the caret.
+                EditorState.allowMultipleSelections.of(true),
+                EditorView.clickAddsSelectionRange.of(() => false),
+              ]
+            : []),
           lineNumberCompartmentRef.current.of(
             lineNumberExtensions(relativeLineNumbers),
           ),
