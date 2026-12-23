@@ -102,7 +102,9 @@ const routes: Route[] = [
       const body: SignInOptions = {
         team: ctx.sql.all<{ name: string }>(`SELECT name FROM team`)[0]!.name,
         sso: sso?.tested_at ? { name: sso.name, required: sso.required === 1 } : null,
-        held: session?.held ? { name: session.member.name } : null,
+        held: session?.held
+          ? { name: session.member.name, linked: hasSsoAccount(ctx, session.member.id) }
+          : null,
       };
       return { body };
     },

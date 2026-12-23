@@ -42,6 +42,8 @@ export default defineConfig({
       HOST: "127.0.0.1",
       PORT: String(PORT),
       NODE_ENV: "production",
+      // Where e2e/team-signin.spec.ts runs its own sign-in service.
+      TEAM_SSO_HOSTS: "127.0.0.1:5339",
     },
   },
 });

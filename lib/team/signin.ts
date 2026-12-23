@@ -7,7 +7,7 @@ export type SignInOptions = {
   /** The team's own sign-in, once an admin has tested it. */
   sso: { name: string; required: boolean } | null;
   /** Someone signed in another way, who has to finish with the team's sign-in. */
-  held: { name: string } | null;
+  held: { name: string; linked: boolean } | null;
 };
 
 export type Passkey = {

@@ -279,10 +279,10 @@ const routes: Route[] = [
     can: "anyone",
     async run({ ctx, request, url }) {
       const flow = takeOnce<Flow>(ctx, "sso", url.searchParams.get("state") ?? "");
-      const goTo = (result: string, cookie?: string): Reply => ({
+      const goTo = (query: string, cookie?: string): Reply => ({
         status: 303,
         // Relative, because behind the web app's rewrite our own address is not the page's.
-        headers: { location: `/team/${ctx.teamId}/${flow?.back ?? "rooms"}?sso=${result}`, "set-cookie": cookie },
+        headers: { location: `/team/${ctx.teamId}/${flow?.back ?? "rooms"}${query}`, "set-cookie": cookie },
       });
       try {
         const sso = readSso(ctx);
@@ -306,13 +306,13 @@ const routes: Route[] = [
         }
         if (flow.sessionId) {
           link(ctx, now, flow.sessionId, claims.sub);
-          return goTo("ok");
+          return goTo(flow.back === "settings" ? "?sso=ok" : "");
         }
         const member = memberFor(ctx, now, claims.sub, claims.name ?? claims.preferred_username);
-        return goTo("ok", signIn(ctx, request, member, "sso"));
+        return goTo("", signIn(ctx, request, member, "sso"));
       } catch (err) {
-        if (err instanceof SsoProblem) return goTo(err.code);
-        if (err instanceof TeamError && err.status === 409) return goTo("full");
+        if (err instanceof SsoProblem) return goTo(`?sso=${err.code}`);
+        if (err instanceof TeamError && err.status === 409) return goTo("?sso=full");
         throw err;
       }
     },

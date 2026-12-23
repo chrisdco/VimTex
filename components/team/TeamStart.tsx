@@ -9,11 +9,9 @@ import { ErrorLine, Field } from "./ui";
 
 /** Shown when no team is open: your teams, and making a new one. */
 export function TeamStart({
-  teamId,
   missing,
   onForget,
 }: {
-  teamId: string | null;
   missing: boolean;
   onForget: (id: string) => void;
 }) {
@@ -47,13 +45,7 @@ export function TeamStart({
       <Link href="/rooms" className="vt-brand vt-team-brand">
         VimTex
       </Link>
-      {teamId ? (
-        <p className="vt-team-error" role="alert">
-          {missing
-            ? "There is no team at this address."
-            : "You are not signed in to this team in this browser. Ask a teammate for a sign-in link."}
-        </p>
-      ) : null}
+      <ErrorLine>{missing ? "There is no team at this address." : null}</ErrorLine>
       {teams.length > 0 ? (
         <section>
           <h1>Your teams</h1>

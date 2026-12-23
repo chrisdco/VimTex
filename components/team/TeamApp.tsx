@@ -8,6 +8,7 @@ import { can } from "@/lib/team/policy";
 import { loadUiVariant, type UiVariant } from "@/lib/ui-variant";
 import { useStudioColorTheme } from "@/lib/use-studio-color-theme";
 import { SECTIONS } from "./sections";
+import { SignIn } from "./SignIn";
 import { TeamStart } from "./TeamStart";
 import { ErrorLine } from "./ui";
 
@@ -54,11 +55,23 @@ export function TeamApp({ teamId, section }: { teamId: string | null; section: s
   }, [teamId]);
   useEffect(load, [load]);
 
-  if (!teamId || problem?.status === 401 || problem?.status === 404) {
+  if (teamId && problem?.status === 401) {
+    return (
+      <TeamFrame>
+        <main className="vt-team-start">
+          <Link href="/rooms" className="vt-brand vt-team-brand">
+            VimTex
+          </Link>
+          <SignIn teamId={teamId} onSignedIn={load} />
+        </main>
+      </TeamFrame>
+    );
+  }
+
+  if (!teamId || problem?.status === 404) {
     return (
       <TeamFrame>
         <TeamStart
-          teamId={teamId}
           missing={problem?.status === 404}
           onForget={(id) => forgetTeam(id)}
         />
