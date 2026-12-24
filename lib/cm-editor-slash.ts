@@ -20,7 +20,7 @@ import {
   SNIPPET_SEL_OPEN,
 } from "@/lib/snippets";
 
-function isEditorInsertMode(view: EditorView): boolean {
+export function isEditorInsertMode(view: EditorView): boolean {
   const cm = getCM(view);
   if (!cm) return true;
   const vim = (

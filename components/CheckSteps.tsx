@@ -69,12 +69,12 @@ export function CheckSteps({
     if (!on || !box) return;
     const markOf = (event: Event) =>
       (event.target as Element | null)?.closest?.<HTMLElement>(".vt-step-mark") ?? null;
-    const hide = () => setTip(null);
-    const show = (event: Event) => {
-      const mark = markOf(event);
-      if (!mark) return;
-      // The equation behind it copies its TeX on hover and click.
-      event.stopPropagation();
+    let tipOpen = false;
+    const hide = () => {
+      tipOpen = false;
+      setTip(null);
+    };
+    const place = (mark: HTMLElement) => {
       const r = mark.getBoundingClientRect();
       const right = Math.max(12, window.innerWidth - r.right);
       setTip({
@@ -84,6 +84,21 @@ export function CheckSteps({
           ? { bottom: window.innerHeight - r.top + 6 }
           : { top: r.bottom + 6 }),
       });
+    };
+    const show = (event: Event) => {
+      const mark = markOf(event);
+      if (!mark) return;
+      // The equation behind it copies its TeX on hover and click.
+      event.stopPropagation();
+      place(mark);
+      tipOpen = true;
+    };
+    // Tabbing to a mark out of view scrolls to it: its tip must come along.
+    const scrolled = () => {
+      const mark = document.activeElement;
+      if (tipOpen && mark instanceof HTMLElement && mark.matches(".vt-step-mark")) {
+        place(mark);
+      } else hide();
     };
     const leave = (event: Event) => {
       if (markOf(event)) hide();
@@ -97,7 +112,7 @@ export function CheckSteps({
     box.addEventListener("focusin", show);
     box.addEventListener("pointerout", leave);
     box.addEventListener("focusout", leave);
-    box.addEventListener("scroll", hide, { passive: true });
+    box.addEventListener("scroll", scrolled, { passive: true });
     window.addEventListener("keydown", key);
     return () => {
       box.removeEventListener("pointerover", show, true);
@@ -105,7 +120,7 @@ export function CheckSteps({
       box.removeEventListener("focusin", show);
       box.removeEventListener("pointerout", leave);
       box.removeEventListener("focusout", leave);
-      box.removeEventListener("scroll", hide);
+      box.removeEventListener("scroll", scrolled);
       window.removeEventListener("keydown", key);
       hide();
       clearStepMarks(box);
