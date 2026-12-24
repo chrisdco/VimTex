@@ -3,6 +3,7 @@
 import { memo, useMemo, type ReactNode } from "react";
 import { normalizeChatMathDelimiters } from "@/lib/chat-math";
 import { parseNote, renderMathToHtml } from "@/lib/render-note";
+import { useSharedMacros } from "@/lib/use-shared-macros";
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -36,6 +37,7 @@ export const CommentText = memo(function CommentText({
   /** Joined, so that memo can compare them. */
   names: string;
 }) {
+  const macros = useSharedMacros();
   return useMemo(() => {
     const known = names
       .split("\n")
@@ -62,5 +64,7 @@ export const CommentText = memo(function CommentText({
         )}
       </div>
     );
-  }, [text, names]);
+    // Drawn again when the team's macros arrive or change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, names, macros]);
 });

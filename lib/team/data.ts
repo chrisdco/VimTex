@@ -1,4 +1,5 @@
 /** JSON shapes and waiting times for usage, export, trash and deletion. Shared by server and browser. */
+import type { Stroke } from "../sketch.ts";
 import type { RoomVersion } from "./server/types.ts";
 import type { LimitKey } from "./plans.ts";
 
@@ -56,6 +57,8 @@ export type ExportedRoom = {
   inTrash: boolean;
   /** null when the room could not be read; `problem` says why. */
   text: string | null;
+  /** The drawings in the text, by ID. A server from before drawings sends none. */
+  sketches?: Record<string, Stroke[]>;
   problem: string | null;
   versions: RoomVersion[];
 };

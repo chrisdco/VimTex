@@ -3,6 +3,9 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { PASS_TTL_MS, TEAM_ID_PATTERN, TEAMS_CLOSED, type LinkPolicy } from "../contract.ts";
+import type * as Y from "yjs";
+import type { Stroke } from "../../sketch.ts";
+import { sketchesOf } from "../../sketch-carry.ts";
 import { postFromNode } from "./outbound-node.ts";
 import { splitList } from "./fetch-json.ts";
 import { nodeWeb } from "./node-web.ts";
@@ -20,6 +23,7 @@ type Doc = { getText(name: string): { insert(at: number, text: string): void; to
 type Socket = { memberId?: string; readOnly: boolean };
 
 const require = createRequire(import.meta.url);
+const yjs = require("yjs") as typeof Y;
 const auth = require("../../../scripts/y-ws/room-auth.js") as {
   getRoomSecret(): string;
   createEditSecret(): string;
@@ -34,7 +38,7 @@ const roomMeta = require("../../../scripts/y-ws/room-meta.js") as {
 };
 const sockets = require("../../../scripts/y-ws/utils.js") as {
   closeRoomSockets(roomId: string, match: (socket: Socket) => boolean): void;
-  readRoomText(roomId: string): Promise<string | null>;
+  readRoomText(roomId: string, also?: (doc: Y.Doc, text: string) => void): Promise<string | null>;
   eraseRoomText(roomId: string): Promise<void>;
   docs: Map<string, { conns: Map<unknown, unknown> }>;
   getYDoc(roomId: string): Doc;
@@ -50,7 +54,7 @@ const versions = require("../../../scripts/y-ws/room-snapshots.js") as {
     pinned?: boolean;
     createdBy?: { name?: string };
   }[];
-  readSnapshotText(roomId: string, id: string): string | null;
+  readSnapshotUpdate(roomId: string, id: string): Uint8Array | null;
   deleteAllSnapshots(roomId: string): void;
 };
 
@@ -79,11 +83,25 @@ function newLinks(roomId: string, meta: Meta, patch: Record<string, unknown> = {
 }
 
 /** Without YPERSISTENCE a note lives in memory only, so its newest version may be all that is left. */
-async function textOf(roomId: string): Promise<string | null> {
-  const text = await sockets.readRoomText(roomId);
-  if (text !== null) return text;
+async function noteOf(
+  roomId: string,
+): Promise<{ text: string; sketches: Record<string, Stroke[]> } | null> {
+  let sketches: Record<string, Stroke[]> = {};
+  const live = await sockets.readRoomText(roomId, (doc, text) => {
+    sketches = sketchesOf(doc, text);
+  });
+  if (live !== null) return { text: live, sketches };
   const newest = versions.listSnapshots(roomId)[0];
-  return newest ? versions.readSnapshotText(roomId, newest.id) : null;
+  const update = newest && versions.readSnapshotUpdate(roomId, newest.id);
+  if (!update) return null;
+  const saved = new yjs.Doc();
+  try {
+    yjs.applyUpdate(saved, update);
+    const text = saved.getText("codemirror").toString();
+    return { text, sketches: sketchesOf(saved, text) };
+  } finally {
+    saved.destroy();
+  }
 }
 
 const rooms: RoomGateway = {
@@ -145,15 +163,15 @@ const rooms: RoomGateway = {
   async readText(roomId, teamId) {
     const { error } = owned(roomId, teamId);
     if (error) return error;
-    const text = await textOf(roomId);
-    return text === null ? fail(404, "The server no longer has this room's text.") : { ok: true, text };
+    const note = await noteOf(roomId);
+    return note ? { ok: true, ...note } : fail(404, "The server no longer has this room's text.");
   },
   async about(roomId, teamId) {
     const { meta, error } = owned(roomId, teamId);
     if (error) return error;
     const saved = versions.listSnapshots(roomId);
     const open = (sockets.docs.get(roomId)?.conns.size ?? 0) > 0;
-    const text = (await textOf(roomId)) ?? "";
+    const text = (await noteOf(roomId))?.text ?? "";
     return {
       ok: true,
       usedAt: open ? Date.now() : (saved[0]?.createdAt ?? null),

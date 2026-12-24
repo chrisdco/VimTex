@@ -30,6 +30,12 @@ function mentionedStrokes(doc: Y.Doc, note: string): Map<string, Map<string, Str
   return found;
 }
 
+/** The drawings a note shows, by ID, for reading it outside the room. */
+export function sketchesOf(doc: Y.Doc, note: string): Record<string, Stroke[]> {
+  const found = [...mentionedStrokes(doc, note)];
+  return Object.fromEntries(found.map(([id, strokes]) => [id, [...strokes.values()]]));
+}
+
 /**
  * Make the sketches `note` mentions look in `to` as they do in `from`. A sketch
  * `from` has no strokes for is left alone: versions saved before drawings were

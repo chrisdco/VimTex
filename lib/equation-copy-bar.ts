@@ -7,6 +7,7 @@
 
 import { copyEquationPng, copyEquationSvg } from "./equation-image.ts";
 import type { GraphViews } from "./graph-views.ts";
+import { withSharedMacros } from "./shared-macros.ts";
 import { notify } from "./toasts.tsx";
 
 async function copyText(text: string): Promise<boolean> {
@@ -203,7 +204,7 @@ export function attachEquationCopyBar(
     if (graphs.isOpen(wrapper)) return true;
     try {
       const { readGraph } = await import("./graph.ts");
-      return readGraph(wrapper.getAttribute("data-tex") ?? "") !== null;
+      return readGraph(withSharedMacros(wrapper.getAttribute("data-tex") ?? "")) !== null;
     } catch {
       return false;
     }

@@ -332,15 +332,19 @@ exports.closeRoomSockets = (roomId, match) => {
 /**
  * The note as it is now: from memory, else from disk. Null when neither has it.
  * @param {string} roomId
+ * @param {(doc: import('yjs').Doc, text: string) => void} [also] reads more from the same copy
  * @returns {Promise<string | null>}
  */
-exports.readRoomText = async (roomId) => {
-  const live = docs.get(roomId)?.getText('codemirror').toString()
+exports.readRoomText = async (roomId, also) => {
+  const open = docs.get(roomId)
+  const live = open?.getText('codemirror').toString()
+  if (live && also) also(open, live)
   // A room that was just opened may still be loading, so empty is checked on disk too.
   if (live || !persistence?.provider) return live ?? null
   const saved = await persistence.provider.getYDoc(roomId)
   const text = saved.getText('codemirror').toString()
   const known = saved.store.clients.size > 0
+  if (text && also) also(saved, text)
   saved.destroy()
   return known ? text : (live ?? null)
 }

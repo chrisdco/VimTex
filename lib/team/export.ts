@@ -22,6 +22,7 @@ function readme(team: string, at: Date, format: NoteFormat, rooms: (ExportedRoom
     `Everything in the team "${team}", as it was on ${at.toISOString().slice(0, 16).replace("T", " ")} UTC.`,
     "",
     `notes/         one file per room: ${note}`,
+    ...(format === "tex" ? ["               Drawings are left out of LaTeX. Export as Markdown to get them as pictures."] : []),
     "trash/         rooms that are in the team's trash",
     "rooms.json     every room, its file here, and a list of its saved versions",
     "people.json    names and roles",
@@ -77,11 +78,14 @@ export async function exportTeam(
         names.add(file.toLowerCase());
         // As in the editor: what a note defines itself wins over the team's macros.
         const macros = new Map([...teamMacros, ...macroSet(macrosInNote(room.text))]);
-        const write = format === "tex" ? wrapAsOverleafDocument : toMarkdownMathFile;
-        zip.add(file, write(room.text, macros), at);
+        const note =
+          format === "tex"
+            ? wrapAsOverleafDocument(room.text, macros)
+            : toMarkdownMathFile(room.text, macros, (id) => room.sketches?.[id] ?? []);
+        zip.add(file, note, at);
       }
       // The text has its own file; keeping it here too would hold every note twice.
-      rooms.push({ ...room, text: null, file });
+      rooms.push({ ...room, text: null, sketches: {}, file });
     }
     onProgress(rooms.length, start.rooms);
     after = page.next;

@@ -1,5 +1,6 @@
 import type { AuditEntry, LinkPolicy, TeamSettings } from "../contract.ts";
 import type { TeamAction, TeamRole } from "../policy.ts";
+import type { Stroke } from "../../sketch.ts";
 import type { Route } from "./http.ts";
 
 export type SqlValue = string | number | null | Uint8Array;
@@ -46,8 +47,11 @@ export type RoomGateway = {
     roomId: string,
     opts: { teamId: string; text: string; linkPolicy: LinkPolicy },
   ): Promise<RoomResult>;
-  /** The note as it is now. */
-  readText(roomId: string, teamId: string): Promise<{ ok: true; text: string } | Refused>;
+  /** The note as it is now, with the drawings it shows. */
+  readText(
+    roomId: string,
+    teamId: string,
+  ): Promise<{ ok: true; text: string; sketches?: Record<string, Stroke[]> } | Refused>;
   /** Replaces the room's links; every old one stops working. */
   newLinks(
     roomId: string,

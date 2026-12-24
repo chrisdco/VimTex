@@ -27,6 +27,7 @@ async function readRoom(ctx: TeamContext, row: RoomRow): Promise<ExportedRoom> {
     title: row.title,
     inTrash: row.in_trash === 1,
     text: text.ok ? text.text : null,
+    ...(text.ok && text.sketches ? { sketches: text.sketches } : {}),
     problem: text.ok ? null : text.error,
     versions: about.ok ? about.versions : [],
   };
@@ -67,7 +68,7 @@ const routes: Route[] = [
       for (const row of rows.slice(0, ROOMS_PER_PAGE)) {
         if (characters > PAGE_CHARACTERS) break;
         const room = await readRoom(ctx, row);
-        characters += room.text?.length ?? 0;
+        characters += (room.text?.length ?? 0) + JSON.stringify(room.sketches ?? {}).length;
         rooms.push(room);
       }
       const body: ExportPage = { rooms, next: rows.length > rooms.length ? rooms.at(-1)!.id : null };

@@ -5,6 +5,7 @@ import { groupChatMessages } from "@/lib/chat-message-blocks";
 import { formatChatMessageBody } from "@/lib/chat-message-body";
 import type { SelectionContextPreview } from "@/lib/ai-chat-context";
 import type { AiEditOutcome, PendingAiEdit } from "@/lib/ai-review-store";
+import { useSharedMacros } from "@/lib/use-shared-macros";
 import { formatRelativeTime, type RoomChatMessage } from "@/lib/room-chat";
 import { AiAgentMark } from "@/components/chat/AiAgentMark";
 import { AiReplyMeta } from "@/components/chat/AiReplyMeta";
@@ -84,6 +85,7 @@ export function EnhancedChatMessageList({
   waitingText = null,
   messageContexts = {},
 }: ChatMessageListProps) {
+  useSharedMacros();
   const blocks = groupChatMessages(messages, currentClientId, currentUserName);
 
   return (

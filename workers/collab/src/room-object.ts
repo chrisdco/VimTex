@@ -58,6 +58,7 @@ import {
   writeYjsState,
   type RoomMetaRow,
 } from "./storage";
+import { sketchesOf } from "../../../lib/sketch-carry";
 import { diffLines, summarizeDiff } from "./text-diff";
 import {
   applyStoredState,
@@ -1115,7 +1116,9 @@ export class RoomObject extends DurableObject<Env> {
       return reply({ ok: true });
     }
     if (body.op === "text") {
-      return reply({ ok: true, text: this.ensureDoc().getText("codemirror").toString() });
+      const doc = this.ensureDoc();
+      const text = doc.getText("codemirror").toString();
+      return reply({ ok: true, text, sketches: sketchesOf(doc, text) });
     }
     if (body.op === "about") {
       // The size is read from storage, so store what was typed a moment ago first.

@@ -165,10 +165,14 @@ function withMacrosWrittenOut(note: string, macros: MacroSet): string {
 }
 
 /** Obsidian / GitHub / Jupyter: `$` / `$$` instead of `\\(` / `\\[`. */
-export function toMarkdownMathFile(note: string, macros = sharedMacros()): string {
+export function toMarkdownMathFile(
+  note: string,
+  macros = sharedMacros(),
+  sketches = readSketch,
+): string {
   const converted = sketchesToMarkdown(
     vimtexToMarkdownDollars(withMacrosWrittenOut(note, macros)),
-    readSketch,
+    sketches,
   );
   return converted.endsWith("\n") ? converted : `${converted}\n`;
 }

@@ -1,5 +1,6 @@
 import { PLAIN_WORDS, splitRows } from "../check-steps/rows.ts";
 import { parseNote } from "../render-note.ts";
+import { withSharedMacros } from "../shared-macros.ts";
 
 /** Finds the derivations in a note that can be played one line at a time. */
 
@@ -140,7 +141,9 @@ export function findDerivations(note: string): Derivation[] {
     let waiting = steps.length ? gap : lead(gap);
     key += `${steps.length ? between.trim() : ""}\u0000${seg.content.trim()}\u0000`;
     splitRows(seg.content).forEach((raw, row) => {
-      const { tex, words } = readStep(raw);
+      const { tex: written, words } = readStep(raw);
+      // Written out, so that marking what is new can't split a macro from its argument.
+      const tex = withSharedMacros(written);
       if (!tex) {
         // A row of words only belongs to the line under it.
         if (words) waiting = [...waiting, { text: ` ${words} `, math: false }];

@@ -4,6 +4,7 @@ import { memo, useState, type ReactNode } from "react";
 import { parseInline, splitAnswer, type AnswerBlock, type Inline } from "@/lib/chat-answer";
 import { parsePracticeReply } from "@/lib/practice-reply";
 import { parseNote, renderMathToHtml, renderTexDraft } from "@/lib/render-note";
+import { useSharedMacros } from "@/lib/use-shared-macros";
 
 /** Half-written maths, drawn as far as it can be read. */
 function draftHtml(tex: string, display: boolean): string | null {
@@ -20,6 +21,8 @@ function MathSpan({ tex, display, open, live }: {
   open?: boolean;
   live: boolean;
 }) {
+  // Answers are often on screen before the team's macros have arrived.
+  useSharedMacros();
   const className = `vt-chat-math${display ? " vt-chat-math--display" : ""}`;
   // KaTeX writes this markup, with links and raw HTML off.
   const drawn = (html: string) => (

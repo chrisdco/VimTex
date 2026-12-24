@@ -7,9 +7,11 @@
  */
 import {
   definitionOf,
+  expandMacros,
   macroSet,
   macrosInNote,
   macrosUsed,
+  namesDefinedIn,
   sameMacro,
   type Macro,
   type MacroSet,
@@ -45,6 +47,17 @@ export function readNoteMacros(text: string): void {
 export function subscribeSharedMacros(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/**
+ * An equation with the shared macros written out, for code that reads the TeX
+ * itself (graphs, played steps). As written when that would get too long.
+ */
+export function withSharedMacros(tex: string): string {
+  if (macrosUsed([tex], merged).length === 0) return tex;
+  const own = namesDefinedIn(tex);
+  const known = new Map([...merged].filter(([name]) => !own.has(name)));
+  return expandMacros(tex, known) ?? tex;
 }
 
 export type NoteMacrosPlan = {

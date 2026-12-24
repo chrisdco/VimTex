@@ -3,6 +3,7 @@ import {
   chooseView, curve, describeGraph, readGraph, sampleCurve, show, ticks, zoom,
   type Feature, type Graph, type Params, type View,
 } from "./graph.ts";
+import { withSharedMacros } from "./shared-macros.ts";
 
 /** One open graph under an equation, drawn as SVG. */
 export type GraphPanel = {
@@ -312,7 +313,8 @@ export function createGraphPanel(onClose: () => void): GraphPanel {
 
   return {
     el,
-    update: (tex) => {
+    update: (source) => {
+      const tex = withSharedMacros(source);
       window.clearTimeout(timer);
       if (drawnTex === null) return redo(tex);
       if (tex === drawnTex) {
