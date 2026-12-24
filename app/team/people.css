@@ -30,6 +30,26 @@
   text-underline-offset: 3px;
 }
 
+.vt-note-hit a {
+  font-weight: 500;
+}
+
+.vt-note-hit > span {
+  color: var(--body);
+  font-size: 13px;
+}
+
+.vt-note-hit small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.vt-note-hit mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--warning) 30%, transparent);
+  color: var(--ink);
+}
+
 /* A thousand rooms: only draw the rows on screen. */
 .vt-team-rooms > li {
   /* Room for the focus ring, which skipping would cut off. */

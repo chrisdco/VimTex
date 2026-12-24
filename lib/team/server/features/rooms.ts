@@ -2,6 +2,7 @@ import {
   LINK_POLICIES,
   linksWider,
   PASS_TTL_MS,
+  QUIET_MS,
   type LinkPolicy,
   type RoomPass,
   type TeamRoom,
@@ -16,7 +17,7 @@ import { recheckLinks } from "../links.ts";
 import { dropFromRooms, findMember, listMembers, sendDrops } from "../members.ts";
 import type { Actor, RoomResult, TeamContext, TeamFeature } from "../types.ts";
 
-type RoomRow = {
+export type RoomRow = {
   id: string;
   title: string;
   default_access: RoomAccess;
@@ -350,6 +351,8 @@ const routes: Route[] = [
       if (now - (row.opened_at ?? 0) > PASS_TTL_MS) {
         countFirstToday(ctx, "rooms_opened", row.opened_at);
         ctx.sql.run(`UPDATE rooms SET opened_at = ? WHERE id = ?`, now, row.id);
+        // Search reads the note again once the room is quiet.
+        ctx.wakeAt(now + QUIET_MS);
       }
       const guest = actor.role === "guest";
       return { body: { pass, access, expiresAt: now + PASS_TTL_MS, guest } satisfies RoomPass };

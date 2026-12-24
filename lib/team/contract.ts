@@ -129,6 +129,9 @@ export function teamPath(teamId: string, suffix = ""): string {
   return `${TEAM_API}/${encodeURIComponent(teamId)}${suffix}`;
 }
 
+/** Search reads a note again this long after its room was last opened. */
+export const QUIET_MS = 10 * 60 * 1000;
+
 /** For a server where TEAM_CREATE is "off". Teams that exist keep working. */
 export const TEAMS_CLOSED = "New teams are switched off on this server.";
 

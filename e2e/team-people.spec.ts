@@ -55,7 +55,7 @@ test("invite someone, share a room, and read about it in the log", async ({ page
   await page.keyboard.press("/");
   await expect(page.getByLabel("Search rooms")).toBeFocused();
   await page.keyboard.type("ana nothing");
-  await expect(page.getByRole("heading", { name: "No room matches" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No title, person or date matches" })).toBeVisible();
 
   // The invite says what it is for before anything happens, and leaves the address.
   const url = await invite(page, "guest");

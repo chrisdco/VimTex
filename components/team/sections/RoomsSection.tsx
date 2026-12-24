@@ -8,6 +8,7 @@ import { findRooms, type TeamRoomSort } from "@/lib/team/room-list";
 import { ACCESS_WORDS, day } from "@/lib/team/words";
 import { AddExistingRoom, NewRoom, teamRoomUrl } from "../AddRoom";
 import { LeaveTeam } from "../LeaveTeam";
+import { NoteHits } from "../NoteHits";
 import { RoomPanel } from "../RoomPanel";
 import "@/app/team/people.css";
 import type { SectionProps } from "../sections";
@@ -128,7 +129,7 @@ export default function RoomsSection({ team }: SectionProps) {
               ref={search}
               type="search"
               className="vt-team-input"
-              placeholder="Search by title, person or date"
+              placeholder="Title, person, date or words in a note"
               aria-label="Search rooms"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -172,7 +173,7 @@ export default function RoomsSection({ team }: SectionProps) {
             </span>
           </p>
           {shown.length === 0 ? (
-            <Empty title="No room matches">
+            <Empty title="No title, person or date matches">
               <button
                 type="button"
                 className="vt-team-btn"
@@ -236,6 +237,7 @@ export default function RoomsSection({ team }: SectionProps) {
               ))}
             </ul>
           )}
+          <NoteHits teamId={team.id} role={me.role} query={typed} />
         </>
       )}
       {/* Guests have no People page, where everyone else finds this. */}

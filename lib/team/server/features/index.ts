@@ -8,6 +8,7 @@ import { library } from "./library.ts";
 import { people } from "./people.ts";
 import { retention } from "./retention.ts";
 import { rooms } from "./rooms.ts";
+import { noteSearch } from "./search.ts";
 import { signin } from "./signin.ts";
 import { sso } from "./sso.ts";
 import { team } from "./team.ts";
@@ -35,6 +36,7 @@ export const FEATURES: TeamFeature[] = [
   passkeys,
   sso,
   usage,
+  noteSearch,
   trash,
   retention,
   exporting,
