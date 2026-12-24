@@ -1,4 +1,5 @@
 import { parseNote } from "../render-note.ts";
+import { withSharedMacros } from "../shared-macros.ts";
 import {
   compare,
   maybeRounded,
@@ -56,7 +57,8 @@ const cantSay = (why: string) => `Can't check this one: ${why}.`;
 
 const sideCache = new Map<string, Side>();
 function readSide(tex: string): Side {
-  const key = tex.trim();
+  // Written out first: a shared macro may change what a command means.
+  const key = withSharedMacros(tex.trim());
   const hit = sideCache.get(key);
   if (hit) return hit;
   let side: Side;

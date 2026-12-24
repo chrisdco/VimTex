@@ -9,6 +9,7 @@ import {
   subscribeCheckSteps,
   toggleCheckSteps,
 } from "@/lib/check-steps/prefs";
+import { useSharedMacros } from "@/lib/use-shared-macros";
 
 /** Longer than the preview's own delay, so the equations are there to mark. */
 const CHECK_DELAY_MS = 400;
@@ -42,6 +43,7 @@ export function CheckSteps({
   preview: RefObject<HTMLElement | null>;
 }) {
   const on = useCheckSteps();
+  const macros = useSharedMacros();
   const [tip, setTip] = useState<Tip | null>(null);
   const [summary, setSummary] = useState("");
 
@@ -64,7 +66,8 @@ export function CheckSteps({
       stopped = true;
       window.clearTimeout(id);
     };
-  }, [on, note, preview]);
+    // `macros`: the same note says something else once a shared macro changes.
+  }, [on, note, preview, macros]);
 
   useEffect(() => {
     const box = preview.current;
