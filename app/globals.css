@@ -5577,6 +5577,10 @@ div[class*="go"] > div.vt-toast-confirm-host {
     color: #111 !important;
   }
 
+  .vt-print-root li::marker {
+    color: #111;
+  }
+
   .vt-print-root .katex-display {
     overflow: visible !important;
   }

@@ -6,6 +6,8 @@ const NOTE = String.raw`# On **finite** groups
 **Group**: a *set* where 2 * 3 * 4 = 24
 \textbf{Let \(x\) be} in a*b*c
 **<img src=x onerror="window.hit=1">** end
+- one
+- two
 last`;
 
 type View = {
@@ -152,11 +154,18 @@ test("the preview, print and embed pages draw it and run nothing", async ({ page
     await expect(at.locator("p strong").first()).toHaveCSS("font-weight", "700");
     await expect(at.locator("p em").first()).toHaveCSS("font-style", "italic");
     await expect(at.locator("p strong .katex")).not.toHaveCount(0);
+    await expect(at.locator("ul > li")).toHaveText(["one", "two"]);
+    await expect(at.locator("ul")).toHaveCSS("list-style-type", "disc");
     await expect(at.locator("img")).toHaveCount(0);
     await expect(at).toContainText("a*b*c");
     expect(await page.evaluate(() => (window as never as { hit?: number }).hit)).toBeUndefined();
   };
   if (page.viewportSize()!.width > 700) await check(".latex-preview:not(.vt-print-root)");
+  await page.evaluate(() => (window.print = () => {}));
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByPlaceholder(/search|command/i).fill("pdf");
+  await page.getByRole("option", { name: /pdf/i }).first().click();
+  await check(".vt-print-root");
   await page.goto(buildEmbedUrl(new URL(baseURL!).origin, room, viewToken, "light"));
   await check(".vt-embed .latex-preview");
 });

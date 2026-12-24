@@ -32,6 +32,9 @@ export function emphasisCommandAt(text: string, at: number): string {
   return COMMAND.exec(text)?.[0] ?? "";
 }
 
+/** Every character findEmphasis does something about. */
+const MARKUP = new Set("*\\%{}^_");
+
 /** Scripts written without spaces put `**` right against the next word. */
 const UNSPACED =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
@@ -89,7 +92,13 @@ export function findEmphasis(
   const readLine = (from: number, end: number): number => {
     const frames: Frame[] = [{ command: null, stars: [], braces: 0 }];
     let i = from;
+    /** Where the next maths or code starts; plain letters before it are quick. */
+    let quickTo = from;
     while (i < end) {
+      if (i < quickTo && !MARKUP.has(text[i]!)) {
+        i += 1;
+        continue;
+      }
       while (c < code.length && code[c]!.to <= i) c += 1;
       while (m < maths.length && maths[m]!.to <= i) m += 1;
       const span = [code[c], maths[m]].find((range) => range && range.from <= i);
@@ -99,6 +108,7 @@ export function findEmphasis(
         i = span.to;
         continue;
       }
+      quickTo = Math.min(code[c]?.from ?? end, maths[m]?.from ?? end);
       const frame = frames.at(-1)!;
       const ch = text[i]!;
       if (ch === "%") return end;
