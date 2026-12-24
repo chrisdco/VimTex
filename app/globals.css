@@ -4524,6 +4524,14 @@ body[data-pane-resizing] * {
   word-break: break-word;
 }
 
+/* Far from the screen: see lib/preview-skip.ts. An equation's margins reach
+   outside its wrapper, so there the equation itself is what is skipped. */
+.latex-preview > .vt-far:is(p, ul, ol, h1, h2, h3, h4),
+.latex-preview > .vt-far > .katex-display:only-child {
+  content-visibility: auto;
+  contain-intrinsic-height: var(--vt-far-height);
+}
+
 .latex-preview .katex {
   color: var(--ink);
   overflow-wrap: normal;

@@ -414,6 +414,10 @@ export class RoomObject extends DurableObject<Env> {
         null,
       );
     }
+    // When a whole class leaves at once, one write is enough. The last to go
+    // writes even without edits: that is when the room was last used.
+    const others = this.ctx.getWebSockets().some((s) => s !== ws && s.readyState === WebSocket.OPEN);
+    if (others && !this.firstDirtyAt) return;
     try {
       await this.flush();
     } catch {

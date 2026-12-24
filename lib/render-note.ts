@@ -1068,13 +1068,18 @@ function renderParts(
   const blocks: NotePart[] = [];
   /** Markup that its source alone does not decide: an error, or a draft. */
   let special = "";
-  /** Lines of the paragraph being built, with where each one ends. */
-  let lines: Array<{ html: string; from: number; to: number }> = [];
+  /**
+   * Lines of the paragraph being built, with where each one ends. `first` is
+   * the first character of the markup: reading it from `html` would make the
+   * browser copy the whole line together, which it seldom needs.
+   */
+  let lines: Array<{ first: string; html: string; from: number; to: number }> = [];
 
   const addInline = (html: string, from: number, to: number) => {
     const last = lines.at(-1);
-    if (!last) lines.push({ html, from, to });
+    if (!last) lines.push({ first: html.charAt(0), html, from, to });
     else {
+      last.first ||= html.charAt(0);
       last.html += html;
       last.to = to;
     }
@@ -1127,7 +1132,7 @@ function renderParts(
         flushPara();
         continue;
       }
-      const sketch = sketchIdOf(line.html);
+      const sketch = line.first === "[" ? sketchIdOf(line.html) : null;
       if (sketch) {
         flushPara();
         // Its strokes change without the text, so the markup is the key.
@@ -1136,7 +1141,7 @@ function renderParts(
         blocks.push({ html, from: line.from, to: line.to, key: html });
         continue;
       }
-      const heading = headingHtml(line.html);
+      const heading = /[#\\]/.test(line.first) ? headingHtml(line.html) : null;
       if (heading) {
         flushPara();
         const { from, to } = line;
@@ -1157,7 +1162,7 @@ function renderParts(
       let at = seg.from;
       seg.content.split("\n").forEach((line, i) => {
         // A comment is dropped from the text, so offsets here can run short.
-        if (i > 0) lines.push({ html: "", from: at, to: at });
+        if (i > 0) lines.push({ first: "", html: "", from: at, to: at });
         addInline(proseHtml(line, at), at, at + line.length);
         at += line.length + 1;
       });
