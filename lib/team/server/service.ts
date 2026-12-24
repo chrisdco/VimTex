@@ -162,10 +162,31 @@ function whoIs(ctx: TeamContext, request: Request): Actor | null {
   return { id: row.id, name: row.name, role: row.role, sessionId: row.session_id };
 }
 
+/** Counted while it arrives, so a stranger can't fill the server's memory. */
+async function readText(request: Request): Promise<string> {
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let raw = "";
+  for (let size = 0; ; ) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    // A character is three bytes at most.
+    if (size > MAX_BODY * 3) {
+      await reader.cancel();
+      throw new TeamError(413, "That request is too large.");
+    }
+    raw += decoder.decode(value, { stream: true });
+  }
+  raw += decoder.decode();
+  if (raw.length > MAX_BODY) throw new TeamError(413, "That request is too large.");
+  return raw;
+}
+
 async function readBody(request: Request): Promise<Record<string, unknown>> {
   if (request.method === "GET" || request.method === "DELETE") return {};
-  const raw = await request.text();
-  if (raw.length > MAX_BODY) throw new TeamError(413, "That request is too large.");
+  const raw = await readText(request);
   try {
     const value: unknown = raw ? JSON.parse(raw) : {};
     if (value && typeof value === "object" && !Array.isArray(value)) {
