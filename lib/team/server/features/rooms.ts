@@ -91,6 +91,21 @@ export function listRooms(ctx: TeamContext, actor: Actor): TeamRoom[] {
     .filter((room) => room.access !== "none");
 }
 
+/** An owner or admin can open a room nobody shared with them. That is never silent. */
+function noteRoleOpen(ctx: TeamContext, actor: Actor, row: RoomRow): void {
+  if (accessOf(ctx, { id: actor.id, role: "member" }, row) !== "none") return;
+  const action = "room.opened_by_role";
+  const logged = ctx.sql.all(
+    `SELECT id FROM audit WHERE at > ? AND action = ? AND target = ? AND actor_id = ? LIMIT 1`,
+    ctx.now() - ROLE_OPEN_EVERY,
+    action,
+    row.id,
+    actor.id,
+  );
+  if (logged.length > 0) return;
+  ctx.record(actor, { action, target: row.id, detail: { title: row.title, role: actor.role } });
+}
+
 /** The note's text. A token's reads go in the log, at most once an hour for each room. */
 export async function readRoom(
   ctx: TeamContext,
@@ -111,6 +126,8 @@ export async function readRoom(
     if (logged.length === 0) {
       ctx.record(actor, { action, target: row.id, detail: { title: row.title } });
     }
+  } else {
+    noteRoleOpen(ctx, actor, row);
   }
   return { id: row.id, title: row.title, text };
 }
@@ -314,22 +331,7 @@ const routes: Route[] = [
         actor.id,
       )[0]!;
       const issued = Math.max(now, passes_from);
-      const last = ctx.sql.all<{ at: number }>(
-        `SELECT at FROM room_opens WHERE room_id = ? AND member_id = ?`,
-        row.id,
-        actor.id,
-      )[0];
-      // An owner or admin can open a room nobody shared with them. That is never silent.
-      if (
-        accessOf(ctx, { id: actor.id, role: "member" }, row) === "none" &&
-        now - (last?.at ?? 0) > ROLE_OPEN_EVERY
-      ) {
-        ctx.record(actor, {
-          action: "room.opened_by_role",
-          target: row.id,
-          detail: { title: row.title, role: actor.role },
-        });
-      }
+      noteRoleOpen(ctx, actor, row);
       ctx.sql.run(
         `INSERT OR REPLACE INTO room_opens (room_id, member_id, at) VALUES (?, ?, ?)`,
         row.id,

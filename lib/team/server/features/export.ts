@@ -6,13 +6,15 @@
  */
 import { DEFAULT_TEAM_SETTINGS, type TeamSettings } from "../../contract.ts";
 import type { ExportedRoom, ExportPage, ExportStart } from "../../data.ts";
-import type { Route } from "../http.ts";
+import { TeamError, type Route } from "../http.ts";
 import { listMembers } from "../members.ts";
 import type { TeamContext, TeamFeature } from "../types.ts";
 
 const ROOMS_PER_PAGE = 10;
 /** A page ends early when its notes are large. */
 const PAGE_CHARACTERS = 2_000_000;
+/** Pages are given out for this long after the export was written in the log. */
+const EXPORT_MS = 24 * 60 * 60 * 1000;
 
 type RoomRow = { id: string; title: string; in_trash: number };
 
@@ -56,7 +58,13 @@ const routes: Route[] = [
     method: "GET",
     path: /^export\/rooms$/,
     can: "team.export",
-    async run({ ctx, url }) {
+    async run({ ctx, url }, actor) {
+      const started = ctx.sql.all(
+        `SELECT 1 FROM audit WHERE at > ? AND action = 'team.exported' AND actor_id = ? LIMIT 1`,
+        ctx.now() - EXPORT_MS,
+        actor.id,
+      );
+      if (started.length === 0) throw new TeamError(409, "Start the export again.");
       const rows = ctx.sql.all<RoomRow>(
         `SELECT * FROM ${EVERY_ROOM} WHERE id > ? ORDER BY id LIMIT ?`,
         ctx.now(),
