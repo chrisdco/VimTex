@@ -75,8 +75,12 @@ function owned(roomId: string, teamId: string) {
   return { meta };
 }
 
-function newLinks(roomId: string, meta: Meta, patch: Record<string, unknown> = {}) {
-  const edit = auth.createEditSecret();
+function newLinks(
+  roomId: string,
+  meta: Meta,
+  patch: Record<string, unknown> = {},
+  edit = auth.createEditSecret(),
+) {
   const linkEpoch = (meta.linkEpoch ?? 0) + 1;
   roomMeta.upsertRoomMeta(roomId, { editSecret: edit, linkEpoch, ...patch });
   return { ok: true as const, edit, view: auth.createViewToken(roomId, undefined, linkEpoch) };
@@ -142,10 +146,10 @@ const rooms: RoomGateway = {
     sockets.closeRoomSockets(roomId, (s) => !s.memberId);
     return links;
   },
-  async detach(roomId, teamId) {
+  async detach(roomId, teamId, edit) {
     const { meta, error } = owned(roomId, teamId);
     if (error) return error;
-    const links = newLinks(roomId, meta, { teamId: null, linkPolicy: "edit", passFloor: {} });
+    const links = newLinks(roomId, meta, { teamId: null, linkPolicy: "edit", passFloor: {} }, edit);
     sockets.closeRoomSockets(roomId, () => true);
     return links;
   },

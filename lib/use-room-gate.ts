@@ -11,7 +11,7 @@ import {
 import { updateRoomEntry } from "@/lib/room-library-storage";
 import { listRoomSnapshots, SnapshotRequestError } from "@/lib/room-snapshots";
 import { ROOM_REQUEST_TIMEOUT_MS } from "@/lib/room-request";
-import { teamFetch } from "@/lib/team/client";
+import { knowsTeam, teamFetch } from "@/lib/team/client";
 import type { RoomPass } from "@/lib/team/contract";
 import { passProblem, setRoomPass, TeamRoomPass } from "@/lib/team/room-pass";
 import { clearUnsent } from "@/lib/unsent-edits";
@@ -111,8 +111,9 @@ export function useRoomGate(
     const refuse = (team: string, reason: TeamRefusal) => {
       if (late()) return;
       // Access is gone, so what this browser kept of the note goes too. Someone
-      // who is only signed out gets their text back after signing in.
-      if (reason !== "signed-out") clearUnsent(roomId);
+      // who is only signed out gets their text back after signing in, and a
+      // member whose old link stopped when the room moved can still open it.
+      if (reason === "no-access" || (reason === "link" && !knowsTeam(team))) clearUnsent(roomId);
       setMeta(null);
       setAuthToken(null);
       setUnavailable(false);

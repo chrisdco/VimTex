@@ -57,10 +57,11 @@ export type RoomGateway = {
     roomId: string,
     teamId: string,
   ): Promise<{ ok: true; edit: string; view: string } | Refused>;
-  /** Back to an ordinary link room, with new links. */
+  /** Back to an ordinary link room, with new links. `edit` is the key it should get. */
   detach(
     roomId: string,
     teamId: string,
+    edit?: string,
   ): Promise<{ ok: true; edit: string } | Refused>;
   /** Refuses passes issued to the member up to `at` (the team's clock), and closes their
    *  sockets. False means the room could not be told and must be asked again. */

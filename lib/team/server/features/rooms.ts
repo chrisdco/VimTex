@@ -2,10 +2,12 @@ import {
   LINK_POLICIES,
   linksWider,
   PASS_TTL_MS,
+  NEW_EDIT_KEY,
   type LinkPolicy,
   type RoomPass,
   type TeamRoom,
 } from "../../contract.ts";
+import { ROOM_HEADERS } from "../../../collab-contract.ts";
 import { signPass } from "../../pass.ts";
 import { can, isRoomAccess, roomAccessFor, type RoomAccess } from "../../policy.ts";
 import { newId, TeamError, text, type Route } from "../http.ts";
@@ -306,9 +308,12 @@ const routes: Route[] = [
     method: "DELETE",
     path: ONE,
     can: "room.list",
-    async run({ ctx, params }, actor) {
+    async run({ ctx, params, request }, actor) {
       const row = managed(ctx, actor, params[0]!);
-      const { edit } = must(await ctx.rooms.detach(row.id, ctx.teamId));
+      // The browser keeps a key before it asks, or a lost answer would lock everyone out.
+      const asked = request.headers.get(ROOM_HEADERS.edit) ?? "";
+      const key = NEW_EDIT_KEY.test(asked) ? asked : undefined;
+      const { edit } = must(await ctx.rooms.detach(row.id, ctx.teamId, key));
       ctx.sql.transaction(() => {
         ctx.sql.run(`DELETE FROM rooms WHERE id = ?`, row.id);
         for (const table of ["room_grants", "room_opens", "pending_drops", "room_stats", "trash"]) {

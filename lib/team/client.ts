@@ -1,11 +1,10 @@
 import { TEAM_API, TEAM_HEADER, teamPath } from "@/lib/team/contract";
 
 export class TeamRequestError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
+  readonly status: number;
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -13,13 +12,18 @@ export class TeamRequestError extends Error {
 export async function teamFetch<T>(
   teamId: string | null,
   path = "",
-  init: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: object; signal?: AbortSignal } = {},
+  init: {
+    method?: "GET" | "POST" | "PATCH" | "DELETE";
+    body?: object;
+    headers?: Record<string, string>;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<T> {
   const res = await fetch(teamId ? teamPath(teamId, path) : TEAM_API, {
     method: init.method ?? "GET",
     credentials: "same-origin",
     signal: init.signal,
-    headers: { [TEAM_HEADER]: "1", ...(init.body ? { "content-type": "application/json" } : {}) },
+    headers: { [TEAM_HEADER]: "1", ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers },
     ...(init.body ? { body: JSON.stringify(init.body) } : {}),
   });
   const value = (await res.json().catch(() => null)) as
@@ -48,6 +52,11 @@ export function savedTeams(): SavedTeam[] {
   } catch {
     return [];
   }
+}
+
+/** Whether this browser has been in the team, so its person may come back as a member. */
+export function knowsTeam(id: string): boolean {
+  return savedTeams().some((team) => team.id === id);
 }
 
 function write(teams: SavedTeam[]): void {

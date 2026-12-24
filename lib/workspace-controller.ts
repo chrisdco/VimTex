@@ -11,6 +11,7 @@ import { clearUnsent, loadUnsent, saveUnsent } from "@/lib/unsent-edits";
 import { whyReaderRefused } from "@/lib/readers-full";
 import { fetchRoomMeta } from "@/lib/room-meta";
 import { isRoomChatMessage, type RoomChatMessage } from "@/lib/room-chat";
+import { knowsTeam, savedTeams } from "@/lib/team/client";
 import { PASS_HEADER, PASS_PARAM } from "@/lib/team/contract";
 import { passProblem, type TeamRoomPass } from "@/lib/team/room-pass";
 import type { CollabStatus, CollabUser, PeerInfo } from "@/lib/types";
@@ -20,6 +21,8 @@ export type WorkspaceCallbacks = {
   onCollabStatus: (status: CollabStatus) => void;
   onPeersChange: (peers: PeerInfo[]) => void;
 };
+
+const IMPORT_ORIGIN = "file-import";
 
 /** How long a peer's typing flag stays live after their last heartbeat. */
 export const TYPING_TIMEOUT_MS = 4000;
@@ -231,11 +234,35 @@ export class WorkspaceController {
     this.unsynced = true;
     this.unsentTimer ??= setTimeout(this.keepUnsent, UNSENT_SAVE_MS);
   };
+  /**
+   * A lost network can go unnoticed for half a minute, and typing then goes
+   * nowhere. The server echoes the caret after each edit, so silence since the
+   * last edit means it may not have arrived.
+   */
+  private unanswered(): boolean {
+    return this.lastLocalEditAt > 0 && this.provider.wsLastMessageReceived <= this.lastLocalEditAt;
+  }
+  private clearCopyLater(): void {
+    if (this.clearUnsentTimer) clearTimeout(this.clearUnsentTimer);
+    this.clearUnsentTimer = setTimeout(() => {
+      this.clearUnsentTimer = null;
+      if (this.unsynced || this.unanswered()) return;
+      this.hasCopy = false;
+      clearUnsent(this.roomId);
+    }, UNSENT_KEEP_MS);
+  }
   /** Copy edits the server doesn't have to this browser. */
   private readonly keepUnsent = () => {
     if (this.unsentTimer) clearTimeout(this.unsentTimer);
     this.unsentTimer = null;
-    if (this.readOnly || !this.unsynced || !this.mayKeepCopy) return;
+    if (this.readOnly || !this.mayKeepCopy) return;
+    if (!this.unsynced) {
+      if (this.unanswered() && saveUnsent(this.roomId, this.ydoc, true)) {
+        this.hasCopy = true;
+        this.clearCopyLater();
+      }
+      return;
+    }
     const failed = !saveUnsent(this.roomId, this.ydoc);
     if (!failed) this.hasCopy = true;
     if (failed === this.unsentSaveFailed) return;
@@ -250,13 +277,7 @@ export class WorkspaceController {
     if (this.hasCopy) {
       // Sent, but the server may not have written it down yet.
       saveUnsent(this.roomId, this.ydoc, true);
-      if (this.clearUnsentTimer) clearTimeout(this.clearUnsentTimer);
-      this.clearUnsentTimer = setTimeout(() => {
-        this.clearUnsentTimer = null;
-        if (this.unsynced) return;
-        this.hasCopy = false;
-        clearUnsent(this.roomId);
-      }, UNSENT_KEEP_MS);
+      this.clearCopyLater();
     }
     this.unsentSaveFailed = false;
     this.restoredUnsent = false;
@@ -280,7 +301,10 @@ export class WorkspaceController {
     if (this.destroyed) return;
     const accessChanged = event?.code === CLOSE_ACCESS_CHANGED;
     if (accessChanged && !this.pass) {
-      this.refuse("link", { closing: true });
+      // Which team is only known on the next visit, which then decides again.
+      const keepCopy = savedTeams().length > 0;
+      if (keepCopy && Date.now() - this.lastLocalEditAt < MAYBE_REFUSED_MS) this.unsynced = true;
+      this.refuse("link", { closing: true, keepCopy });
       return;
     }
     const maybeUnsent = accessChanged ? MAYBE_REFUSED_MS : MAYBE_UNSENT_MS;
@@ -383,7 +407,7 @@ export class WorkspaceController {
     // Without the AI's origin, undo after Accept would skip the AI's edit and
     // take back what the person typed before it.
     this.undoManager = new Y.UndoManager(this.ytext, {
-      trackedOrigins: new Set([null, AI_EDIT_ORIGIN]),
+      trackedOrigins: new Set([null, AI_EDIT_ORIGIN, IMPORT_ORIGIN]),
     });
 
     this.textObserve = () => {
@@ -522,8 +546,9 @@ export class WorkspaceController {
     if (this.destroyed || this.refused || this.provider.synced) return;
     if (denied) {
       // Without a team nobody took access away: the room may just be gone, and
-      // this copy may be all that is left of the text.
-      if (meta) this.refuse("link", { keepCopy: !meta.teamId });
+      // this copy may be all that is left of the text. A member of the team it
+      // moved to can still open it, and then the copy is sent.
+      if (meta) this.refuse("link", { keepCopy: !meta.teamId || knowsTeam(meta.teamId) });
       else this.linkCheckedAt = 0;
       return;
     }
@@ -711,6 +736,13 @@ export class WorkspaceController {
   replaceAll(content: string, origin: string): void {
     if (this.readOnly) return;
     this.transact((ytext) => applyTextDiff(ytext, content), origin);
+  }
+
+  /** Put a file's text in place of the note, as one step that undo takes back. */
+  importText(content: string): void {
+    this.undoManager.stopCapturing();
+    this.replaceAll(content, IMPORT_ORIGIN);
+    this.undoManager.stopCapturing();
   }
 
   /** Follow the note from now on, for an AI edit made from this text. */

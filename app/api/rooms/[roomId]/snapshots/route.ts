@@ -6,8 +6,8 @@ import { carrySketches } from "@/lib/sketch-carry";
 export const runtime = "nodejs";
 
 const require = createRequire(import.meta.url);
-const { getYDoc } = require("../../../../../scripts/y-ws/utils.js") as {
-  getYDoc: (name: string, gc?: boolean) => Y.Doc;
+const { loadYDoc } = require("../../../../../scripts/y-ws/utils.js") as {
+  loadYDoc: (name: string) => Promise<Y.Doc>;
 };
 const {
   listSnapshots,
@@ -164,14 +164,14 @@ export async function POST(req: Request, context: RouteContext) {
     try {
       if (text.length > 0) {
         snapDoc.getText("codemirror").insert(0, text);
-        carrySketches(getYDoc(roomId), snapDoc, text);
+        carrySketches(await loadYDoc(roomId), snapDoc, text);
       }
       update = Y.encodeStateAsUpdate(snapDoc);
     } finally {
       snapDoc.destroy();
     }
   } else {
-    const doc = getYDoc(roomId);
+    const doc = await loadYDoc(roomId);
     update = Y.encodeStateAsUpdate(doc);
   }
   let meta;

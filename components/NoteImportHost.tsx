@@ -65,11 +65,11 @@ export function NoteImportHost() {
           notify.error("That file has no importable note text.");
           return;
         }
-        workspace.replaceAll(prepared.content, "file-import");
+        workspace.importText(prepared.content);
         notify.success(
           prepared.convertedDollarMath
-            ? `Imported ${file.name} (converted $ math)`
-            : `Imported ${file.name}`,
+            ? `Imported ${file.name} (converted $ math). Undo brings the old text back.`
+            : `Imported ${file.name}. Undo brings the old text back.`,
         );
       }}
     />
