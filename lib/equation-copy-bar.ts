@@ -1,10 +1,12 @@
 /**
- * Hover / click copy bar on preview equations: TeX, SVG, PNG.
+ * Hover / click bar on preview equations: copy as TeX, SVG or PNG, or draw a
+ * graph. On a touch screen a tap brings it up for the graph alone.
  * Pill sits just above the glyphs with a small gap; an invisible hit-bridge
  * below keeps hover stable without covering the math.
  */
 
 import { copyEquationPng, copyEquationSvg } from "./equation-image.ts";
+import type { GraphViews } from "./graph-views.ts";
 import { notify } from "./toasts.tsx";
 
 async function copyText(text: string): Promise<boolean> {
@@ -41,13 +43,16 @@ function reportImageResult(
 }
 
 /** Attach preview equation copy UI. Returns a disposer. */
-export function attachEquationCopyBar(container: HTMLElement): () => void {
-  if (!window.matchMedia?.("(hover: hover)").matches) {
-    return () => {};
-  }
+export function attachEquationCopyBar(
+  container: HTMLElement,
+  graphs?: GraphViews,
+): () => void {
+  const hovers = window.matchMedia?.("(hover: hover)").matches ?? false;
+  if (!hovers && !graphs) return () => {};
 
   let bar: HTMLDivElement | null = null;
   let texBtn: HTMLButtonElement | null = null;
+  let graphBtn: HTMLButtonElement | null = null;
   let current: HTMLElement | null = null;
   let feedbackTimer: number | undefined;
   let hideTimer: number | undefined;
@@ -67,7 +72,7 @@ export function attachEquationCopyBar(container: HTMLElement): () => void {
     const wrap = document.createElement("div");
     wrap.className = "vt-copy-equation-bar";
     wrap.setAttribute("role", "toolbar");
-    wrap.setAttribute("aria-label", "Copy equation");
+    wrap.setAttribute("aria-label", "Equation");
 
     const tex = document.createElement("button");
     tex.type = "button";
@@ -97,7 +102,20 @@ export function attachEquationCopyBar(container: HTMLElement): () => void {
       void copyImage("png");
     });
 
-    wrap.append(tex, svg, png);
+    const graph = makeFmtButton("Graph", "Graph this equation");
+    graph.hidden = true;
+    graph.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!current || !graphs) return;
+      void graphs.toggle(current);
+      hideBar();
+    });
+    graphBtn = graph;
+
+    if (hovers) wrap.append(tex, svg, png);
+    else wrap.classList.add("vt-copy-equation-touch");
+    wrap.append(graph);
     wrap.addEventListener("pointerenter", cancelHide);
     wrap.addEventListener("pointerdown", cancelHide);
     wrap.addEventListener("pointerleave", (event) => {
@@ -179,15 +197,41 @@ export function attachEquationCopyBar(container: HTMLElement): () => void {
     toolbar.style.left = `${left}px`;
   };
 
+  /** The reader of functions loads with the first equation pointed at. */
+  const canGraph = async (wrapper: HTMLElement): Promise<boolean> => {
+    if (!graphs || !wrapper.classList.contains("katex-display-wrap")) return false;
+    if (graphs.isOpen(wrapper)) return true;
+    try {
+      const { readGraph } = await import("./graph.ts");
+      return readGraph(wrapper.getAttribute("data-tex") ?? "") !== null;
+    } catch {
+      return false;
+    }
+  };
+
   const showOn = (wrapper: HTMLElement) => {
     cancelHide();
+    if (current === wrapper) {
+      positionBar(wrapper);
+      return;
+    }
     current = wrapper;
-    positionBar(wrapper);
+    ensureBar();
+    graphBtn!.hidden = true;
+    if (hovers) positionBar(wrapper);
+    else bar!.style.display = "none";
+    void canGraph(wrapper).then((can) => {
+      if (!can || current !== wrapper || !graphBtn) return;
+      graphBtn.hidden = false;
+      graphBtn.setAttribute("aria-pressed", String(graphs!.isOpen(wrapper)));
+      positionBar(wrapper);
+    });
   };
 
   const wrapperFrom = (node: EventTarget | null): HTMLElement | null => {
     if (!(node instanceof Element)) return null;
     if (node.closest(".vt-copy-equation-bar")) return current;
+    if (node.closest(".vt-graph")) return null;
     const wrapper = node.closest<HTMLElement>(".vt-tex-src");
     if (!wrapper || !container.contains(wrapper)) return null;
     return wrapper;
@@ -210,12 +254,18 @@ export function attachEquationCopyBar(container: HTMLElement): () => void {
   };
 
   const onScroll = () => {
-    if (current) positionBar(current);
+    if (!hovers) hideBar();
+    else if (current) positionBar(current);
   };
 
   const onClick = (event: MouseEvent) => {
     if ((event.target as HTMLElement).closest?.(".vt-copy-equation-bar")) return;
     const wrapper = wrapperFrom(event.target);
+    if (!hovers) {
+      if (wrapper && wrapper !== current) showOn(wrapper);
+      else hideBar();
+      return;
+    }
     if (!wrapper) return;
     const tex = wrapper.getAttribute("data-tex") ?? "";
     if (!tex) return;
@@ -224,8 +274,10 @@ export function attachEquationCopyBar(container: HTMLElement): () => void {
     flashCopied();
   };
 
-  container.addEventListener("pointerover", onPointerOver);
-  container.addEventListener("pointerout", onPointerOut);
+  if (hovers) {
+    container.addEventListener("pointerover", onPointerOver);
+    container.addEventListener("pointerout", onPointerOut);
+  }
   container.addEventListener("scroll", onScroll, true);
   container.addEventListener("click", onClick);
 
@@ -239,6 +291,7 @@ export function attachEquationCopyBar(container: HTMLElement): () => void {
     bar?.remove();
     bar = null;
     texBtn = null;
+    graphBtn = null;
     current = null;
   };
 }
