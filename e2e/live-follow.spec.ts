@@ -119,8 +119,10 @@ test.describe("Follow, present and point (#81)", () => {
       await expect.poll(() => equationInView(bob, 40)).toBe(true);
       await expect.poll(() => scrollTop(bob, ".cm-scroller")).toBeGreaterThan(800);
 
-      // Ada scrolls only her preview, down and back up. Bob's panes both move.
-      await wheelOver(ada, ".latex-preview", 1_500);
+      // Her own preview went along. She scrolls only that, part of the way up
+      // and then to the top. Bob's panes both move.
+      await expect.poll(() => equationInView(ada, 40)).toBe(true);
+      await wheelOver(ada, ".latex-preview", -1_500);
       await expect.poll(() => equationInView(bob, 40)).toBe(false);
       await wheelOver(ada, ".latex-preview", -20_000);
       await expect.poll(() => equationInView(bob, 1)).toBe(true);
@@ -222,7 +224,8 @@ test.describe("Follow, present and point (#81)", () => {
       // Keyboard only, at one Bob cannot see: he gets a way to it.
       await ada.locator(".cm-content").click();
       await ada.keyboard.press("Shift+G");
-      await expect.poll(() => equationInView(ada, 40)).toBe(false);
+      await expect.poll(() => equationInView(ada, 40)).toBe(true);
+      expect(await equationInView(bob, 40)).toBe(false);
       await ada.keyboard.press("ControlOrMeta+k");
       const palette = ada.getByRole("dialog", { name: /command/i });
       await palette.getByRole("combobox").fill("point at an equation");

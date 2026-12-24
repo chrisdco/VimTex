@@ -174,11 +174,11 @@ export function findNextLatexBraceTarget(
  * current brace group (e.g. `\frac{}{}` → second arg → after closing `}`).
  */
 export function latexEnterJump(view: EditorView): boolean {
-  // "pending" too: the list is still open, and Enter would pick from it.
-  if (completionStatus(view.state) !== null) {
+  // Not completionStatus: that says "pending" while an open list is updated.
+  const picked = selectedCompletion(view.state)?.label;
+  if (picked) {
     // `\\in` and Enter means a new line, although `\\int` is on offer too.
     const name = commandBeforeCursor(view)?.name;
-    const picked = selectedCompletion(view.state)?.label;
     if (!name || !isWhole(name) || picked !== `\\${name}`) return false;
     closeCompletion(view);
   }
