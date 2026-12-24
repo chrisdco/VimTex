@@ -77,3 +77,18 @@ export function vimtexToMarkdownDollars(text: string): string {
 export function hasMarkdownDollarMath(text: string): boolean {
   return markdownDollarsToVimtex(text) !== text;
 }
+
+/**
+ * For text pasted into a note: `$…$` and `$$…$$` as chat apps and Markdown
+ * write them. Pandoc's rule keeps prices as they are: maths has no space just
+ * inside the dollars, and no digit right after the closing one.
+ */
+export function pastedDollarsToVimtex(text: string): string {
+  return text.replace(
+    /\\[\s\S]|\$\$([^$]+?)\$\$|\$(?![\s$])((?:\\.|[^$\\\n])*?(?:\\.|[^$\\\s]))\$(?![\d$])/g,
+    (whole, display?: string, inline?: string) => {
+      if (display?.trim()) return `\\[${display}\\]`;
+      return inline ? `\\(${inline}\\)` : whole;
+    },
+  );
+}
