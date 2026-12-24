@@ -3,7 +3,8 @@ import { WebsocketProvider } from "y-websocket";
 import { getCollabWsBase } from "@/lib/collab";
 import { cleanAwarenessUser } from "@/lib/awareness-user";
 import { embedRetryDelay } from "@/lib/embed-retry";
-import { applyTextDiff, mergeTextEdit } from "@/lib/merge-text-edit";
+import { AI_EDIT_ORIGIN, NoteTracker } from "@/lib/ai-live-edit";
+import { applyTextDiff } from "@/lib/merge-text-edit";
 import { whyReaderRefused } from "@/lib/readers-full";
 import { isRoomChatMessage, type RoomChatMessage } from "@/lib/room-chat";
 import type { CollabStatus, CollabUser, PeerInfo } from "@/lib/types";
@@ -229,7 +230,11 @@ export class WorkspaceController {
       },
     );
 
-    this.undoManager = new Y.UndoManager(this.ytext);
+    // Without the AI's origin, undo after Accept would skip the AI's edit and
+    // take back what the person typed before it.
+    this.undoManager = new Y.UndoManager(this.ytext, {
+      trackedOrigins: new Set([null, AI_EDIT_ORIGIN]),
+    });
 
     this.textObserve = () => {
       this.callbacks.onTextChange(this.ytext.toString());
@@ -424,17 +429,14 @@ export class WorkspaceController {
    * Make the buffer read `content` (syncs to all peers). Only the parts that
    * differ are touched, so peers keep their carets and unsynced typing.
    */
-  replaceAll(content: string, origin = "ai-edit"): void {
+  replaceAll(content: string, origin: string): void {
     if (this.readOnly) return;
     this.transact((ytext) => applyTextDiff(ytext, content), origin);
   }
 
-  /**
-   * Apply an AI edit that was made from `before`. Text typed since then, by
-   * anyone in the room, is kept.
-   */
-  applyAiEdit(after: string, before: string): void {
-    this.replaceAll(mergeTextEdit(before, after, this.getText()));
+  /** Follow the note from now on, for an AI edit made from this text. */
+  trackNote(): NoteTracker {
+    return new NoteTracker(this.ytext);
   }
 
   /** Apply a Version history checkpoint to the live note (syncs to peers). */

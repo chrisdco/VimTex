@@ -26,7 +26,9 @@ import {
   type AiEditOutcome,
   type PendingAiEdit,
 } from "@/lib/ai-review-store";
+import type { LiveAiEdit } from "@/lib/ai-live-edit";
 import { createRoomSnapshot } from "@/lib/room-snapshots";
+import type { WorkspaceController } from "@/lib/workspace-controller";
 import { useWorkspace } from "@/components/workspace/WorkspaceContext";
 
 type AiReviewContextValue = {
@@ -38,9 +40,16 @@ type AiReviewContextValue = {
   pending: PendingAiEdit | null;
   outcomes: Record<string, AiEditOutcome>;
   lastAuto: PendingAiEdit | null;
-  /** Propose an edit: confirm → pending; auto → apply + Undo toast. */
-  proposeDocumentEdit: (edit: PendingAiEdit) => void;
-  acceptPending: () => Promise<{ stale: boolean } | null>;
+  /**
+   * Propose an edit: confirm → pending; auto → apply + Undo toast.
+   * `live` has followed `note` since the AI was asked.
+   */
+  proposeDocumentEdit: (
+    note: WorkspaceController,
+    edit: PendingAiEdit,
+    live: LiveAiEdit,
+  ) => void;
+  acceptPending: () => void;
   rejectPending: () => void;
   undoLastAuto: () => void;
 };
@@ -55,7 +64,10 @@ export function AiReviewProvider({ children }: { children: ReactNode }) {
 
   const [prefs, setPrefs] = useState<AiReviewPrefs>(() => loadAiReviewPrefs());
 
+  // An answer can arrive after the room, or the right to edit it, has changed.
+  const workspaceRef = useRef(workspace);
   useEffect(() => {
+    workspaceRef.current = workspace;
     store.reset();
   }, [workspace, store]);
 
@@ -81,26 +93,44 @@ export function AiReviewProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const undoLastAuto = useCallback(() => {
-    const ws = workspace;
-    const edit = store.takeLastAuto();
-    if (!ws || !edit || ws.readOnly) return;
-    ws.applyAiEdit(edit.before, edit.after);
-    toast.success("AI edit undone");
+    if (!workspace || workspace.readOnly) return;
+    const result = store.takeBack(workspace);
+    if (result === "undone") {
+      toast.success("AI edit undone");
+    } else if (result) {
+      toast(
+        result === "partly"
+          ? "AI edit undone, except where the text was changed since."
+          : "Not undone: the text was changed since the AI edit.",
+        { duration: 5_000 },
+      );
+    }
   }, [workspace, store]);
 
   const proposeDocumentEdit = useCallback(
-    (edit: PendingAiEdit) => {
-      const ws = workspace;
-      if (!ws || ws.readOnly) return;
+    (note: WorkspaceController, edit: PendingAiEdit, live: LiveAiEdit) => {
+      if (note !== workspaceRef.current || note.readOnly) {
+        live.dispose();
+        return;
+      }
 
       if (prefs.applyMode === "auto") {
         // Auto-apply skips room snapshot (#89) — Undo toast is the recovery path.
-        ws.applyAiEdit(edit.after, edit.before);
-        store.commitAuto(edit);
+        const result = store.applyNow(note, edit, live);
+        if (result.status !== "applied") {
+          toast("The text was changed while the AI answered, so nothing was applied.", {
+            id: "ai-auto-apply",
+            duration: 5_000,
+          });
+          return;
+        }
+        const total = result.applied + result.leftOut;
         toast(
           (t) => (
             <span className="flex items-center gap-2 text-sm">
-              AI edit applied
+              {result.leftOut > 0
+                ? `Applied ${result.applied} of ${total} AI changes. The rest was edited meanwhile.`
+                : "AI edit applied"}
               <button
                 type="button"
                 className="vt-btn vt-btn--ghost text-xs"
@@ -118,48 +148,53 @@ export function AiReviewProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      store.setPending(edit);
+      store.setPending(edit, live);
     },
-    [workspace, prefs.applyMode, store, undoLastAuto],
+    [prefs.applyMode, store, undoLastAuto],
   );
 
-  const acceptPending = useCallback(async () => {
-    const ws = workspace;
+  const acceptPending = useCallback(() => {
     const pending = store.getPending();
-    if (!ws || !pending || ws.readOnly) return null;
+    if (!workspace || !pending || workspace.readOnly) return;
 
-    const stale = ws.getText() !== pending.before;
-    if (stale) {
-      toast(
-        "Note changed since the proposal. Newer edits are kept; check the result.",
-        { icon: "⚠️", duration: 5_000 },
+    // Applied before anything is awaited: a slow checkpoint must not leave
+    // time for the note to change again, or for a second click.
+    const result = store.accept(workspace);
+    if (!result) return;
+    if (result.status === "look-again") {
+      toast("The note changed just now. Look at the change again, then accept.", {
+        id: "ai-look-again",
+        duration: 4_000,
+      });
+      return;
+    }
+    if (result.status === "nothing-left") return;
+    if (result.leftOut > 0) {
+      const total = result.applied + result.leftOut;
+      toast(`Applied ${result.applied} of ${total} changes. The rest of the note stays as it is.`, {
+        duration: 5_000,
+      });
+    }
+
+    if (prefs.snapshotOnAccept) {
+      createRoomSnapshot(
+        workspace.roomId,
+        formatAiAcceptSnapshotLabel(pending.source, pending.createdAt),
+        result.before,
+      ).then(
+        () =>
+          toast.success("Checkpoint saved — restore via Version history", {
+            duration: 3_500,
+          }),
+        (err: unknown) =>
+          toast.error(
+            `Edit applied, but the checkpoint was not saved${
+              err instanceof Error && err.message ? `: ${err.message}` : "."
+            }`,
+            { duration: 5_000 },
+          ),
       );
     }
-
-    // Checkpoint the exact pre-apply buffer (client text) — never mutates live Yjs.
-    if (prefs.snapshotOnAccept) {
-      try {
-        await createRoomSnapshot(
-          ws.roomId,
-          formatAiAcceptSnapshotLabel(pending.source, pending.createdAt),
-          ws.getText(),
-        );
-        toast.success("Checkpoint saved — restore via Version history", {
-          duration: 3_500,
-        });
-      } catch (err) {
-        toast.error(
-          err instanceof Error
-            ? err.message
-            : "Checkpoint failed — applying edit anyway",
-          { duration: 5_000 },
-        );
-      }
-    }
-
-    ws.applyAiEdit(pending.after, pending.before);
-    store.commitAccepted(pending.messageId);
-    return { stale };
   }, [workspace, store, prefs.snapshotOnAccept]);
 
   const rejectPending = useCallback(() => {

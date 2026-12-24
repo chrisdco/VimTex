@@ -1,6 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import {
+  acceptLabel,
+  AiEditNotes,
+  hasReadyChange,
+  needsNewAnswer,
+} from "@/components/chat/AiEditNotes";
+import type { AiChange, ResolvedAiEdit } from "@/lib/ai-live-edit";
 import { diffLines, summarizeDiff } from "@/lib/text-diff";
 
 export type AiDiffProposalProps = {
@@ -8,6 +15,11 @@ export type AiDiffProposalProps = {
   after: string;
   onAccept: () => void;
   onReject: () => void;
+  /** Each part of the edit and whether it still fits the live note. */
+  changes?: readonly AiChange[];
+  changedBy?: ResolvedAiEdit["changedBy"];
+  onSkipChange?: (changeId: string, skip: boolean) => void;
+  onAskAgain?: () => void;
   disabled?: boolean;
   /** Start expanded (default true so the scrollable diff is visible). */
   defaultExpanded?: boolean;
@@ -18,12 +30,17 @@ export function AiDiffProposal({
   after,
   onAccept,
   onReject,
+  changes,
+  changedBy,
+  onSkipChange,
+  onAskAgain,
   disabled = false,
   defaultExpanded = true,
 }: AiDiffProposalProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const lines = useMemo(() => diffLines(before, after), [before, after]);
   const { added, removed } = useMemo(() => summarizeDiff(lines), [lines]);
+  const canAccept = hasReadyChange(changes);
   const previewLines = useMemo(
     () => lines.filter((l) => l.kind !== "same").slice(0, 8),
     [lines],
@@ -56,18 +73,34 @@ export function AiDiffProposal({
             disabled={disabled}
             onClick={onReject}
           >
-            Reject
+            {canAccept ? "Reject" : "Dismiss"}
           </button>
-          <button
-            type="button"
-            className="vt-btn text-xs"
-            disabled={disabled}
-            onClick={onAccept}
-          >
-            Accept
-          </button>
+          {canAccept ? (
+            <button
+              type="button"
+              className="vt-btn text-xs"
+              disabled={disabled}
+              onClick={onAccept}
+            >
+              {acceptLabel(changes)}
+            </button>
+          ) : onAskAgain && needsNewAnswer(changes) ? (
+            <button
+              type="button"
+              className="vt-btn text-xs"
+              disabled={disabled}
+              onClick={onAskAgain}
+            >
+              Ask again
+            </button>
+          ) : null}
         </div>
       </div>
+      <AiEditNotes
+        changes={changes}
+        changedBy={changedBy}
+        onSkipChange={onSkipChange}
+      />
 
       {!expanded && previewLines.length > 0 ? (
         <pre
@@ -85,7 +118,7 @@ export function AiDiffProposal({
         </pre>
       ) : null}
 
-      {expanded ? (
+      {expanded && canAccept ? (
         <pre className="vt-ai-diff__body" aria-label="Diff preview">
           {lines.map((line, i) => (
             <DiffLineRow key={i} line={line} />
