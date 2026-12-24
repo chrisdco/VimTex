@@ -179,6 +179,8 @@ export class WorkspaceController {
   unsentSaveFailed = false;
   /** Text from an earlier visit was put back and has not been sent yet. */
   restoredUnsent = false;
+  /** This browser holds a copy, so it has to be cleared once sent. */
+  private hasCopy = false;
   private readonly onDocUpdate = (
     _update: Uint8Array,
     _origin: unknown,
@@ -197,6 +199,7 @@ export class WorkspaceController {
     this.unsentTimer = null;
     if (this.readOnly || !this.unsynced) return;
     const failed = !saveUnsent(this.roomId, this.ydoc);
+    if (!failed) this.hasCopy = true;
     if (failed === this.unsentSaveFailed) return;
     this.unsentSaveFailed = failed;
     this.notifyConnection();
@@ -205,13 +208,15 @@ export class WorkspaceController {
     if (!synced) return;
     if (this.unsentTimer) clearTimeout(this.unsentTimer);
     this.unsentTimer = null;
-    if (this.unsynced || this.restoredUnsent) {
+    if (this.hasCopy) {
       // Sent, but the server may not have written it down yet.
       saveUnsent(this.roomId, this.ydoc, true);
       if (this.clearUnsentTimer) clearTimeout(this.clearUnsentTimer);
       this.clearUnsentTimer = setTimeout(() => {
         this.clearUnsentTimer = null;
-        if (!this.unsynced) clearUnsent(this.roomId);
+        if (this.unsynced) return;
+        this.hasCopy = false;
+        clearUnsent(this.roomId);
       }, UNSENT_KEEP_MS);
     }
     this.unsentSaveFailed = false;
@@ -231,6 +236,8 @@ export class WorkspaceController {
       this.keepUnsent();
       return;
     }
+    // Leaving the room on purpose sends what is left before it closes.
+    if (this.destroyed) return;
     if (Date.now() - this.lastLocalEditAt < MAYBE_UNSENT_MS) {
       this.unsynced = true;
       this.keepUnsent();
@@ -293,6 +300,7 @@ export class WorkspaceController {
       const kept = loadUnsent(roomId);
       if (kept) {
         Y.applyUpdate(this.ydoc, kept.update, "unsent");
+        this.hasCopy = true;
         this.restoredUnsent = !kept.sent;
       }
     }

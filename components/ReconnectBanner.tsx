@@ -92,7 +92,7 @@ export function ReconnectBanner({
     online && readersFull
       ? "This room is full of readers. It opens here when a place is free."
       : workspace?.tooLargeToSync
-        ? "This note is too large to save. New edits stay only in this tab: export or copy them."
+        ? "This note is too large to save. New edits stay only in this browser: export or copy them."
         : workspace?.readOnly
           ? `${what} New changes will show here when it's back.`
           : saveFailed

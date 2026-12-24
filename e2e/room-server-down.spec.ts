@@ -77,3 +77,18 @@ test.describe("When the room server is away", () => {
     await expect(banner(page)).toContainText("kept in this browser", { timeout: 20_000 });
   });
 });
+
+test("switching notes right after typing leaves no unsent copy behind", async ({ page }) => {
+  await prepareApp(page, { variant: "forge", editorMode: "standard" });
+  await page.goto("/");
+  await waitConnected(page);
+  await page.locator(".cm-content").click();
+  await page.keyboard.type("sent as normal");
+  const first = page.url();
+  await page.getByRole("button", { name: /new (tab|sheet)/i }).first().click();
+  await expect.poll(() => page.url()).not.toBe(first);
+  await waitConnected(page);
+  expect(await page.evaluate(() => Object.keys(localStorage).join())).not.toContain(
+    "vimtex:unsent:",
+  );
+});
