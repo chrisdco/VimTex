@@ -1,6 +1,6 @@
 import { exportAsMd, exportAsPdf, exportAsTex } from "./export";
 import { copyVimtexSourceToClipboard } from "./copy-note";
-import { openNoteImport, openRoomsPage, runLiveAction } from "./ui-events";
+import { openNoteImport, openRecall, openRoomsPage, runLiveAction } from "./ui-events";
 import { toggleCheckSteps } from "./check-steps/prefs.ts";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
 import type { EditorMode } from "./editor-mode";
@@ -254,6 +254,15 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
       run: () => onTogglePreview(),
     });
   }
+  list.push({
+    id: "test-yourself",
+    label: "Test yourself",
+    keywords: "test yourself recall practice quiz questions flashcards revise study",
+    hint: "Note",
+    group: "Note",
+    icon: "help-circle",
+    run: () => openRecall(note),
+  });
   list.push({
     id: "toggle-check-steps",
     label: "Check steps: turn on or off",

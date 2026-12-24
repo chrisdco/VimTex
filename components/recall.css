@@ -1,0 +1,198 @@
+/* "Test yourself": one question at a time, from the open note. */
+.vt-recall {
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+.vt-recall__panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  max-height: min(100%, 640px);
+  border-radius: var(--radius-lg);
+  color: var(--body);
+}
+.vt-recall__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 0 24px;
+  font-size: 13px;
+}
+.vt-recall__top h2 {
+  margin: 0 auto 0 0;
+  color: var(--body-mid);
+  font-size: 13px;
+  font-weight: 500;
+}
+.vt-recall__left {
+  color: var(--body-mid);
+  font-variant-numeric: tabular-nums;
+}
+.vt-recall__close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--body-mid);
+  cursor: pointer;
+}
+.vt-recall__close:hover {
+  color: var(--ink);
+}
+.vt-recall__body {
+  flex: 1;
+  min-height: 220px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px 24px;
+}
+.vt-recall__body [tabindex="-1"]:focus {
+  outline: none;
+}
+.vt-recall__section,
+.vt-recall__ask {
+  margin: 0;
+  color: var(--body-mid);
+  font-size: 13px;
+  line-height: 20px;
+}
+.vt-recall__section {
+  overflow-wrap: anywhere;
+}
+.vt-recall__ask {
+  color: var(--body);
+}
+.vt-recall__prompt {
+  margin-top: 8px;
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.vt-recall__answer {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--hairline-strong);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.65;
+  animation: vt-fade-in var(--duration-med) var(--ease-out);
+}
+.vt-recall__maths {
+  overflow-wrap: anywhere;
+}
+/* Not the copy-on-click equations of the preview. */
+.vt-recall__maths .vt-tex-src,
+.vt-recall__maths .vt-tex-src:hover {
+  outline: none;
+  background: none;
+  box-shadow: none;
+  cursor: inherit;
+}
+.vt-recall__maths p {
+  margin: 0 0 0.6em;
+}
+.vt-recall__maths > :last-child {
+  margin-bottom: 0;
+}
+.vt-recall__maths .katex {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.vt-recall__maths .katex-display {
+  margin: 0.6em 0;
+  padding: 2px 0;
+  overflow: auto hidden;
+}
+.vt-recall__prompt .katex-display {
+  font-size: 18px;
+}
+.vt-recall__actions {
+  display: flex;
+  gap: 8px;
+  padding: 12px 24px 20px;
+}
+.vt-recall__actions .vt-btn {
+  flex: 1;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.vt-recall__actions kbd {
+  color: var(--body-mid);
+  font: 12px/1 var(--font-geist-mono), ui-monospace, monospace;
+}
+.vt-recall__score {
+  margin: 0;
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1.45;
+}
+.vt-recall__hint {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.vt-recall__list {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.vt-recall__list li {
+  border-top: 1px solid var(--hairline);
+}
+.vt-recall__list button {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.vt-recall__list .vt-recall__maths {
+  flex: 1;
+  min-width: 0;
+}
+.vt-recall__list .katex-display {
+  margin: 0;
+}
+.vt-recall__list .katex-display > .katex {
+  text-align: left;
+}
+.vt-recall__go {
+  flex: none;
+  color: var(--body-mid);
+  font-size: 13px;
+}
+.vt-recall__list button:hover .vt-recall__go {
+  color: var(--ink);
+}
+.vt-recall__list button:focus-visible,
+.vt-recall__close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .vt-recall__close {
+    width: 44px;
+    height: 44px;
+  }
+  .vt-recall__actions kbd {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt-recall__answer {
+    animation: none;
+  }
+}
