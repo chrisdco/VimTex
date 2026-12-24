@@ -190,7 +190,7 @@ export function StudioMenu({
             <MenuTemplateIcon />
             <span className="vt-header-menu__label">Templates…</span>
           </span>
-          <span className="vt-header-menu__hint">Choose a template</span>
+          <span className="vt-header-menu__hint">Ready-made</span>
         </button>
         <div className="vt-header-menu__divider" role="separator" />
         {!compactTransfer ? (

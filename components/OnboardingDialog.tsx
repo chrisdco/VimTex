@@ -11,14 +11,14 @@ type OnboardingDialogProps = {
 };
 
 const EDIT_HINT: Record<EditorMode, string> = {
-  vim: "Type in the editor. Esc then i for Insert mode.",
-  standard: "Type in the editor. Switch to Vim in Preferences any time.",
+  vim: "The keys are Vim's: press i to write, Esc to stop. For ordinary keys, pick Standard in Preferences.",
+  standard: "Just type. Maths goes in too: $x^2$, or \\frac{1}{2} on its own line. Vim keys are in Preferences.",
 };
 
 const STEPS = [
-  { title: "Preview", body: "Split shows live KaTeX; Live renders inline." },
-  { title: "Share", body: "Copy the room link so peers join the same buffer." },
-  { title: "@vimothy", body: "Open Chat and mention @vimothy to edit the note." },
+  { title: "Preview", body: "Split shows the finished page beside your text. Live shows it as you write." },
+  { title: "Share", body: "Send the room link and friends can write in this note with you." },
+  { title: "@vimothy", body: "The AI helper. Open Chat and ask @vimothy to change the note." },
 ];
 
 /** The four first-visit tips — shared by this dialog and the first-join name step. */
@@ -84,7 +84,7 @@ export function OnboardingDialog({
           Welcome to VimTex
         </p>
         <p className="mt-2 text-sm leading-5 text-body">
-          Ephemeral Vim + LaTeX scratchpad. Thirty seconds to start:
+          A shared page for writing maths notes live.
         </p>
         <OnboardingSteps editorMode={editorMode} />
         <div className="mt-5">

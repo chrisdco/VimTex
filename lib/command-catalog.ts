@@ -268,8 +268,8 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
   });
   list.push({
     id: "graph-equation",
-    label: "Graph the equation at the caret",
-    keywords: "graph plot curve function draw equation keyboard",
+    label: "Graph the equation at the cursor",
+    keywords: "graph caret plot curve function draw equation keyboard",
     hint: "Preview",
     group: "Note",
     icon: "eye",
