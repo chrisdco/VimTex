@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { CheckSteps, CheckStepsButton } from "@/components/CheckSteps";
 import { AddSketchButton } from "@/components/sketch/SketchHost";
 import { RecallButton } from "@/components/RecallHost";
+import { PlayStepsButton } from "@/components/PlaySteps";
 import { SidePanelHeader } from "@/components/SidePanelHeader";
 import { attachEquationCopyBar } from "@/lib/equation-copy-bar";
 import { graphViews, sameEquation, type GraphViews } from "@/lib/graph-views";
@@ -208,6 +209,7 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
           <>
             <AddSketchButton />
             <RecallButton note={note} />
+            <PlayStepsButton note={note} />
             <CheckStepsButton />
           </>
         }

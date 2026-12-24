@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { PlaySteps } from "@/components/PlaySteps";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { PaneResizeHandle } from "@/components/PaneResizeHandle";
 import { ReconnectBanner } from "@/components/ReconnectBanner";
@@ -944,6 +945,7 @@ export function StudioShell({
         onClose={() => setCheatsheetOpen(false)}
         onOpenOnboarding={() => setOnboardingOpen(true)}
       />
+      <PlaySteps note={note} />
       <StudioCommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
