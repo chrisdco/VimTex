@@ -1,6 +1,7 @@
 import { PLAIN_WORDS, splitRows } from "../check-steps/rows.ts";
 import { parseNote } from "../render-note.ts";
 import { withSharedMacros } from "../shared-macros.ts";
+import { follows, LINK_WORDS } from "./follows.ts";
 
 /** Finds the derivations in a note that can be played one line at a time. */
 
@@ -104,17 +105,15 @@ function caption(parts: CaptionPart[], words = ""): CaptionPart[] {
   return out.filter((p) => p.text);
 }
 
-const letters = (tex: string) =>
-  new Set(tex.replace(/\\(?:begin|end)\{[^}]*\}|\\[a-zA-Z]+/g, " ").match(/[a-zA-Z]/g) ?? []);
-
 /** Does this equation carry on from the one above, given the words between? */
 function carriesOn(gap: string, above: string, tex: string): boolean {
-  if (PLAIN_WORDS.test(gap)) return true;
+  if (PLAIN_WORDS.test(gap)) return LINK_WORDS.test(gap) || follows(above, tex);
   if (/^\s*#/m.test(gap) || gap.trim().length > MAX_CAPTION) return false;
   if (/^(?:\\begin\{\w+\*?\})?[\s&]*=/.test(tex.trim())) return true;
   if (/\n\s*\n/.test(gap.trim() ? gap : "")) return false;
-  const old = letters(above);
-  return [...letters(tex)].some((l) => old.has(l));
+  // "Substituting for a gives", but not "Momentum is what we get to next".
+  const [first = "", ...rest] = gap.match(/[a-z]+/gi) ?? [];
+  return LINK_WORDS.test(first) || LINK_WORDS.test(rest.pop() ?? "") || follows(above, tex);
 }
 
 export function findDerivations(note: string): Derivation[] {
@@ -125,9 +124,12 @@ export function findDerivations(note: string): Derivation[] {
   let above = "";
   let gap: CaptionPart[] = [];
   let display = -1;
+  // A block of separate formulas has rows, but none that follows another.
+  let linked = false;
   const close = () => {
-    if (steps.length > 1) found.push({ steps, key });
+    if (steps.length > 1 && linked) found.push({ steps, key });
     steps = [];
+    linked = false;
     key = "";
   };
   for (const seg of parseNote(note)) {
@@ -137,10 +139,15 @@ export function findDerivations(note: string): Derivation[] {
     }
     display += 1;
     const between = plain(gap);
-    if (steps.length && !carriesOn(between, above, seg.content)) close();
+    const rows = splitRows(seg.content);
+    if (steps.length) {
+      const first = rows.map((raw) => withSharedMacros(readStep(raw).tex)).find(Boolean) ?? "";
+      if (carriesOn(between, above, first)) linked = true;
+      else close();
+    }
     let waiting = steps.length ? gap : lead(gap);
     key += `${steps.length ? between.trim() : ""}\u0000${seg.content.trim()}\u0000`;
-    splitRows(seg.content).forEach((raw, row) => {
+    rows.forEach((raw, row) => {
       const { tex: written, words } = readStep(raw);
       // Written out, so that marking what is new can't split a macro from its argument.
       const tex = withSharedMacros(written);
@@ -149,10 +156,12 @@ export function findDerivations(note: string): Derivation[] {
         if (words) waiting = [...waiting, { text: ` ${words} `, math: false }];
         return;
       }
+      if (row > 0 && steps.length) linked ||= LINK_WORDS.test(words) || follows(above, tex);
+      // "= b" under "y = a" still speaks of y.
+      above = /^=/.test(tex) ? `${above.split("=")[0]} ${tex}` : tex;
       steps.push({ tex, caption: caption(waiting, words), display, row });
       waiting = [];
     });
-    above = seg.content;
     gap = [];
   }
   close();

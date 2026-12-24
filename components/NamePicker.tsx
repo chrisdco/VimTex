@@ -81,13 +81,13 @@ export function NamePicker({
               Welcome to VimTex
             </p>
             <p className="mt-2 text-sm leading-5 text-body">
-              Ephemeral Vim + LaTeX scratchpad. Thirty seconds to start.
+              A shared page for writing maths notes live.
             </p>
             <p id={nameLabelId} className="mt-5 text-sm font-medium text-ink">
               Your name
             </p>
             <p className="text-sm leading-5 text-body">
-              Shown on your cursor for collaborators.
+              Other people in the room see it by your cursor.
             </p>
           </>
         ) : (
@@ -96,7 +96,7 @@ export function NamePicker({
               Display name
             </p>
             <p className="mt-2 text-sm leading-5 text-body">
-              Shown on your cursor for collaborators.
+              Other people in the room see it by your cursor.
             </p>
           </>
         )}

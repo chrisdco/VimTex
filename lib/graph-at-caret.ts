@@ -38,7 +38,7 @@ export async function graphAtCaret(openPreview: () => void): Promise<void> {
   const text = textOf(view);
   const math = findMathAtCursor(text, view.state.selection.main.head);
   if (math?.type !== "math") {
-    return say("Put the caret in an equation first.");
+    return say("Put the cursor in an equation first.");
   }
   const { readGraph } = await import("./graph");
   if (!math.display || !readGraph(withSharedMacros(math.content))) {

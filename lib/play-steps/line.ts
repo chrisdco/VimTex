@@ -5,6 +5,10 @@ export type Unit = string;
 
 const OPEN: Record<string, string> = { "(": ")", "[": "]" };
 
+/** Commands that dress up what is in their braces. */
+const DRESS = String.raw`\\(?:over(?:line|brace|rightarrow|leftarrow)|under(?:line|brace)|wide(?:hat|tilde)|bar|hat|vec|tilde|check|breve|acute|grave|d{0,3}dot|boxed|bm|boldsymbol|pmb|math(?:bf|it|rm|sf|bb|cal|scr|frak|tt|ring))`;
+const TAKES_ONE = new RegExp(String.raw`^(?:${DRESS}|\\(?:sqrt|text\w*|math\w+|operatorname|mbox|b?x?cancel))$`);
+
 /** Splits TeX into whole pieces. Null when it does not balance. */
 export function splitUnits(tex: string): Unit[] | null {
   let at = 0;
@@ -41,7 +45,7 @@ export function splitUnits(tex: string): Unit[] | null {
     if (command) {
       at += command.length;
       const takes = /^\\[dt]?(?:frac|binom)$/.test(command) ? 2
-        : /^\\(?:sqrt|text\w*|math\w+|operatorname|overline|underline|bar|hat|vec|tilde|d?dot|boxed|mbox|cancel)$/.test(command) ? 1 : 0;
+        : TAKES_ONE.test(command) ? 1 : 0;
       blank();
       if (command === "\\sqrt" && tex[at] === "[") {
         const end = tex.indexOf("]", at);
@@ -105,6 +109,42 @@ function sidesOf(units: Unit[]): Unit[][] {
   return sides;
 }
 
+type Marked = { tex: string; shared: number; changed: number };
+const dressed = (u: Unit) => new RegExp(String.raw`^(${DRESS})\s*\{([\s\S]*)\}((?:[_^'][\s\S]*)?)$`).exec(u);
+
+/** `\overline{x+1}` to `\overline{x+2}`: only the 2 is new. */
+function markInside(before: Unit, now: Unit): Marked | null {
+  const [a, b] = [dressed(before), dressed(now)];
+  if (!a || !b || a[1] !== b[1] || !same(a[3]!, b[3]!)) return null;
+  const [old, next] = [splitUnits(a[2]!), splitUnits(b[2]!)];
+  if (!old || !next) return null;
+  const inner = markSide(old, next);
+  return inner.shared ? { ...inner, tex: `${b[1]}{${inner.tex}}${b[3]}` } : null;
+}
+
+function markSide(from: Unit[], side: Unit[]): Marked {
+  let head = 0;
+  while (head < side.length && head < from.length && same(side[head]!, from[head]!)) head += 1;
+  let tail = 0;
+  while (
+    tail < Math.min(side.length, from.length) - head &&
+    same(side[side.length - 1 - tail]!, from[from.length - 1 - tail]!)
+  ) tail += 1;
+  const end = side.length - tail;
+  const middle = side.slice(head, end);
+  const inner = middle.length === 1 && from.length === side.length ? markInside(from[head]!, middle[0]!) : null;
+  const tex = [
+    ...side.slice(0, head),
+    ...(middle.length ? [inner?.tex ?? `\\textcolor{${MARK_COLOR}}{${middle.join(" ")}}`] : []),
+    ...side.slice(end),
+  ].join(" ");
+  return {
+    tex,
+    shared: [...side.slice(0, head), ...side.slice(end)].filter(isOperand).length + (inner?.shared ?? 0),
+    changed: inner?.changed ?? middle.filter(isOperand).length,
+  };
+}
+
 /** The line with its new part marked, or null when that cannot be told. */
 export function markChange(before: string, now: string): string | null {
   if (REACHES_OUT.test(before + now)) return null;
@@ -118,22 +158,10 @@ export function markChange(before: string, now: string): string | null {
     if (!side.length) return "";
     // "= b" under "y = a" rewrites the right side.
     const from = next.length === 2 && old.length === 2 ? old[i]! : old[old.length - 1]!;
-    let head = 0;
-    while (head < side.length && head < from.length && same(side[head]!, from[head]!)) head += 1;
-    let tail = 0;
-    while (
-      tail < Math.min(side.length, from.length) - head &&
-      same(side[side.length - 1 - tail]!, from[from.length - 1 - tail]!)
-    ) tail += 1;
-    const end = side.length - tail;
-    const middle = side.slice(head, end);
-    shared += side.length - middle.length ? [...side.slice(0, head), ...side.slice(end)].filter(isOperand).length : 0;
-    changed += middle.filter(isOperand).length;
-    return [
-      ...side.slice(0, head),
-      ...(middle.length ? [`\\textcolor{${MARK_COLOR}}{${middle.join(" ")}}`] : []),
-      ...side.slice(end),
-    ].join(" ");
+    const marked = markSide(from, side);
+    shared += marked.shared;
+    changed += marked.changed;
+    return marked.tex;
   });
   // Nothing kept means a new line, not a changed one.
   if (!shared || !changed) return null;
