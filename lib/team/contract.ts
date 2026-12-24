@@ -133,3 +133,6 @@ export const TEAMS_CLOSED = "New teams are switched off on this server.";
 /** Else someone who may only edit could let the room expire, past the team's trash. */
 export const TEAM_KEEPS_SETTINGS =
   "This room belongs to a team, so its password and expiry can't be changed here.";
+
+/** An edit key made in the browser: 24 random bytes as base64url, like the servers make. */
+export const NEW_EDIT_KEY = /^[A-Za-z0-9_-]{32}$/;

@@ -12,6 +12,7 @@ import {
   type TeamRoom,
 } from "@/lib/team/contract";
 import { roomAccessFor, type RoomAccess } from "@/lib/team/policy";
+import { takeRoomOut } from "@/lib/team/take-out";
 import { ACCESS_WORDS, LINK_WORDS, ROLE_WORDS } from "@/lib/team/words";
 import { MoveToTrash } from "./sections/Trash";
 import { ConfirmButton, CopyOnce, ErrorLine, Field, StatusLine, useAction, useLoad } from "./ui";
@@ -276,11 +277,11 @@ export function RoomPanel({
         <MoveToTrash teamId={team.id} room={room} onDone={onTrashed} />
         <ConfirmButton
           outlined
-          question="Take this room out? Everyone in it is disconnected, and you get the only link to it."
+          question="Take this room out? Everyone in it is disconnected, and only you get a link to it."
           confirm="Take out"
           onConfirm={() =>
             void run(async () => {
-              const { edit } = await teamFetch<{ edit: string }>(team.id, path, { method: "DELETE" });
+              const edit = await takeRoomOut(team.id, room);
               onRemoved(room.title, linkUrl({ edit }));
             })
           }

@@ -95,7 +95,7 @@ export default function RoomsSection({ team }: SectionProps) {
           <CopyOnce
             label={`Edit link for “${takenOut.title}”`}
             value={takenOut.url}
-            note="The room left the team and its old links have stopped. Save this link: it is shown only once, and it is the only way in."
+            note="The room left the team and its old links have stopped. Save this link: it is the only way in. This browser also keeps it in Your rooms."
           />
           <div className="vt-team-actions">
             <a href={takenOut.url} className="vt-team-btn">

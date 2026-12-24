@@ -1141,7 +1141,7 @@ export class RoomObject extends DurableObject<Env> {
       return reply({ ok: true });
     }
     // Both of these end every link that exists now.
-    const edit = createEditSecret();
+    const edit = (body.op === "detach" && body.edit) || createEditSecret();
     const linkEpoch = meta.linkEpoch + 1;
     upsertMeta(sql, {
       editSecretHash: hashEditSecret(edit),

@@ -54,10 +54,10 @@ async function stop() {
 }
 
 let cookie = "";
-async function api(method, url, body) {
+async function api(method, url, body, more = {}) {
   const res = await fetch(`${BASE}/api/${url}`, {
     method,
-    headers: { "x-vimtex-team": "1", origin: ORIGIN, "content-type": "application/json", cookie },
+    headers: { "x-vimtex-team": "1", origin: ORIGIN, "content-type": "application/json", cookie, ...more },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const set = res.headers.get("set-cookie");
@@ -157,6 +157,24 @@ async function drawings(at, room) {
   for (const { provider } of [me, bo, again]) provider.destroy();
 }
 
+/** Out of the team with a key made in the browser, and back in with it. */
+async function outAndBack(at, room) {
+  const key = "k".repeat(32);
+  const { edit } = await api("DELETE", `${at}/rooms/${room.id}`, undefined, { "x-vimtex-edit": key });
+  assert.equal(edit, key, "the room took the key it was given");
+  const old = connect(room.id, { edit: room.edit });
+  const person = connect(room.id, { edit });
+  await person.synced;
+  assert.equal(person.text.toString(), "private text 2", "the text came along");
+  assert.equal(old.doc.store.clients.size, 0, "the old link stopped");
+  person.text.insert(0, "more ");
+  await sleep(300);
+  assert.equal((await api("POST", `${at}/rooms`, { roomId: room.id, title: "Back", edit })).status, 201);
+  const { rooms } = await api("GET", `${at}/export/rooms`);
+  assert.equal(rooms.find((r) => r.id === room.id).text, "more private text 2");
+  for (const { provider } of [old, person]) provider.destroy();
+}
+
 async function run() {
   await start();
   const team = await api("POST", "teams", { name: "Lab", myName: "Ada" });
@@ -195,6 +213,7 @@ async function run() {
   await until(async () => (await api("GET", `${at}/usage`)).limits.find((l) => l.key === "storage").used > 0, "an alarm measures rooms");
 
   await drawings(at, rooms[1]);
+  await outAndBack(at, rooms[2]);
 
   assert.equal((await api("POST", `${at}/deletion`, { name: "Lab" })).status, 201);
   for (const { person } of [...rooms, { person: member }]) person.provider.destroy();

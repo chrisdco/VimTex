@@ -159,7 +159,7 @@ function roomGateway(env: Env): RoomGateway {
     attach: (roomId, opts) => send(roomId, { op: "attach", ...opts }),
     setLinkPolicy: (roomId, teamId, linkPolicy) => send(roomId, { op: "policy", teamId, linkPolicy }),
     newLinks: (roomId, teamId) => send(roomId, { op: "links", teamId }),
-    detach: (roomId, teamId) => send(roomId, { op: "detach", teamId }),
+    detach: (roomId, teamId, edit) => send(roomId, { op: "detach", teamId, edit }),
     dropMember: async (roomId, teamId, memberId, at) => {
       const result = await send(roomId, { op: "drop", teamId, memberId, at });
       // Gone or moved on: there is nothing of this team left to close.

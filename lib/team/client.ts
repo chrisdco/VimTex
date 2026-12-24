@@ -12,13 +12,18 @@ export class TeamRequestError extends Error {
 export async function teamFetch<T>(
   teamId: string | null,
   path = "",
-  init: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: object; signal?: AbortSignal } = {},
+  init: {
+    method?: "GET" | "POST" | "PATCH" | "DELETE";
+    body?: object;
+    headers?: Record<string, string>;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<T> {
   const res = await fetch(teamId ? teamPath(teamId, path) : TEAM_API, {
     method: init.method ?? "GET",
     credentials: "same-origin",
     signal: init.signal,
-    headers: { [TEAM_HEADER]: "1", ...(init.body ? { "content-type": "application/json" } : {}) },
+    headers: { [TEAM_HEADER]: "1", ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers },
     ...(init.body ? { body: JSON.stringify(init.body) } : {}),
   });
   const value = (await res.json().catch(() => null)) as
