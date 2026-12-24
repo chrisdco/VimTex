@@ -149,16 +149,12 @@ export function strokeHit(stroke: Stroke, x: number, y: number, reach: number) {
   return false;
 }
 
-/** SVG path data: curves through the middles, so a thinned line stays smooth. */
+/** SVG path data. Straight between points: curves would round off corners. */
 export function strokePath(p: readonly number[]): string {
   let d = `M${p[0]} ${p[1]}`;
   if (p.length === 2) return `${d}h0`;
-  for (let i = 2; i + 3 < p.length; i += 2) {
-    const mx = (p[i]! + p[i + 2]!) / 2;
-    const my = (p[i + 1]! + p[i + 3]!) / 2;
-    d += `Q${p[i]} ${p[i + 1]} ${mx} ${my}`;
-  }
-  return `${d}L${p.at(-2)} ${p.at(-1)}`;
+  for (let i = 2; i < p.length; i += 2) d += `L${p[i]} ${p[i + 1]}`;
+  return d;
 }
 
 /** Built only from checked numbers and our own colours. */
