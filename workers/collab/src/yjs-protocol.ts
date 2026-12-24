@@ -1,8 +1,11 @@
 import * as Y from "yjs";
+import { SKETCH_MAP, carrySketches } from "../../../lib/sketch-carry.ts";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
+
+import { MAX_SNAPSHOT_BYTES } from "./constants.ts";
 
 export const MESSAGE_SYNC = 0;
 export const MESSAGE_AWARENESS = 1;
@@ -61,6 +64,61 @@ export function applyStoredState(doc: Y.Doc, stored: Uint8Array | null): void {
 
 export function encodeDoc(doc: Y.Doc): Uint8Array {
   return Y.encodeStateAsUpdate(doc);
+}
+
+/** Put a saved version back: its text, and the drawings it kept. */
+export function restoreVersion(doc: Y.Doc, update: Uint8Array): string {
+  const saved = new Y.Doc();
+  try {
+    Y.applyUpdate(saved, update);
+    const text = saved.getText("codemirror").toString();
+    doc.transact(() => {
+      restoreCodemirror(doc, text);
+      carrySketches(saved, doc, text);
+    }, "snapshot-restore");
+    return text;
+  } finally {
+    saved.destroy();
+  }
+}
+
+/** The text as a version, with its drawings from `source` when they fit. */
+export function encodeVersion(text: string, source: Y.Doc): Uint8Array {
+  const doc = new Y.Doc();
+  try {
+    if (text.length > 0) doc.getText("codemirror").insert(0, text);
+    const plain = Y.encodeStateAsUpdate(doc);
+    carrySketches(source, doc, text);
+    const full = Y.encodeStateAsUpdate(doc);
+    return full.byteLength > MAX_SNAPSHOT_BYTES ? plain : full;
+  } finally {
+    doc.destroy();
+  }
+}
+
+/** Only what a copy in another room needs: the text and its drawings. */
+export function copyVersion(update: Uint8Array): Uint8Array {
+  const saved = new Y.Doc();
+  try {
+    Y.applyUpdate(saved, update);
+    return encodeVersion(saved.getText("codemirror").toString(), saved);
+  } finally {
+    saved.destroy();
+  }
+}
+
+/** The drawings in a version as text, for spotting repeats; "" without any. */
+export function sketchFingerprint(update: Uint8Array): string {
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, update);
+    const sketches = Object.entries(doc.getMap(SKETCH_MAP).toJSON());
+    if (!sketches.length) return "";
+    sketches.sort(([a], [b]) => (a < b ? -1 : 1));
+    return `\n${JSON.stringify(sketches)}`;
+  } finally {
+    doc.destroy();
+  }
 }
 
 export function restoreCodemirror(doc: Y.Doc, text: string): void {
@@ -178,4 +236,13 @@ export function encodeAwarenessUpdate(
     awarenessProtocol.encodeAwarenessUpdate(awareness, changedClients),
   );
   return encoding.toUint8Array(encoder);
+}
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
 }

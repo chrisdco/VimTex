@@ -53,18 +53,21 @@ import {
 import { diffLines, summarizeDiff } from "./text-diff";
 import {
   applyStoredState,
+  bytesToBase64,
   createRoomAwareness,
   createRoomDoc,
   decodeCodemirror,
   encodeAwarenessStates,
   encodeAwarenessUpdate,
-  encodeCodemirror,
+  copyVersion,
+  encodeVersion,
   encodeDoc,
   encodeDocUpdate,
   encodeSyncStep1,
   handleIncoming,
   nextAwarenessIds,
-  restoreCodemirror,
+  restoreVersion,
+  sketchFingerprint,
   type SocketAttachment,
   type SocketRole,
 } from "./yjs-protocol";
@@ -778,7 +781,7 @@ export class RoomObject extends DurableObject<Env> {
     }
     const doc = this.ensureDoc();
     const update =
-      typeof text === "string" ? encodeCodemirror(text) : encodeDoc(doc);
+      typeof text === "string" ? encodeVersion(text, doc) : encodeDoc(doc);
     if (update.byteLength > MAX_SNAPSHOT_BYTES) {
       return json(
         this.env,
@@ -860,13 +863,12 @@ export class RoomObject extends DurableObject<Env> {
     const doc = this.ensureDoc();
     if (checkpointCurrent) {
       const pre = typeof currentText === "string" ? currentText : doc.getText("codemirror").toString();
-      this.writeSnapshot(roomId, encodeCodemirror(pre), "Pre-restore checkpoint", {
+      this.writeSnapshot(roomId, encodeVersion(pre, doc), "Pre-restore checkpoint", {
         kind: "pre_restore",
         skipDedupe: true,
       });
     }
-    const restoredText = decodeCodemirror(new Uint8Array(snap.update));
-    restoreCodemirror(doc, restoredText);
+    const restoredText = restoreVersion(doc, new Uint8Array(snap.update));
     await this.flush();
     logEvent("vimtex.snapshot", {
       action: "restore",
@@ -978,6 +980,7 @@ export class RoomObject extends DurableObject<Env> {
     const text = decodeCodemirror(new Uint8Array(snap.update));
     return json(this.env, request, {
       text,
+      updateBase64: bytesToBase64(copyVersion(new Uint8Array(snap.update))),
       length: text.length,
       meta: this.snapshotJson(roomId, snap),
     });
@@ -1033,7 +1036,7 @@ export class RoomObject extends DurableObject<Env> {
   ) {
     const text = decodeCodemirror(update);
     const contentHash = createHash("sha256")
-      .update(text, "utf8")
+      .update(text + sketchFingerprint(update), "utf8")
       .digest("hex")
       .slice(0, 16);
     if (!opts.skipDedupe) {

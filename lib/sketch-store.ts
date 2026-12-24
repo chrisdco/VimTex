@@ -8,13 +8,14 @@ import {
   strokeProblem,
   type Stroke,
 } from "./sketch.ts";
+import { SKETCH_MAP } from "./sketch-carry.ts";
 
 /**
- * The strokes of the open note. One shared map holds every stroke under
+ * The strokes of the open note. One shared map (`SKETCH_MAP`) holds every stroke under
  * `ID/time+random`, so two people starting the same sketch at once both keep
  * their strokes, and everybody sorts them the same way.
  */
-const SKETCH_MAP = "sketches";
+
 /** Sketches kept after their line is deleted, so undo can bring them back. */
 const MAX_KEPT = MAX_SKETCHES * 2;
 

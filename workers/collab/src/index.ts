@@ -6,7 +6,7 @@ import {
 } from "./auth";
 import { corsHeaders, json, originAllowed } from "./cors";
 import { logEvent } from "./constants";
-import { encodeCodemirror } from "./yjs-protocol";
+import { bytesToBase64, encodeCodemirror } from "./yjs-protocol";
 import { RoomObject } from "./room-object";
 
 export { RoomObject };
@@ -102,6 +102,7 @@ async function handleFork(
   }
   const data = (await preview.json()) as {
     text?: string;
+    updateBase64?: string;
     meta?: { label?: string };
   };
   if (typeof data.text !== "string") {
@@ -126,8 +127,8 @@ async function handleFork(
   );
   const edit = createEditSecret();
   const dest = env.ROOM.get(env.ROOM.idFromName(newRoomId));
-  const update = encodeCodemirror(data.text);
-  const updateBase64 = bytesToBase64(update);
+  const updateBase64 =
+    data.updateBase64 ?? bytesToBase64(encodeCodemirror(data.text));
   const internal =
     env.AI_ADMISSION_SECRET?.trim() || requireRoomSecret(env);
   const boot = await dest.fetch(
@@ -172,13 +173,4 @@ async function handleFork(
     },
     201,
   );
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
 }
