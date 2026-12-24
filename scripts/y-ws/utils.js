@@ -101,6 +101,9 @@ const docs = (() => {
 // exporting docs so that others can use it
 exports.docs = docs
 
+/** Room for a whole long note with its history in one message. */
+exports.MAX_WS_MESSAGE_BYTES = 8 * 1024 * 1024
+
 const messageSync = 0
 const messageAwareness = 1
 // const messageAuth = 2
@@ -376,6 +379,9 @@ const pingTimeout = 30000
  */
 exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
   conn.binaryType = 'arraybuffer'
+  // `ws` closes the socket itself after a broken or oversized frame. Without a
+  // listener the error would reach the whole process.
+  conn.on('error', () => {})
   const rawUrl = typeof req.url === 'string' ? req.url : '/'
   let resolvedDocName = docName
   /** @type {URLSearchParams} */
