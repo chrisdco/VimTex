@@ -1,27 +1,34 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useWorkspace } from "@/components/workspace/WorkspaceContext";
 import { notify } from "@/lib/toasts";
 import type { CollabStatus } from "@/lib/types";
 
 type ReconnectBannerProps = {
   status: CollabStatus;
-  /**
-   * When true, copy mentions local buffering (Forge autosave).
-   * Studio keeps edits only in the in-memory Yjs doc until reconnect.
-   */
-  localBuffer?: boolean;
 };
+
+const noSubscription = () => () => {};
+/** Blips shorter than this are not worth a message. */
+const SHOW_AFTER_MS = 800;
 
 export function ReconnectBanner({
   status,
-  localBuffer = false,
 }: ReconnectBannerProps) {
   const workspace = useWorkspace();
   const [online, setOnline] = useState(true);
   const wasConnectedRef = useRef(false);
   const lostRef = useRef(false);
+  const restoredRef = useRef(false);
+  // Holds through every retry, so the message doesn't come and go with them.
+  const [failing, setFailing] = useState(false);
+  const [trouble, setTrouble] = useState(false);
+  const saveFailed = useSyncExternalStore(
+    workspace?.subscribeConnection ?? noSubscription,
+    () => workspace?.unsentSaveFailed ?? false,
+    () => false,
+  );
   const prevStatusRef = useRef<CollabStatus | null>(null);
 
   useEffect(() => {
@@ -39,11 +46,15 @@ export function ReconnectBanner({
   useEffect(() => {
     const prev = prevStatusRef.current;
     prevStatusRef.current = status;
+    if (workspace?.restoredUnsent) restoredRef.current = true;
 
     if (status === "connected") {
-      if (wasConnectedRef.current && lostRef.current) {
+      if (restoredRef.current) {
+        notify.success("Text you wrote while disconnected is back in the room");
+      } else if (wasConnectedRef.current && lostRef.current) {
         notify.success("Back online — changes synced");
       }
+      restoredRef.current = false;
       wasConnectedRef.current = true;
       lostRef.current = false;
       return;
@@ -52,41 +63,55 @@ export function ReconnectBanner({
     if (prev === "connected" && status === "disconnected") {
       lostRef.current = true;
     }
+  }, [status, workspace]);
+
+  useEffect(() => {
+    if (status === "disconnected") setFailing(true);
+    else if (status !== "connecting") setFailing(false);
   }, [status]);
 
-  const disconnected = status === "disconnected";
-  const reconnecting = status === "connecting" && wasConnectedRef.current;
+  useEffect(() => {
+    if (!failing) {
+      setTrouble(false);
+      return;
+    }
+    const timer = setTimeout(() => setTrouble(true), SHOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [failing]);
+
   // Set only while a view-only visitor waits; stays during each quiet retry.
   const readersFull = Boolean(workspace?.readersFull) && status !== "connected";
-  if (online && !disconnected && !reconnecting && !readersFull) return null;
+  if (online && !trouble && !readersFull) return null;
 
-  const message = online
-    ? readersFull
+  const what = online
+    ? wasConnectedRef.current
+      ? "Connection lost."
+      : "Can't reach this room yet."
+    : "You're offline.";
+  const message =
+    online && readersFull
       ? "This room is full of readers. It opens here when a place is free."
-      : disconnected
-      ? workspace?.tooLargeToSync
+      : workspace?.tooLargeToSync
         ? "This note is too large to save. New edits stay only in this tab: export or copy them."
-        : localBuffer
-          ? "Connection lost — edits keep saving locally and will resync."
-          : "Connection lost — edits stay in this tab until you reconnect."
-      : "Reconnecting…"
-    : localBuffer
-      ? "You're offline — edits keep saving locally and will resync when you're back online."
-      : "You're offline — edits stay in this tab until you're back online.";
+        : workspace?.readOnly
+          ? `${what} New changes will show here when it's back.`
+          : saveFailed
+            ? `${what} This browser can't keep a copy: leave this tab open, or copy your text.`
+            : `${what} What you type is kept in this browser and sent when it's back.`;
 
   return (
     <div
       role="status"
       aria-live="polite"
       className={
-        disconnected
+        trouble
           ? "vt-reconnect-banner"
           : "vt-reconnect-banner vt-reconnect-banner--reconnecting"
       }
     >
       <span className="vt-reconnect-banner__dot" aria-hidden />
       <span className="vt-reconnect-banner__text">{message}</span>
-      {disconnected ? (
+      {trouble ? (
         <button
           type="button"
           className="vt-reconnect-banner__cta"

@@ -23,6 +23,7 @@ import {
   type RoomLibrary,
   type RoomLibraryEntry,
 } from "./room-library.ts";
+import { clearUnsent, unsentKey } from "./unsent-edits.ts";
 
 export const ROOM_LIBRARY_KEY = "vimtex:roomLibrary";
 const START_NOTE_PREFIX = "vimtex:startNote:";
@@ -128,6 +129,11 @@ export function forgetRooms(ids: readonly string[]): ForgottenRooms {
         if (value == null) continue;
         forgotten.values.push([key, value]);
         localStorage.removeItem(key);
+      }
+      const unsent = localStorage.getItem(unsentKey(id));
+      if (unsent != null) {
+        forgotten.values.push([unsentKey(id), unsent]);
+        clearUnsent(id);
       }
       sessionStorage.removeItem(`vimtex:roomAuth:${id}`);
       sessionStorage.removeItem(`vimtex:roomEdit:${id}`);

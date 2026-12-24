@@ -1,6 +1,7 @@
 /** Client helpers for room password + TTL metadata (#24). */
 
 import { loadEditSecret } from "@/lib/room-auth";
+import { ROOM_REQUEST_TIMEOUT_MS } from "@/lib/room-request";
 import { ROOM_HEADERS } from "@/lib/collab-contract";
 
 export type RoomMetaPublic = {
@@ -68,8 +69,18 @@ export function clearRoomAuthToken(roomId: string): void {
   }
 }
 
+/** The room service is down, over its limit or unreachable: not this room's fault. */
+export class RoomServiceDownError extends Error {}
+
 export async function fetchRoomMeta(roomId: string): Promise<RoomMetaPublic> {
-  const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/meta`);
+  const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/meta`, {
+    signal: AbortSignal.timeout(ROOM_REQUEST_TIMEOUT_MS),
+  }).catch(() => {
+    throw new RoomServiceDownError("No answer from the room service");
+  });
+  if (res.status >= 500 || res.status === 429) {
+    throw new RoomServiceDownError(`Room service error (${res.status})`);
+  }
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     throw new Error(body?.error || `Failed to load room meta (${res.status})`);

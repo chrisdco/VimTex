@@ -4,6 +4,7 @@ import { getCollabWsBase } from "@/lib/collab";
 import { cleanAwarenessUser } from "@/lib/awareness-user";
 import { embedRetryDelay } from "@/lib/embed-retry";
 import { applyTextDiff, mergeTextEdit } from "@/lib/merge-text-edit";
+import { clearUnsent, loadUnsent, saveUnsent } from "@/lib/unsent-edits";
 import { whyReaderRefused } from "@/lib/readers-full";
 import { isRoomChatMessage, type RoomChatMessage } from "@/lib/room-chat";
 import type { CollabStatus, CollabUser, PeerInfo } from "@/lib/types";
@@ -24,6 +25,21 @@ const PEERS_EMIT_DEBOUNCE_MS = 120;
  * meters, so a forgotten tab should not hold it all night.
  */
 export const HIDDEN_DISCONNECT_MS = 5 * 60 * 1000;
+
+/**
+ * Longest wait between tries. The library's own 2.5 s would have one forgotten
+ * tab use a third of a day's free requests while the server refuses it.
+ */
+const MAX_RETRY_MS = 20_000;
+/** Typing is copied to this browser at most this often while the room is away. */
+const UNSENT_SAVE_MS = 400;
+/**
+ * A dead connection can look alive for 30 s, so edits this recent may not have
+ * arrived when it is finally given up.
+ */
+const MAYBE_UNSENT_MS = 35_000;
+/** The room server writes to disk within 10 s of getting an edit. */
+const UNSENT_KEEP_MS = 15_000;
 
 export type WorkspaceControllerOptions = {
   roomId: string;
@@ -134,6 +150,8 @@ export class WorkspaceController {
   private pausedWhileHidden = false;
   private readonly onVisibility = () => {
     if (document.visibilityState === "hidden") {
+      // Phones may drop a hidden tab without another word.
+      this.keepUnsent();
       if (this.hiddenTimer) return;
       this.hiddenTimer = setTimeout(() => {
         this.hiddenTimer = null;
@@ -154,16 +172,50 @@ export class WorkspaceController {
   };
   /** Local edits made while not in sync; only this tab has them. */
   private unsynced = false;
+  private lastLocalEditAt = 0;
+  private unsentTimer: ReturnType<typeof setTimeout> | null = null;
+  private clearUnsentTimer: ReturnType<typeof setTimeout> | null = null;
+  /** This browser refused the copy, so closing the tab would lose the text. */
+  unsentSaveFailed = false;
+  /** Text from an earlier visit was put back and has not been sent yet. */
+  restoredUnsent = false;
   private readonly onDocUpdate = (
     _update: Uint8Array,
     _origin: unknown,
     _doc: Y.Doc,
     transaction: Y.Transaction,
   ) => {
-    if (transaction.local && !this.provider.synced) this.unsynced = true;
+    if (!transaction.local) return;
+    this.lastLocalEditAt = Date.now();
+    if (this.provider.synced) return;
+    this.unsynced = true;
+    this.unsentTimer ??= setTimeout(this.keepUnsent, UNSENT_SAVE_MS);
+  };
+  /** Copy edits the server doesn't have to this browser. */
+  private readonly keepUnsent = () => {
+    if (this.unsentTimer) clearTimeout(this.unsentTimer);
+    this.unsentTimer = null;
+    if (this.readOnly || !this.unsynced) return;
+    const failed = !saveUnsent(this.roomId, this.ydoc);
+    if (failed === this.unsentSaveFailed) return;
+    this.unsentSaveFailed = failed;
+    this.notifyConnection();
   };
   private readonly onSync = (synced: boolean) => {
     if (!synced) return;
+    if (this.unsentTimer) clearTimeout(this.unsentTimer);
+    this.unsentTimer = null;
+    if (this.unsynced || this.restoredUnsent) {
+      // Sent, but the server may not have written it down yet.
+      saveUnsent(this.roomId, this.ydoc, true);
+      if (this.clearUnsentTimer) clearTimeout(this.clearUnsentTimer);
+      this.clearUnsentTimer = setTimeout(() => {
+        this.clearUnsentTimer = null;
+        if (!this.unsynced) clearUnsent(this.roomId);
+      }, UNSENT_KEEP_MS);
+    }
+    this.unsentSaveFailed = false;
+    this.restoredUnsent = false;
     this.unsynced = false;
     this.readersFull = false;
     this.fullChecks = 0;
@@ -176,8 +228,27 @@ export class WorkspaceController {
     if (event?.code === CLOSE_TOO_LARGE) {
       this.tooLargeToSync = true;
       this.unsynced = true;
-    } else if (this.viewToken && !this.provider.synced) {
+      this.keepUnsent();
+      return;
+    }
+    if (Date.now() - this.lastLocalEditAt < MAYBE_UNSENT_MS) {
+      this.unsynced = true;
+      this.keepUnsent();
+    }
+    if (event && this.collabStatus === "connecting") {
+      // y-websocket only reports losing a connection it had. A first try that
+      // fails must be shown too, or people write to a room that isn't there.
+      this.collabStatus = "disconnected";
+      this.callbacks.onCollabStatus("disconnected");
+    }
+    if (this.viewToken && !this.provider.synced) {
       void this.checkReadersFull();
+    }
+  };
+  /** The network is back, so don't sit out the rest of a long wait. */
+  private readonly onOnline = () => {
+    if (this.provider.shouldConnect && !this.provider.wsconnected) {
+      this.reconnect();
     }
   };
   private readonly textObserve: () => void;
@@ -216,7 +287,15 @@ export class WorkspaceController {
     this.provider = new WebsocketProvider(wsBase, roomId, this.ydoc, {
       connect: collaborationEnabled,
       params,
+      maxBackoffTime: MAX_RETRY_MS,
     });
+    if (collaborationEnabled && !this.readOnly) {
+      const kept = loadUnsent(roomId);
+      if (kept) {
+        Y.applyUpdate(this.ydoc, kept.update, "unsent");
+        this.restoredUnsent = !kept.sent;
+      }
+    }
     setAwarenessUser(this.provider, user);
     // Registered before the editor mounts, so it runs before carets are drawn.
     this.provider.awareness.on(
@@ -281,6 +360,8 @@ export class WorkspaceController {
       if (typeof document !== "undefined") {
         document.addEventListener("visibilitychange", this.onVisibility);
         window.addEventListener("beforeunload", this.onBeforeUnload);
+        window.addEventListener("pagehide", this.keepUnsent);
+        window.addEventListener("online", this.onOnline);
       }
     } else {
       this.collabStatus = "local";
@@ -369,6 +450,18 @@ export class WorkspaceController {
       () => this.provider.connect(),
       embedRetryDelay(this.fullChecks, true),
     );
+  }
+
+  private readonly connectionListeners = new Set<() => void>();
+
+  /** Called when what the connection banner should say changes. */
+  subscribeConnection = (listener: () => void): (() => void) => {
+    this.connectionListeners.add(listener);
+    return () => this.connectionListeners.delete(listener);
+  };
+
+  private notifyConnection(): void {
+    for (const listener of this.connectionListeners) listener();
   }
 
   /** Force the collab transport to re-establish (used by reconnect CTA). */
@@ -514,7 +607,9 @@ export class WorkspaceController {
   }
 
   destroy(): void {
+    this.keepUnsent();
     this.destroyed = true;
+    if (this.clearUnsentTimer) clearTimeout(this.clearUnsentTimer);
     if (this.fullTimer) clearTimeout(this.fullTimer);
     if (this.peersTimer) {
       clearTimeout(this.peersTimer);
@@ -535,6 +630,8 @@ export class WorkspaceController {
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", this.onVisibility);
       window.removeEventListener("beforeunload", this.onBeforeUnload);
+      window.removeEventListener("pagehide", this.keepUnsent);
+      window.removeEventListener("online", this.onOnline);
     }
     this.ytext.unobserve(this.textObserve);
     if (this.collabStatus !== "local") {
