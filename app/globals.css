@@ -4537,6 +4537,20 @@ body[data-pane-resizing] * {
   margin-bottom: 0;
 }
 
+.latex-preview ul,
+.latex-preview ol {
+  margin-bottom: 0.875rem;
+  padding-left: 1.6em;
+}
+.latex-preview ul {
+  list-style: disc;
+}
+.latex-preview ol {
+  list-style: decimal;
+}
+.latex-preview li::marker {
+  color: var(--mute);
+}
 .latex-preview h1,
 .latex-preview h2,
 .latex-preview h3,
@@ -4600,6 +4614,20 @@ body[data-pane-resizing] * {
 .cm-noteHeading {
   color: var(--ink);
   font-weight: 600;
+}
+.cm-noteStrong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.cm-noteEm {
+  font-style: italic;
+}
+/* Live view draws the command's words like the starred ones. */
+.cm-noteStrong .cm-latexString,
+.cm-noteEm .cm-latexString,
+.cm-latexString .cm-noteStrong,
+.cm-latexString .cm-noteEm {
+  color: var(--ink);
 }
 .cm-latexStructure {
   color: var(--focus);
@@ -5547,6 +5575,10 @@ div[class*="go"] > div.vt-toast-confirm-host {
   .vt-print-root * {
     visibility: visible !important;
     color: #111 !important;
+  }
+
+  .vt-print-root li::marker {
+    color: #111;
   }
 
   .vt-print-root .katex-display {

@@ -200,6 +200,13 @@ export function parseInline(text: string, live = false): Inline[] {
       i = math(i + 2, display ? "\\]" : "\\)", display);
       continue;
     }
+    const command = ch === "\\" && rest.match(/^\\(textbf|textit|emph)\{([^{}\n]+)\}/);
+    if (command) {
+      const kind = command[1] === "textbf" ? "strong" : "em";
+      push({ kind, children: parseInline(command[2]!) });
+      i += command[0].length;
+      continue;
+    }
     if (ch === "\\") {
       if (live && rest.length === 1) break;
       buf += /[*_$%#&`]/.test(rest[1] ?? "") ? rest[1] : two;
