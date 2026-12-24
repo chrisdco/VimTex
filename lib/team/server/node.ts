@@ -41,6 +41,7 @@ const sockets = require("../../../scripts/y-ws/utils.js") as {
   readRoomText(roomId: string, also?: (doc: Y.Doc, text: string) => void): Promise<string | null>;
   eraseRoomText(roomId: string): Promise<void>;
   docs: Map<string, { conns: Map<unknown, unknown> }>;
+  changedAt: Map<string, number>;
   getYDoc(roomId: string): Doc;
 };
 const versions = require("../../../scripts/y-ws/room-snapshots.js") as {
@@ -179,6 +180,7 @@ const rooms: RoomGateway = {
     return {
       ok: true,
       usedAt: open ? Date.now() : (saved[0]?.createdAt ?? null),
+      changedAt: sockets.changedAt.get(roomId) ?? saved[0]?.createdAt ?? null,
       bytes: saved.reduce((sum, v) => sum + v.byteLength, Buffer.byteLength(text)),
       expiresAt: meta.expiresAt,
       versions: saved.map(

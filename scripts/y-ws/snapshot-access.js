@@ -8,6 +8,7 @@ const {
   verifyAuthToken,
   teamPassAccess,
   linkPolicyOf,
+  needsTeamToExist,
 } = require('./room-auth.js')
 const {
   readRoomMeta,
@@ -82,6 +83,7 @@ function authorizeSnapshotRead (roomId, creds) {
   if (isRoomExpired(meta)) {
     return { ok: false, status: 410, error: 'This room has expired.' }
   }
+  if (needsTeamToExist(meta)) return { ok: false, status: 404, error: 'There is no such room.' }
   const byPass = authorizeByPass(roomId, meta, creds, false)
   if (byPass) return byPass
   if (meta?.passwordHash && !verifyAuthToken(roomId, creds.auth)) {
@@ -114,6 +116,7 @@ function authorizeSnapshotWrite (roomId, creds) {
   if (isRoomExpired(meta)) {
     return { ok: false, status: 410, error: 'This room has expired.' }
   }
+  if (needsTeamToExist(meta)) return { ok: false, status: 404, error: 'There is no such room.' }
   const byPass = authorizeByPass(roomId, meta, creds, true)
   if (byPass) return byPass
   if (meta?.passwordHash && !verifyAuthToken(roomId, creds.auth)) {

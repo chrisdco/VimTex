@@ -33,6 +33,7 @@ import { TeamLibraryHost } from "@/components/team/TeamLibraryHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
 import { RoomAccessDenied } from "@/components/RoomAccessDenied";
 import { TeamRoomRefused } from "@/components/team/TeamRoomRefused";
+import { RoomsNeedTeam } from "@/components/team/RoomsNeedTeam";
 import { RoomUnavailableScreen } from "@/components/RoomUnavailableScreen";
 import { VtToaster } from "@/components/VtToaster";
 import { NamePicker } from "@/components/NamePicker";
@@ -73,6 +74,7 @@ import {
 import {
   hydrateRoomCapabilities,
   mintEditCapabilityForNewRoom,
+  RoomsNeedTeamError,
 } from "@/lib/room-auth";
 import { useRoomGate } from "@/lib/use-room-gate";
 import {
@@ -165,6 +167,7 @@ export function StudioShell({
   const [hydrated, setHydrated] = useState(false);
   const [user, setUser] = useState<CollabUser | null>(null);
   /** Set while a new room could not be made; tries again. */
+  const [needsTeam, setNeedsTeam] = useState(false);
   const [retryNewRoom, setRetryNewRoom] = useState<
     (() => Promise<void>) | null
   >(null);
@@ -260,8 +263,10 @@ export function StudioShell({
           setRoomId(room);
           setRetryNewRoom(null);
           finish(edit);
-        } catch {
-          if (!cancelled) setRetryNewRoom(() => makeRoom);
+        } catch (err) {
+          if (cancelled) return;
+          if (err instanceof RoomsNeedTeamError) setNeedsTeam(true);
+          else setRetryNewRoom(() => makeRoom);
         }
       };
       void makeRoom();
@@ -361,7 +366,10 @@ export function StudioShell({
         setEditSecret(null);
         void mintEditCapabilityForNewRoom(room)
           .then(({ edit }) => setEditSecret(edit))
-          .catch(() => setEditSecret(null));
+          .catch((err) => {
+            setEditSecret(null);
+            if (err instanceof RoomsNeedTeamError) setNeedsTeam(true);
+          });
       } else {
         const access = hydrateRoomCapabilities(room);
         writeRoomToLocation(room, {
@@ -539,6 +547,7 @@ export function StudioShell({
     "--studio-preview-mobile-height": `${splitLayout.previewMobileHeight}px`,
   } as CSSProperties;
 
+  if (needsTeam) return <RoomsNeedTeam />;
   if (retryNewRoom) return <RoomUnavailableScreen onRetry={retryNewRoom} />;
 
   if (gate.unavailable) {

@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { NextResponse } from "next/server";
+import { ROOMS_NEED_TEAM } from "@/lib/team/contract";
 import type * as Y from "yjs";
 import { carrySketches } from "@/lib/sketch-carry";
 
@@ -67,6 +68,10 @@ export async function POST(req: Request, context: RouteContext) {
   const auth = authorizeSnapshotWrite(roomId, creds);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  if (process.env.ROOM_CREATE === "team") {
+    return NextResponse.json({ error: ROOMS_NEED_TEAM }, { status: 403 });
   }
 
   let createdBy: { name?: string; clientId?: number } | undefined;

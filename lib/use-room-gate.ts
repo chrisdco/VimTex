@@ -243,13 +243,13 @@ export function useRoomGate(
       !expired,
   );
 
-  // Only the Worker refuses unclaimed rooms; the Node server opens them.
+  // The Worker refuses unclaimed rooms. The Node server opens them, or says it does not.
   const noSuchRoom = Boolean(
     checked &&
       meta &&
       !teamId &&
       !meta.teamId &&
-      process.env.NEXT_PUBLIC_COLLAB_WS_URL &&
+      (process.env.NEXT_PUBLIC_COLLAB_WS_URL || meta.noSuchRoom) &&
       !meta.hasEditAcl &&
       !meta.expired,
   );

@@ -10,7 +10,7 @@ const debounce = require('lodash.debounce')
 
 const callbackHandler = require('./callback.js').callbackHandler
 const isCallbackSet = require('./callback.js').isCallbackSet
-const { verifyViewToken, verifyAuthToken, verifyEditSecret, teamPassAccess, linkPolicyOf } = require('./room-auth.js')
+const { verifyViewToken, verifyAuthToken, verifyEditSecret, teamPassAccess, linkPolicyOf, needsTeamToExist } = require('./room-auth.js')
 const { readRoomMeta, isRoomExpired, hasEditAcl } = require('./room-meta.js')
 
 const CALLBACK_DEBOUNCE_WAIT = parseInt(process.env.CALLBACK_DEBOUNCE_WAIT) || 2000
@@ -113,7 +113,12 @@ const messageAwareness = 1
  * @param {any} origin
  * @param {WSSharedDoc} doc
  */
+/** When somebody last changed each room, since this server started. */
+const changedAt = new Map()
+exports.changedAt = changedAt
+
 const updateHandler = (update, origin, doc) => {
+  if (doc.conns.has(origin)) changedAt.set(doc.name, Date.now())
   const encoder = encoding.createEncoder()
   encoding.writeVarUint(encoder, messageSync)
   syncProtocol.writeUpdate(encoder, update)
@@ -418,6 +423,7 @@ exports.eraseRoomText = async (roomId) => {
   cancelIdleGc(roomId)
   const doc = docs.get(roomId)
   docs.delete(roomId)
+  changedAt.delete(roomId)
   // Destroying first also stops late edits from being written after the clear.
   doc?.destroy()
   if (!persistence?.provider) return
@@ -460,6 +466,10 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
   if (isRoomExpired(meta)) {
     console.warn('[vimtex] Rejected WS join — room expired', resolvedDocName)
     conn.close()
+    return
+  }
+  if (needsTeamToExist(meta)) {
+    conn.close(4003, 'no such room')
     return
   }
   const pass = searchParams.get('pass')

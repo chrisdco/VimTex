@@ -16,9 +16,10 @@ import {
 import { defaultKeymap } from "@codemirror/commands";
 import { CodeMirror, getCM, vim, Vim } from "@replit/codemirror-vim";
 import * as Y from "yjs";
-import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
+import { yUndoManagerKeymap } from "y-codemirror.next";
 import { mathInlineWidgets } from "@/lib/cm-math-widgets";
 import { copySketches } from "@/lib/cm-sketch-clipboard";
+import { collabExtension } from "@/lib/cm-remote-carets";
 import { liveSketches } from "@/lib/cm-sketches";
 import { emphasisInEditor } from "@/lib/cm-emphasis";
 import { readingWidthExtension } from "@/lib/cm-reading-width";
@@ -385,7 +386,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
           remoteSelectionTheme,
           EditorView.lineWrapping,
           copySketches,
-          yCollab(ytext, provider.awareness, { undoManager: um }),
+          collabExtension(ytext, provider.awareness, um),
           ...(workspace.readOnly
             ? []
             : [writingExtension({ ytext, undoManager: um })]),

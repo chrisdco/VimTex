@@ -191,6 +191,46 @@ async function expiry() {
   await sleep(3000);
 }
 
+/** Search reads notes by alarm; a handout makes its copies and closes them at the deadline. */
+async function searchAndHandouts(at) {
+  const find = async (words) => (await api("GET", `${at}/search?q=${encodeURIComponent(words)}`)).hits.map((h) => h.title);
+  await until(async () => (await find("TEXT private")).length === 2, "an alarm reads the notes");
+  assert.deepEqual(await find("text 1"), ["Note 1"]);
+
+  const { token } = await api("POST", `${at}/invites`, { role: "guest" });
+  const owner = cookie;
+  cookie = "";
+  await api("POST", `${at}/join`, { token, name: "Kid" });
+  const kid = cookie;
+  cookie = owner;
+  const { members } = await api("GET", `${at}/members`);
+  const memberIds = [members.find((m) => m.name === "Kid").id];
+  const made = await api("POST", `${at}/handouts`, { title: "Homework", text: "{{name}}, prove it", memberIds });
+  assert.equal(made.status, 201, made.error);
+  const copy = async () => (await api("GET", `${at}/handouts`)).handouts[0].copies[0];
+  const { roomId, state, openedAt } = await copy();
+  assert.deepEqual([state, openedAt], ["ready", null]);
+
+  const as = async (who, call) => {
+    cookie = who;
+    try {
+      return await call();
+    } finally {
+      cookie = owner;
+    }
+  };
+  const student = connect(roomId, { pass: (await as(kid, () => api("POST", `${at}/rooms/${roomId}/pass`))).pass });
+  await student.synced;
+  assert.equal(student.text.toString(), "Kid, prove it");
+  student.text.insert(0, "QED ");
+  await sleep(300);
+  assert.equal((await api("PATCH", `${at}/handouts/${made.id}`, { dueAt: Date.now() + 1500 })).status, 200);
+  student.provider.shouldConnect = false;
+  await until(() => !student.provider.wsconnected, "the student is out at the deadline");
+  assert.equal((await as(kid, () => api("POST", `${at}/rooms/${roomId}/pass`))).access, "view");
+  student.provider.destroy();
+}
+
 async function run() {
   await start();
   const team = await api("POST", "teams", { name: "Lab", myName: "Ada" });
@@ -228,6 +268,7 @@ async function run() {
   assert.equal(await read({ "x-vimtex-edit": first.edit }), 410, "gone, and the id can't be used again");
   await until(async () => (await api("GET", `${at}/usage`)).limits.find((l) => l.key === "storage").used > 0, "an alarm measures rooms");
 
+  await searchAndHandouts(at);
   await drawings(at, rooms[1]);
   await outAndBack(at, rooms[2]);
   await expiry();

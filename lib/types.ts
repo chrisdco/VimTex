@@ -26,6 +26,8 @@ export type PeerInfo = {
   color: string;
   colorLight: string;
   avatarUrl?: string | null;
+  /** Announced by their own app, like the name. */
+  guest: boolean;
   lastSeen: number;
   typing: boolean;
 };

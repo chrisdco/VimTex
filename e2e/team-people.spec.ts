@@ -55,7 +55,7 @@ test("invite someone, share a room, and read about it in the log", async ({ page
   await page.keyboard.press("/");
   await expect(page.getByLabel("Search rooms")).toBeFocused();
   await page.keyboard.type("ana nothing");
-  await expect(page.getByRole("heading", { name: "No room matches" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No title, person or date matches" })).toBeVisible();
 
   // The invite says what it is for before anything happens, and leaves the address.
   const url = await invite(page, "guest");
@@ -126,7 +126,7 @@ test("roles, sign-in links, removal and settings", async ({ page, browser }) => 
   await ben.getByRole("button", { name: "New room" }).click({ timeout: 20_000 });
   await ben.getByLabel("Title").fill("Lemma 4");
   await ben.getByRole("button", { name: "Make and open" }).click();
-  await ben.waitForURL(/\/\?room=[a-f0-9]+&team=t[a-f0-9]{20}/);
+  await ben.waitForURL(/\/\?room=r[a-f0-9]+&team=t[a-f0-9]{20}/);
   await ben.goto(page.url().replace("/people", "/rooms"));
   await expect(ben.getByRole("link", { name: "Lemma 4" })).toBeVisible();
 
