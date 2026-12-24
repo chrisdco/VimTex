@@ -333,6 +333,8 @@ export class RoomObject extends DurableObject<Env> {
     const meta = readMeta(this.ctx.storage.sql);
     if (!meta) return;
     if (meta.expiresAt && meta.expiresAt <= Date.now() && !meta.expired) {
+      // Or typing that is still on its way would be saved again.
+      this.erased = true;
       deleteYjsState(this.ctx.storage.sql);
       deleteAllSnapshots(this.ctx.storage.sql);
       upsertMeta(this.ctx.storage.sql, { expired: true });
