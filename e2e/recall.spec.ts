@@ -32,6 +32,17 @@ const question = (page: Page) => dialog(page).getByRole("group", { name: "Questi
 const answer = (page: Page) => dialog(page).getByRole("group", { name: "Answer" });
 
 test.describe("Test yourself", () => {
+  test("a resting mouse does not steal the palette's first result", async ({ page, isMobile }) => {
+    test.skip(isMobile, "No mouse");
+    await openWithNote(page);
+    await page.keyboard.press("ControlOrMeta+k");
+    const box = (await page.getByRole("option").nth(3).boundingBox())!;
+    await page.keyboard.press("Escape");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await openFromPalette(page);
+    await expect(question(page)).toContainText("Kernel");
+  });
+
   test("a round with the keyboard, and what was missed comes first next time", async ({ page }) => {
     await openWithNote(page);
     await openFromPalette(page);

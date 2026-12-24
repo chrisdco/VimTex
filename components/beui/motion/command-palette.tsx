@@ -285,7 +285,11 @@ export function CommandPalette({
                         role="option"
                         aria-selected={isActive}
                         data-index={idx}
-                        onMouseEnter={() => setActive(idx)}
+                        onPointerMove={(e) => {
+                          // Only a pointer that moves picks: a list opening or
+                          // filtering under a resting one must not.
+                          if (e.movementX || e.movementY) setActive(idx);
+                        }}
                         onClick={() => {
                           it.onSelect();
                           setOpen(false);
