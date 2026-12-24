@@ -1,11 +1,10 @@
 import { TEAM_API, TEAM_HEADER, teamPath } from "@/lib/team/contract";
 
 export class TeamRequestError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
+  readonly status: number;
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -48,6 +47,11 @@ export function savedTeams(): SavedTeam[] {
   } catch {
     return [];
   }
+}
+
+/** Whether this browser has been in the team, so its person may come back as a member. */
+export function knowsTeam(id: string): boolean {
+  return savedTeams().some((team) => team.id === id);
 }
 
 function write(teams: SavedTeam[]): void {

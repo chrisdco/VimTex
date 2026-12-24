@@ -11,6 +11,7 @@ import { clearUnsent, loadUnsent, saveUnsent } from "@/lib/unsent-edits";
 import { whyReaderRefused } from "@/lib/readers-full";
 import { fetchRoomMeta } from "@/lib/room-meta";
 import { isRoomChatMessage, type RoomChatMessage } from "@/lib/room-chat";
+import { knowsTeam, savedTeams } from "@/lib/team/client";
 import { PASS_HEADER, PASS_PARAM } from "@/lib/team/contract";
 import { passProblem, type TeamRoomPass } from "@/lib/team/room-pass";
 import type { CollabStatus, CollabUser, PeerInfo } from "@/lib/types";
@@ -298,7 +299,10 @@ export class WorkspaceController {
     if (this.destroyed) return;
     const accessChanged = event?.code === CLOSE_ACCESS_CHANGED;
     if (accessChanged && !this.pass) {
-      this.refuse("link", { closing: true });
+      // Which team is only known on the next visit, which then decides again.
+      const keepCopy = savedTeams().length > 0;
+      if (keepCopy && Date.now() - this.lastLocalEditAt < MAYBE_REFUSED_MS) this.unsynced = true;
+      this.refuse("link", { closing: true, keepCopy });
       return;
     }
     const maybeUnsent = accessChanged ? MAYBE_REFUSED_MS : MAYBE_UNSENT_MS;
@@ -540,8 +544,9 @@ export class WorkspaceController {
     if (this.destroyed || this.refused || this.provider.synced) return;
     if (denied) {
       // Without a team nobody took access away: the room may just be gone, and
-      // this copy may be all that is left of the text.
-      if (meta) this.refuse("link", { keepCopy: !meta.teamId });
+      // this copy may be all that is left of the text. A member of the team it
+      // moved to can still open it, and then the copy is sent.
+      if (meta) this.refuse("link", { keepCopy: !meta.teamId || knowsTeam(meta.teamId) });
       else this.linkCheckedAt = 0;
       return;
     }

@@ -36,7 +36,9 @@ a team works as it always has.
   tab keeps it until the person chooses to reload.
 - Text that could not be sent is copied to this browser. If access was taken
   away or the link stopped, the copy is deleted. If the person is only signed
-  out, it stays and is sent after they sign in. It is never sent while they may
+  out, it stays and is sent after they sign in. It also stays when a link stopped
+  but this browser knows the room's team, and is sent when they open the room as
+  a member. It is never sent while they may
   only read.
 - After a move the page loads again, so the browser can warn about unsent text.
 - A room can be added to its team only once. Otherwise an old edit link could
