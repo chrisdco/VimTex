@@ -246,6 +246,7 @@ async function run() {
     assert.equal((await api("POST", `${at}/rooms`, { roomId: id, title: `Note ${i}`, edit, linkPolicy: "edit" })).status, 201);
     rooms.push({ id, edit, person });
   }
+  await api("POST", `${at}/export`);
   const page = await api("GET", `${at}/export/rooms`);
   assert.deepEqual(page.rooms.map((r) => r.text), [0, 1, 2].map((i) => `private text ${i}`), "text of every room");
 
