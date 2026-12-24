@@ -388,28 +388,19 @@ function parseNoteUncached(text: string, drafts: boolean): Omit<Parsed, "text"> 
 const MATHS_ENV =
   /\\begin\{((?:align(?:ed|at|edat)?|gather(?:ed)?|equation|split|cases|array|[bBpvV]?(?:small)?matrix)\*?)\}/y;
 
-/** A whole equation environment with nothing around it: where it ends, or -1. */
-function endOfMathsEnv(text: string, at: number): number {
-  MATHS_ENV.lastIndex = at;
-  const name = MATHS_ENV.exec(text)?.[1];
-  if (!name) return -1;
-  const open = `\\begin{${name}}`;
-  const close = `\\end{${name}}`;
-  let depth = 1;
-  let i = at + open.length;
-  while (depth > 0) {
-    const end = text.indexOf(close, i);
-    if (end === -1) return -1;
-    const inner = text.indexOf(open, i);
-    if (inner !== -1 && inner < end) {
-      depth += 1;
-      i = inner + open.length;
-    } else {
-      depth -= 1;
-      i = end + close.length;
+/** Where each \begin{name} is closed, nested ones included. One pass per name. */
+function pairEnvs(text: string, name: string): Map<number, number> {
+  const ends = new Map<number, number>();
+  const open: number[] = [];
+  const mark = new RegExp(`\\\\(begin|end)\\{${name.replace("*", "\\*")}\\}`, "g");
+  for (const m of text.matchAll(mark)) {
+    if (m[1] === "begin") open.push(m.index);
+    else {
+      const from = open.pop();
+      if (from !== undefined) ends.set(from, m.index + m[0].length);
     }
   }
-  return i;
+  return ends;
 }
 
 function parseExplicitDelimiters(
@@ -420,6 +411,18 @@ function parseExplicitDelimiters(
   const code: Array<{ from: number; to: number }> = [];
   // Once one opener has no closer, neither does any later one of its kind.
   const unclosed = new Set<string>();
+  const envs = new Map<string, Map<number, number>>();
+  /** A whole equation environment alone on its line: where it ends, or -1. */
+  const endOfMathsEnv = (at: number): number => {
+    MATHS_ENV.lastIndex = at;
+    const name = MATHS_ENV.exec(text)?.[1];
+    if (!name) return -1;
+    let lineStart = at;
+    while (text[lineStart - 1] === " " || text[lineStart - 1] === "\t") lineStart -= 1;
+    if (!startsLine(text, lineStart)) return -1;
+    if (!envs.has(name)) envs.set(name, pairEnvs(text, name));
+    return envs.get(name)!.get(at) ?? -1;
+  };
   let i = 0;
   let textStart = 0;
   let escapedUntil = 0;
@@ -446,9 +449,8 @@ function parseExplicitDelimiters(
     const escaped = i < escapedUntil;
     if (text[i] === "\\" && !escaped) {
       // Inside code or a command's argument it belongs to that instead.
-      const envEnd = i >= noDollarsUntil ? endOfMathsEnv(text, i) : -1;
-      const lineStart = text.lastIndexOf("\n", i - 1) + 1;
-      if (envEnd !== -1 && text.slice(lineStart, i).trim() === "") {
+      const envEnd = i >= noDollarsUntil ? endOfMathsEnv(i) : -1;
+      if (envEnd !== -1) {
         emit({
           type: "math",
           content: text.slice(i, envEnd),
