@@ -231,11 +231,35 @@ export class WorkspaceController {
     this.unsynced = true;
     this.unsentTimer ??= setTimeout(this.keepUnsent, UNSENT_SAVE_MS);
   };
+  /**
+   * A lost network can go unnoticed for half a minute, and typing then goes
+   * nowhere. The server echoes the caret after each edit, so silence since the
+   * last edit means it may not have arrived.
+   */
+  private unanswered(): boolean {
+    return this.lastLocalEditAt > 0 && this.provider.wsLastMessageReceived <= this.lastLocalEditAt;
+  }
+  private clearCopyLater(): void {
+    if (this.clearUnsentTimer) clearTimeout(this.clearUnsentTimer);
+    this.clearUnsentTimer = setTimeout(() => {
+      this.clearUnsentTimer = null;
+      if (this.unsynced || this.unanswered()) return;
+      this.hasCopy = false;
+      clearUnsent(this.roomId);
+    }, UNSENT_KEEP_MS);
+  }
   /** Copy edits the server doesn't have to this browser. */
   private readonly keepUnsent = () => {
     if (this.unsentTimer) clearTimeout(this.unsentTimer);
     this.unsentTimer = null;
-    if (this.readOnly || !this.unsynced || !this.mayKeepCopy) return;
+    if (this.readOnly || !this.mayKeepCopy) return;
+    if (!this.unsynced) {
+      if (this.unanswered() && saveUnsent(this.roomId, this.ydoc, true)) {
+        this.hasCopy = true;
+        this.clearCopyLater();
+      }
+      return;
+    }
     const failed = !saveUnsent(this.roomId, this.ydoc);
     if (!failed) this.hasCopy = true;
     if (failed === this.unsentSaveFailed) return;
@@ -250,13 +274,7 @@ export class WorkspaceController {
     if (this.hasCopy) {
       // Sent, but the server may not have written it down yet.
       saveUnsent(this.roomId, this.ydoc, true);
-      if (this.clearUnsentTimer) clearTimeout(this.clearUnsentTimer);
-      this.clearUnsentTimer = setTimeout(() => {
-        this.clearUnsentTimer = null;
-        if (this.unsynced) return;
-        this.hasCopy = false;
-        clearUnsent(this.roomId);
-      }, UNSENT_KEEP_MS);
+      this.clearCopyLater();
     }
     this.unsentSaveFailed = false;
     this.restoredUnsent = false;
