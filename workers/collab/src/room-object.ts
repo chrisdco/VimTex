@@ -392,6 +392,7 @@ export class RoomObject extends DurableObject<Env> {
         bytes,
         role,
         ws,
+        att.awarenessIds?.length ?? 0,
       );
       if (reply) ws.send(reply);
     } catch (err) {

@@ -226,6 +226,40 @@ const getYDoc = (docname, gc = true) => map.setIfUndefined(docs, docname, () => 
 
 exports.getYDoc = getYDoc
 
+/** More people than a room seats, since a browser repeats what it heard of the others. */
+const MAX_ANNOUNCED = 100
+/** Many times what a cursor, a name and a followed place take. */
+const MAX_PRESENCE_CHARS = 8000
+const MAX_REMEMBERED = 2000
+
+/**
+ * Whether to take a presence message; the same check as in
+ * workers/collab/src/yjs-protocol.ts, which says why.
+ * @param {any} awareness
+ * @param {Uint8Array} update
+ * @param {number} owned
+ */
+const presenceFits = (awareness, update, owned) => {
+  if (awareness.meta.size > MAX_REMEMBERED) {
+    for (const id of awareness.meta.keys()) {
+      if (!awareness.states.has(id)) awareness.meta.delete(id)
+    }
+  }
+  const decoder = decoding.createDecoder(update)
+  const count = decoding.readVarUint(decoder)
+  if (count > MAX_ANNOUNCED) return false
+  let fresh = 0
+  for (let i = 0; i < count; i++) {
+    const id = decoding.readVarUint(decoder)
+    decoding.readVarUint(decoder)
+    if (decoding.readVarString(decoder).length > MAX_PRESENCE_CHARS) return false
+    if (!awareness.states.has(id)) fresh++
+  }
+  return owned + fresh <= MAX_ANNOUNCED
+}
+
+exports.presenceFits = presenceFits
+
 /**
  * @param {any} conn
  * @param {WSSharedDoc} doc
@@ -266,7 +300,9 @@ const messageListener = (conn, doc, message) => {
       }
       case messageAwareness: {
         // Presence (name/caret) is allowed for view-only peers.
-        awarenessProtocol.applyAwarenessUpdate(doc.awareness, decoding.readVarUint8Array(decoder), conn)
+        const update = decoding.readVarUint8Array(decoder)
+        if (!presenceFits(doc.awareness, update, doc.conns.get(conn)?.size ?? 0)) break
+        awarenessProtocol.applyAwarenessUpdate(doc.awareness, update, conn)
         break
       }
     }

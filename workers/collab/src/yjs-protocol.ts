@@ -56,6 +56,41 @@ export function nextAwarenessIds(
     : kept.concat(gained);
 }
 
+/** More people than a room seats, since a browser repeats what it heard of the others. */
+const MAX_ANNOUNCED = 100;
+/** Many times what a cursor, a name and a followed place take. */
+const MAX_PRESENCE_CHARS = 8_000;
+const MAX_REMEMBERED = 2_000;
+
+/**
+ * Whether to take a presence message. View-only guests may send these, and
+ * every browser in the room has to keep and draw what is taken. `owned` is how
+ * many ids the sender speaks for already. scripts/y-ws/utils.js holds the same check.
+ */
+export function presenceFits(
+  awareness: awarenessProtocol.Awareness,
+  update: Uint8Array,
+  owned: number,
+): boolean {
+  if (awareness.meta.size > MAX_REMEMBERED) {
+    // Ids that left are kept only to spot late messages from them.
+    for (const id of awareness.meta.keys()) {
+      if (!awareness.states.has(id)) awareness.meta.delete(id);
+    }
+  }
+  const decoder = decoding.createDecoder(update);
+  const count = decoding.readVarUint(decoder);
+  if (count > MAX_ANNOUNCED) return false;
+  let fresh = 0;
+  for (let i = 0; i < count; i += 1) {
+    const id = decoding.readVarUint(decoder);
+    decoding.readVarUint(decoder);
+    if (decoding.readVarString(decoder).length > MAX_PRESENCE_CHARS) return false;
+    if (!awareness.states.has(id)) fresh += 1;
+  }
+  return owned + fresh <= MAX_ANNOUNCED;
+}
+
 export function createRoomDoc(): Y.Doc {
   return new Y.Doc({ gc: true });
 }
@@ -160,6 +195,7 @@ export function handleIncoming(
   message: Uint8Array,
   role: SocketRole,
   sender: unknown = null,
+  owned = 0,
 ): Uint8Array | null {
   const encoder = encoding.createEncoder();
   const decoder = decoding.createDecoder(message);
@@ -189,11 +225,9 @@ export function handleIncoming(
       return null;
     }
     case MESSAGE_AWARENESS: {
-      awarenessProtocol.applyAwarenessUpdate(
-        awareness,
-        decoding.readVarUint8Array(decoder),
-        sender,
-      );
+      const update = decoding.readVarUint8Array(decoder);
+      if (!presenceFits(awareness, update, owned)) return null;
+      awarenessProtocol.applyAwarenessUpdate(awareness, update, sender);
       return null;
     }
     default:
