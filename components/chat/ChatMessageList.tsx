@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { groupChatMessages } from "@/lib/chat-message-blocks";
 import { formatChatMessageBody } from "@/lib/chat-message-body";
 import type { SelectionContextPreview } from "@/lib/ai-chat-context";
+import type { AiEditOutcome, PendingAiEdit } from "@/lib/ai-review-store";
 import { formatRelativeTime, type RoomChatMessage } from "@/lib/room-chat";
 import { AiAgentMark } from "@/components/chat/AiAgentMark";
 import { AiDiffProposal } from "@/components/chat/AiDiffProposal";
@@ -40,14 +41,13 @@ type ChatMessageListProps = {
   canMutateViaAi?: boolean;
   /** Override empty-state subtitle. */
   emptySubtitle?: string;
-  pendingEdit?: {
-    messageId: string;
-    before: string;
-    after: string;
-  } | null;
-  editOutcomes?: Record<string, "accepted" | "rejected" | "auto">;
+  pendingEdit?: PendingAiEdit | null;
+  editOutcomes?: Record<string, AiEditOutcome>;
   onAcceptEdit?: () => void;
   onRejectEdit?: () => void;
+  /** Ask the same thing again, about the note as it is now. */
+  onAskAgain?: () => void;
+  onSkipChange?: (changeId: string, skip: boolean) => void;
   readOnly?: boolean;
   streamingText?: string | null;
   messageContexts?: Record<string, SelectionContextPreview>;
@@ -76,6 +76,8 @@ export function ChatMessageList({
   editOutcomes = {},
   onAcceptEdit,
   onRejectEdit,
+  onAskAgain,
+  onSkipChange,
   readOnly = false,
   streamingText = null,
   messageContexts = {},
@@ -199,6 +201,10 @@ export function ChatMessageList({
                           <AiDiffProposal
                             before={pendingEdit.before}
                             after={pendingEdit.after}
+                            changes={pendingEdit.changes}
+                            changedBy={pendingEdit.changedBy}
+                            onSkipChange={onSkipChange}
+                            onAskAgain={onAskAgain}
                             onAccept={onAcceptEdit}
                             onReject={onRejectEdit}
                             disabled={busy || readOnly}
@@ -215,6 +221,8 @@ export function ChatMessageList({
                               </>
                             ) : editOutcomes[message.id] === "rejected" ? (
                               <>Rejected — note unchanged</>
+                            ) : editOutcomes[message.id] === "unused" ? (
+                              <>Not applied: the text was changed meanwhile</>
                             ) : canMutateViaAi ? (
                               <>Proposed edit</>
                             ) : (
