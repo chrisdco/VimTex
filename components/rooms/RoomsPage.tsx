@@ -15,7 +15,7 @@ import { MoveRoomsDialog } from "@/components/rooms/MoveRoomsDialog";
 import { RoomListItem } from "@/components/rooms/RoomListItem";
 import { createRoomId, loadDisplayName } from "@/lib/collab";
 import { dateStamp, downloadFile } from "@/lib/download-file";
-import { ensureRoomCapabilities } from "@/lib/room-auth";
+import { ensureRoomCapabilities, RoomsNeedTeamError } from "@/lib/room-auth";
 import {
   buildRoomRows,
   cleanText,
@@ -141,9 +141,13 @@ export function RoomsPage() {
       if (loadUiVariant() === "forge") saveNote(roomId, content);
       else putStartNote(roomId, content);
       loadPage(`/?room=${encodeURIComponent(roomId)}`);
-    } catch {
+    } catch (err) {
       setCreating(false);
-      setError("The new room could not be made. Check your connection.");
+      setError(
+        err instanceof RoomsNeedTeamError
+          ? err.message
+          : "The new room could not be made. Check your connection.",
+      );
     }
   };
 

@@ -38,6 +38,7 @@ import { TeamLibraryHost } from "@/components/team/TeamLibraryHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
 import { RoomAccessDenied } from "@/components/RoomAccessDenied";
 import { TeamRoomRefused } from "@/components/team/TeamRoomRefused";
+import { RoomsNeedTeam } from "@/components/team/RoomsNeedTeam";
 import { RoomUnavailableScreen } from "@/components/RoomUnavailableScreen";
 import { SidePanel } from "@/components/SidePanel";
 import { openPreferences } from "@/lib/ui-events";
@@ -69,6 +70,7 @@ import {
   hydrateRoomCapabilities,
   loadEditSecret,
   mintEditCapabilityForNewRoom,
+  RoomsNeedTeamError,
 } from "@/lib/room-auth";
 import { useRoomGate } from "@/lib/use-room-gate";
 import {
@@ -172,6 +174,7 @@ export function ForgeShell({
   const [team, setTeam] = useState<{ roomId: string; id: string } | null>(null);
   const [capabilityReady, setCapabilityReady] = useState(false);
   /** Set while a new room could not be made; tries again. */
+  const [needsTeam, setNeedsTeam] = useState(false);
   const [retryNewRoom, setRetryNewRoom] = useState<
     (() => Promise<void>) | null
   >(null);
@@ -346,11 +349,12 @@ export function ForgeShell({
           setRetryNewRoom(null);
           setEditSecret(edit);
           setCapabilityReady(true);
-        } catch {
+        } catch (err) {
           if (roomIdRef.current !== roomId) return;
           // No room yet, so no address: reloading would open one that isn't there.
           window.history.replaceState({}, "", "/");
-          setRetryNewRoom(() => makeRoom);
+          if (err instanceof RoomsNeedTeamError) setNeedsTeam(true);
+          else setRetryNewRoom(() => makeRoom);
         }
       };
       void makeRoom();
@@ -620,6 +624,7 @@ export function ForgeShell({
     [tabs],
   );
 
+  if (needsTeam) return <RoomsNeedTeam />;
   if (retryNewRoom) return <RoomUnavailableScreen onRetry={retryNewRoom} />;
 
   if (gate.unavailable) {

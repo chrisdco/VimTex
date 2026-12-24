@@ -20,6 +20,7 @@ interface Env {
   TEAM_RATE_LIMITER?: RateLimit;
   /** "off" stops new teams. */
   TEAM_CREATE?: string;
+  ROOM_CREATE?: string;
 }
 
 interface DurableObjectConstructor {

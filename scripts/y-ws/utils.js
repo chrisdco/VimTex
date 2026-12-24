@@ -10,7 +10,7 @@ const debounce = require('lodash.debounce')
 
 const callbackHandler = require('./callback.js').callbackHandler
 const isCallbackSet = require('./callback.js').isCallbackSet
-const { verifyViewToken, verifyAuthToken, verifyEditSecret, teamPassAccess, linkPolicyOf } = require('./room-auth.js')
+const { verifyViewToken, verifyAuthToken, verifyEditSecret, teamPassAccess, linkPolicyOf, needsTeamToExist } = require('./room-auth.js')
 const { readRoomMeta, isRoomExpired, hasEditAcl } = require('./room-meta.js')
 
 const CALLBACK_DEBOUNCE_WAIT = parseInt(process.env.CALLBACK_DEBOUNCE_WAIT) || 2000
@@ -403,6 +403,10 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
   if (isRoomExpired(meta)) {
     console.warn('[vimtex] Rejected WS join — room expired', resolvedDocName)
     conn.close()
+    return
+  }
+  if (needsTeamToExist(meta)) {
+    conn.close(4003, 'no such room')
     return
   }
   const pass = searchParams.get('pass')
