@@ -36,7 +36,61 @@ hybrid. The two non-negotiable rules:
 - **Headings:** `#` … `######` plus a space, or `\section{}` / `\subsection{}` /
   `\subsubsection{}` on their own line, render as headings in the preview and PDF,
   appear in the outline, and are bold in the editor. `#word` without a space is
-  literal text. Other Markdown (bold, lists, links) is not rendered.
+  literal text.
+- **Bold, italic and simple lists:** §2.1 and §2.2. Other Markdown (links, tables,
+  quotes, `_underscores_`) is not rendered.
+
+### 2.1 Bold and italic
+
+| Form | Bold | Italic | Both |
+|------|------|--------|------|
+| Stars | `**bold**` | `*italic*` | `***both***` |
+| Commands | `\textbf{bold}` | `\emph{italic}`, `\textit{italic}` | nested |
+
+People type stars without thinking, so a pair of them is a mark where it cannot be a
+product (`lib/emphasis.ts`). Any other star is text and never an error.
+
+- Stars open before a non-space, at the start of a word: not after a letter, a digit
+  or a closing bracket (`a*b*c`, `f(x)*g*h`). They close after a non-space, at the end
+  of a word. Chinese, Japanese, Korean and Thai need no space around them.
+- One closes one and two close two. An opener with no closer is text.
+- Both ends are on one line, with no display maths between. Inline maths inside is
+  fine: `**Let \(x\) be**`.
+- A single pair right after a digit, `=`, `+`, `/`, a closing brace or a lone letter,
+  with no word in it, is a product: `2 *x* 3`. `in 2019 *Nature*` is italic.
+- Maths, `` `code` ``, code fences, `%` comments and the arguments of other commands
+  are never read for marks. Headings are.
+- `\*` is a plain star.
+- A command needs its closing brace on the same line and something inside;
+  otherwise it shows as typed.
+
+**What changes in old notes.** Only text with these marks looks different: paired
+stars are drawn, `\*` shows as `*`, and `\textbf{}`, `\textit{}` and `\emph{}` outside
+delimiters are prose instead of maths, so they use the text font, wrap, and may hold
+maths. Undelimited maths (§3.2) stops at a mark, so in `**so x^2=4**` the stars are
+no longer part of the equation. Inside `\( \)`, `\[ \]` and `$` nothing changes. The
+text itself is never rewritten.
+
+*Why stricter than Markdown?* CommonMark reads `a*b*c` as italic. In a maths note a
+lost multiplication sign is worse than a star that shows.
+
+*Why one line only?* A star typed at the top of a note must not restyle what someone
+else is writing further down.
+
+In Live view the marks are hidden except on a line with the caret.
+
+### 2.2 Simple lists
+
+A line that starts with `- ` or a number of up to three digits, a dot and a space
+(`1. `) is a list item in the preview, the PDF and exports. Live view shows the source.
+
+- A numbered list directly below a line of text must start with `1.`, so a sentence
+  that wraps before `42. ` stays a sentence. The first number is kept.
+- A line indented by two spaces or more carries the item above on. Lists have one
+  level: an indented `- ` is such a line and keeps its dash.
+- The marker is not part of undelimited maths: `1. x = 2` is item 1.
+
+**What changes in old notes.** Lines that start this way are now drawn as a list.
 
 ## 3. Math
 
@@ -101,7 +155,8 @@ use `\[ \]` to get display layout.
 ### 3.3 Escaping
 
 Within prose, literal TeX specials must be escaped: `\%`, `\#`, `\&`, `\$`, `\_`,
-`\{`, `\}`. A `$` needs it only where §3.1 would read maths. Unescaped `%` is a comment (see §2). Escaped forms are preserved in
+`\{`, `\}`. A `$` needs it only where §3.1 would read maths, and a star (`\*`) only
+where §2.1 would read a mark. Unescaped `%` is a comment (see §2). Escaped forms are preserved in
 the source and render literally.
 
 ## 4. Rendering (preview)
@@ -134,12 +189,12 @@ rewrites delimiters for other apps. **Copy VimTex source** is the lossless path.
 | Action | What you get |
 |--------|----------------|
 | **Copy VimTex source** | Clipboard = live buffer, unchanged |
-| **Export as LaTeX** | Overleaf-ready `.tex`: `\documentclass{article}` + `fontenc` + `amsmath,amssymb` + `\begin{document}…\end{document}`. Skips the wrapper if `\begin{document}` is already present. Delimiters are `\( \)` / `\[ \]`; `$x$` becomes `\(x\)` and a price `\$5`. Bare math is wrapped. `#` headings become `\section*` / `\subsection*`. |
-| **Export as Markdown** | `.md` with `$` / `$$` instead of `\( \)` / `\[ \]` (Obsidian, GitHub, Jupyter). Bare math is **not** wrapped. A price becomes `\$5`, so it cannot pair with an equation's dollar. |
+| **Export as LaTeX** | Overleaf-ready `.tex`: `\documentclass{article}` + `fontenc` + `amsmath,amssymb` + `\begin{document}…\end{document}`. Skips the wrapper if `\begin{document}` is already present. Delimiters are `\( \)` / `\[ \]`; `$x$` becomes `\(x\)` and a price `\$5`. Bare math is wrapped. `#` headings become `\section*` / `\subsection*`, `**x**` becomes `\textbf{x}`, `*x*` becomes `\emph{x}`, and lists become `itemize` / `enumerate`. A note that has its own `\begin{document}` is not rewritten at all. |
+| **Export as Markdown** | `.md` with `$` / `$$` instead of `\( \)` / `\[ \]` (Obsidian, GitHub, Jupyter). Bare math is **not** wrapped. A price becomes `\$5`, so it cannot pair with an equation's dollar. Stars and lists stay as typed; `\textbf{x}` and `\emph{x}` become stars where stars would read the same. |
 | **Export as PDF** | Browser print of the **rendered** note (Save as PDF). Light paper; KaTeX as in preview. Not a LaTeX compiler. |
 | **Sketches in exports** | Markdown embeds an SVG picture; LaTeX leaves a `%` comment line; PDF shows the drawing. |
 | **Copy equation TeX / SVG / PNG** | Preview hover bar sits on the equation: TeX source, SVG, or PNG (black on white, KaTeX fonts embedded). |
-| **Import `.tex` / `.md`** | UTF-8, strip BOM, CRLF → LF. Full LaTeX files import **only the document body**. `$` / `$$` math is converted to `\( \)` / `\[ \]` (toast: `converted $ math`): in `.md` by the rules of §3.1, in `.tex` every unescaped pair. Escaped `\$` is left alone. |
+| **Import `.tex` / `.md`** | UTF-8, strip BOM, CRLF → LF. Full LaTeX files import **only the document body**. `$` / `$$` math is converted to `\( \)` / `\[ \]` (toast: `converted $ math`): in `.md` by the rules of §3.1, in `.tex` every unescaped pair. Escaped `\$` is left alone. In `.tex`, stars that §2.1 would read become `\*`, commands stay, and plain `itemize` / `enumerate` lists become `- ` / `1. ` lines. |
 
 The imported text replaces the current room buffer and syncs to peers.
 
@@ -160,6 +215,8 @@ the AI system prompt (`lib/ai-chat.ts`) share these conventions.
 | Display math | `\[ \]`, `$$x$$` | `render-note.ts` |
 | `$` / `$$` | maths by the rules of §3.1, else literal; converted on paste, import and export | `lib/dollar-math.ts`, `lib/math-delimiters.ts` |
 | Headings | `# …` or `\section{…}` on its own line | `render-note.ts`, `lib/tex-outline.ts` |
+| Bold, italic | paired stars, `\textbf{}`, `\emph{}`, `\textit{}` by §2.1 | `lib/emphasis.ts`, `lib/cm-emphasis.ts` |
+| Lists | `- ` and `1. ` at the start of a line | `lib/note-lists.ts` |
 | `%` comments | stripped in preview, kept in source / Copy / file export | `render-note.ts` |
 | Title | `\title{...}` then first line | `lib/document-title.ts` |
 | Copy | lossless buffer | `lib/copy-note.ts` |

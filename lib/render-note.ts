@@ -11,6 +11,7 @@ import {
 } from "./math-limits.ts";
 import { dollarSpanAt, endOfCode } from "./dollar-math.ts";
 import { emphasisCommandAt, findEmphasis, type Emphasis } from "./emphasis.ts";
+import { findListItems, listMarkerOf, type ListItem } from "./note-lists.ts";
 import { draftsOf } from "./tex-draft.ts";
 import { plainMathError } from "./tex-errors.ts";
 import { consumeBraced, consumeBracketed, consumeTeXSuffix } from "./tex-groups.ts";
@@ -285,6 +286,11 @@ export function emphasisIn(text: string): readonly Emphasis[] {
   return parseCached(text, 0).emphasis;
 }
 
+/** The note's list items, by the offset their line starts at. */
+export function listItemsIn(text: string): ReadonlyMap<number, ListItem> {
+  return parseCached(text, 0).items;
+}
+
 /** The same beside parseDraft. */
 export function draftEmphasisIn(text: string): readonly Emphasis[] {
   return parseCached(text, 1).emphasis;
@@ -296,6 +302,7 @@ type Parsed = {
   text: string;
   segments: readonly NoteSegment[];
   emphasis: readonly Emphasis[];
+  items: ReadonlyMap<number, ListItem>;
 };
 const lastParse: Array<Parsed | null> = [null, null];
 
@@ -352,11 +359,9 @@ function endOfOpenMath(text: string, from: number, display: boolean): number {
 
 function parseNoteUncached(text: string, drafts: boolean): Omit<Parsed, "text"> {
   const { segments: explicit, code } = parseExplicitDelimiters(text, drafts);
-  const emphasis = findEmphasis(
-    text,
-    explicit.filter((seg) => seg.type === "math"),
-    code,
-  );
+  const equations = explicit.filter((seg) => seg.type === "math");
+  const emphasis = findEmphasis(text, equations, code);
+  const skip = [...equations, ...code].sort((a, b) => a.from - b.from);
   // Undelimited maths ends where bold or italic starts or ends: `**x = 2**`.
   const stops: Stops = {
     at: emphasis
@@ -371,10 +376,10 @@ function parseNoteUncached(text: string, drafts: boolean): Omit<Parsed, "text"> 
       segments.push(seg);
       continue;
     }
-    segments.push(...autoMathLines(seg.content, seg.from, stops));
+    segments.push(...autoMathLines(seg.content, seg.from, stops, startsLine(text, seg.from)));
   }
 
-  return { segments: mergeAdjacentText(segments), emphasis };
+  return { segments: mergeAdjacentText(segments), emphasis, items: findListItems(text, skip) };
 }
 
 function parseExplicitDelimiters(
@@ -537,11 +542,16 @@ export function findCommentStart(line: string): number {
   return -1;
 }
 
+function startsLine(text: string, at: number): boolean {
+  return at === 0 || text[at - 1] === "\n";
+}
+
 /** Auto-detect TeX command spans inside text; whole lines are not promoted. */
 function autoMathLines(
   content: string,
   baseOffset: number,
   stops: Stops,
+  newLine: boolean,
 ): NoteSegment[] {
   if (!content) return [];
 
@@ -566,7 +576,14 @@ function autoMathLines(
     const line = stripComment(part);
     if (line.length === 0) continue;
 
-    segments.push(...parseInlineAutoMath(line, absFrom, stops));
+    // `1. x = 2`: the number is not part of the equation.
+    const marker = newLine || absFrom > baseOffset ? listMarkerOf(line) : "";
+    if (marker) {
+      const to = absFrom + marker.length;
+      segments.push({ type: "text", content: marker, from: absFrom, to });
+    }
+    const words = line.slice(marker.length);
+    segments.push(...parseInlineAutoMath(words, absFrom + marker.length, stops));
   }
 
   return segments;
@@ -812,7 +829,7 @@ function tagsOf(emphasis: readonly Emphasis[]) {
 
 /** Full-document HTML (PDF export, tests). */
 export function renderNoteToHtml(text: string): string {
-  return renderParts(parseNote(text), emphasisIn(text))
+  return renderParts(parseCached(text, 0))
     .map((part) => part.html)
     .join("");
 }
@@ -860,12 +877,11 @@ export function renderNoteBlocks(text: string): string[] {
 
 /** The preview's blocks with the source range of each. */
 export function renderNoteParts(text: string, hold?: HoldEquation): NotePart[] {
-  return renderParts(parseDraft(text), draftEmphasisIn(text), hold, text);
+  return renderParts(parseCached(text, 1), hold, text);
 }
 
 function renderParts(
-  segments: readonly NoteSegment[],
-  emphasis: readonly Emphasis[],
+  { segments, emphasis, items }: Parsed,
   hold?: HoldEquation,
   source?: string,
 ): NotePart[] {
@@ -914,6 +930,21 @@ function renderParts(
 
   const flushInline = () => {
     let para: typeof lines = [];
+    let list: { item: ListItem; lines: typeof lines } | null = null;
+    const flushList = () => {
+      if (!list) return;
+      const { item, lines: rows } = list;
+      const { from } = rows[0]!;
+      const { to } = rows.at(-1)!;
+      const start = item.number ?? 1;
+      const inner = rows.map((row) => `<li>${row.html}</li>`).join("");
+      const html =
+        item.number === null
+          ? `<ul>${inner}</ul>`
+          : `<ol${start === 1 ? "" : ` start="${start}"`}>${inner}</ol>`;
+      blocks.push({ html, from, to, key: keyFor(`l${special}`, html, from, to) });
+      list = null;
+    };
     const flushPara = () => {
       if (para.length > 0) {
         const html = `<p>${para.map((line) => line.html).join("<br />")}</p>`;
@@ -924,6 +955,22 @@ function renderParts(
       para = [];
     };
     for (const line of lines) {
+      const item = items.get(line.from);
+      const words = item && line.html.slice(item.marker.length);
+      if (item && words?.trim()) {
+        flushPara();
+        if (list && (list.item.number === null) !== (item.number === null)) flushList();
+        list ??= { item, lines: [] };
+        list.lines.push({ ...line, html: words });
+        continue;
+      }
+      if (list && /^ {2,}\S/.test(line.html)) {
+        const last = list.lines.at(-1)!;
+        last.html += `<br />${line.html.trimStart()}`;
+        last.to = line.to;
+        continue;
+      }
+      flushList();
       if (!line.html) {
         flushPara();
         continue;
@@ -947,6 +994,7 @@ function renderParts(
         para.push(line);
       }
     }
+    flushList();
     flushPara();
     lines = [];
     special = "";

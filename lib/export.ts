@@ -1,7 +1,7 @@
 import { deriveDocumentTitle } from "./document-title.ts";
 import { commandsToStars } from "./emphasis-convert.ts";
 import { vimtexToMarkdownDollars } from "./math-delimiters.ts";
-import { emphasisIn, parseNote, renderNoteToHtml } from "./render-note.ts";
+import { emphasisIn, listItemsIn, parseNote, renderNoteToHtml } from "./render-note.ts";
 import { sketchesToMarkdown, sketchesToTex } from "./sketch.ts";
 import { readSketch } from "./sketch-store.ts";
 
@@ -89,7 +89,9 @@ const MATHS = "\uFDD0";
 const BOLD = "\uFDD1";
 const ITALIC = "\uFDD2";
 const END = "\uFDD3";
-const STAND_INS = /[\uFDD0-\uFDD3]/g;
+const BULLET = "\uFDD4";
+const NUMBER = "\uFDD5";
+const STAND_INS = /[\uFDD0-\uFDD5]/g;
 
 /**
  * Rebuild a compilable fragment: wrap bare math, keep `\( \)` / `\[ \]`,
@@ -110,6 +112,12 @@ export function noteToOverleafBody(raw: string): string {
     swaps.push({ from, to: bodyFrom, text: kind === "strong" ? BOLD : ITALIC });
     swaps.push({ from: bodyTo, to, text: END });
   }
+  const numbers: number[] = [];
+  for (const [from, { marker, number }] of listItemsIn(note)) {
+    if (number !== null) numbers.push(number);
+    const text = number === null ? BULLET : NUMBER;
+    swaps.push({ from, to: from + marker.length, text });
+  }
   let text = "";
   let at = 0;
   for (const swap of swaps.sort((a, b) => a.from - b.from)) {
@@ -118,10 +126,43 @@ export function noteToOverleafBody(raw: string): string {
   }
   // Whole lines at once, so a heading keeps the maths and bold words in it.
   let used = 0;
-  return escapeOverleafText(text + note.slice(at)).replace(STAND_INS, (mark) => {
+  const lines = asTexLists(escapeOverleafText(text + note.slice(at)), numbers);
+  return lines.replace(STAND_INS, (mark) => {
     if (mark === MATHS) return maths[used++]!;
     return mark === BOLD ? "\\textbf{" : mark === ITALIC ? "\\emph{" : "}";
   });
+}
+
+/** Lines that start with a list stand-in, as `itemize` and `enumerate`. */
+function asTexLists(text: string, numbers: number[]): string {
+  if (!/[\uFDD4\uFDD5]/.test(text)) return text;
+  const out: string[] = [];
+  let open = "";
+  let used = 0;
+  const close = () => {
+    if (open) out.push(`\\end{${open}}`);
+    open = "";
+  };
+  for (const line of text.split("\n")) {
+    const kind = line[0] === BULLET ? "itemize" : line[0] === NUMBER ? "enumerate" : "";
+    if (!kind) {
+      if (!/^ {2,}\S/.test(line)) close();
+      out.push(line);
+      continue;
+    }
+    if (open !== kind) {
+      close();
+      open = kind;
+      out.push(`\\begin{${kind}}`);
+      const first = kind === "enumerate" ? numbers[used]! : 1;
+      if (first !== 1) out.push(`\\setcounter{enumi}{${first - 1}}`);
+    }
+    if (kind === "enumerate") used += 1;
+    // `\item [a]` would take the bracket for a label.
+    out.push(`\\item ${line.slice(1).replace(/^\[/, "{[}")}`);
+  }
+  close();
+  return out.join("\n");
 }
 
 /** Minimal article wrapper so Overleaf / pdfLaTeX can compile a fragment. */

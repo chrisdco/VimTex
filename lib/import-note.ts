@@ -6,6 +6,7 @@
 
 import { escapeStars } from "./emphasis-convert.ts";
 import { markdownDollarsToVimtex, texDollarsToVimtex } from "./math-delimiters.ts";
+import { texListsToLines } from "./note-lists.ts";
 
 export const NOTE_IMPORT_ACCEPT = ".tex,.md,.markdown,.txt";
 export const NOTE_IMPORT_MAX_BYTES = 1_048_576;
@@ -57,7 +58,7 @@ export function prepareImportedNote(
     ? texDollarsToVimtex(body)
     : markdownDollarsToVimtex(body);
   return {
-    content: looksTex ? escapeStars(content) : content,
+    content: looksTex ? texListsToLines(escapeStars(content)) : content,
     convertedDollarMath: content !== body,
   };
 }
