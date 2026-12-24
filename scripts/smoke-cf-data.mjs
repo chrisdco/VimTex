@@ -175,6 +175,22 @@ async function outAndBack(at, room) {
   for (const { provider } of [old, person]) provider.destroy();
 }
 
+/** People keep typing while the room runs out. */
+async function expiry() {
+  const id = `smokeexpiry${Date.now().toString(16)}`;
+  const { edit } = await api("POST", `rooms/${id}/capabilities`, {});
+  const people = Array.from({ length: 4 }, () => connect(id, { edit }));
+  await Promise.all(people.map((p) => p.synced));
+  const set = { "x-vimtex-edit": edit };
+  assert.equal((await api("PATCH", `rooms/${id}/meta`, { expiresAt: Date.now() + 1500 }, set)).status, 200);
+  const typing = setInterval(() => people.forEach((p) => p.text.insert(0, "late ")), 15);
+  await until(() => people.every((p) => !p.provider.wsconnected), "everyone is out of an expired room");
+  clearInterval(typing);
+  for (const { provider } of people) provider.destroy();
+  // Longer than the room waits before it saves. The end of the run looks for text.
+  await sleep(3000);
+}
+
 async function run() {
   await start();
   const team = await api("POST", "teams", { name: "Lab", myName: "Ada" });
@@ -214,6 +230,7 @@ async function run() {
 
   await drawings(at, rooms[1]);
   await outAndBack(at, rooms[2]);
+  await expiry();
 
   assert.equal((await api("POST", `${at}/deletion`, { name: "Lab" })).status, 201);
   for (const { person } of [...rooms, { person: member }]) person.provider.destroy();
