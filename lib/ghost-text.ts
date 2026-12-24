@@ -3,6 +3,8 @@
  * Pure heuristics — no model call. AI type-ahead can layer on later.
  */
 
+import { parseNote } from "./render-note.ts";
+
 export type GhostSuggestion = {
   /** Text to insert at the caret. */
   text: string;
@@ -31,6 +33,13 @@ export function suggestEndEnvironment(
   return { text: `\n${end}`, from: head };
 }
 
+/** The last `\[` or `\(` that is not the end of a row break, `\\[2pt]`. */
+function lastOpener(text: string, token: string): number {
+  let at = text.lastIndexOf(token);
+  while (at > 0 && text[at - 1] === "\\") at = text.lastIndexOf(token, at - 2);
+  return at;
+}
+
 /** Suggest closing math delimiters when an opener is unmatched before the caret. */
 export function suggestMathCloser(
   doc: string,
@@ -40,19 +49,27 @@ export function suggestMathCloser(
   const before = doc.slice(0, head);
   const after = doc.slice(head);
 
-  const openDisplay = before.lastIndexOf("\\[");
+  const openDisplay = lastOpener(before, "\\[");
   const closeDisplay = before.lastIndexOf("\\]");
   if (openDisplay > closeDisplay && !after.startsWith("\\]")) {
     return { text: "\\]", from: head };
   }
 
-  const openInline = before.lastIndexOf("\\(");
+  const openInline = lastOpener(before, "\\(");
   const closeInline = before.lastIndexOf("\\)");
   if (openInline > closeInline && !after.startsWith("\\)")) {
     return { text: "\\)", from: head };
   }
 
-  if (/(^|[^\\])\$\$$/.test(before) && !after.startsWith("$$")) {
+  // The dollar just typed closed an equation: nothing is open.
+  if (
+    before.endsWith("$") &&
+    parseNote(doc).some((seg) => seg.type === "math" && seg.dollar && seg.to === head)
+  ) {
+    return null;
+  }
+
+  if (/(^|[^\\$])\$\$$/.test(before) && !after.startsWith("$$")) {
     // Completed opener $$ at caret with no closer yet in the prefix after last $$.
     const last = before.lastIndexOf("$$");
     const afterOpen = before.slice(last + 2);
@@ -62,7 +79,8 @@ export function suggestMathCloser(
   }
 
   // Single $ — only right after an opener `$` (not an odd-count scan of the whole buffer).
-  if (/(^|[^\\])\$$/.test(before) && !before.endsWith("$$") && !after.startsWith("$")) {
+  // `US$` and `5$` are money.
+  if (/(^|[^\\$\p{L}\p{N}])\$$/u.test(before) && !after.startsWith("$")) {
     return { text: "$", from: head };
   }
   return null;

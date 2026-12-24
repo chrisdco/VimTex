@@ -13,18 +13,18 @@ type Body = { from: number; to: number };
 function bodyAround(doc: string, head: number): Body | null {
   const start = Math.max(0, head - LOOK);
   const stack: Array<{ name: string; from: number }> = [];
-  const tags = /\\(begin|end)\{([a-zA-Z]+\*?)\}(?:\{[^{}\n]*\}|\[[^\]\n]*\])*|\\\]|\\\\/g;
+  const tags = /\\(begin|end)\{([a-zA-Z]+\*?)\}(?:\{[^{}\n]*\}|\[[^\]\n]*\])*|\\\]|\\[\\$]|\$\$/g;
   tags.lastIndex = start;
   let found: { name: string; from: number } | null = null;
   let depth = 0;
   for (let m = tags.exec(doc); m && m.index < head + LOOK; m = tags.exec(doc)) {
-    if (m[0] === "\\\\") continue;
+    if (m[0] === "\\\\" || m[0] === "\\$") continue;
     if (m.index >= head && !found) {
       found = stack.at(-1) ?? null;
       if (!found || !CELL_ENV.test(found.name)) return null;
     }
     // The equation ended without its \end: work up to here.
-    if (m[0] === "\\]") {
+    if (m[0] === "\\]" || m[0] === "$$") {
       if (found) return { from: found.from, to: m.index };
       stack.length = 0;
       continue;
