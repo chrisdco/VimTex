@@ -110,13 +110,20 @@ export function CommandPalette({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, shortcut, setOpen]);
 
+  // Emptied in the same render that opens it. In an effect, the last search
+  // showed first and the clearing wiped whatever had been typed by then.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) updateQuery("");
+  }
+
   useEffect(() => {
-    if (open) {
-      updateQuery("");
-      setActive(0);
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
-  }, [open, updateQuery]);
+    if (!open) return;
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    // Closed before the frame came: do not pull focus into a hidden box.
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
