@@ -77,11 +77,6 @@ const nextConfig: NextConfig = {
             ]
           : []),
       ],
-      // Finished files in public/, made by site/build.mjs.
-      afterFiles: [
-        { source: "/welcome", destination: "/welcome.html" },
-        { source: "/manual", destination: "/manual.html" },
-      ],
     };
   },
 };
