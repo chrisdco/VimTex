@@ -30,7 +30,7 @@ import {
   PUBLIC_BETA_TTL_MS,
   logEvent,
 } from "./constants";
-import { json } from "./cors";
+import { configuredOrigins, json } from "./cors";
 import { hasPlace } from "./places";
 import {
   deleteAllSnapshots,
@@ -436,11 +436,7 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   private originOk(origin: string): boolean {
-    const allowed = (this.env.ALLOWED_ORIGINS || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    return allowed.includes(origin);
+    return configuredOrigins(this.env).includes(origin);
   }
 
   private async handleHttp(request: Request, url: URL): Promise<Response> {

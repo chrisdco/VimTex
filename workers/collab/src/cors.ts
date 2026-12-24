@@ -20,9 +20,13 @@ function toOrigin(entry: string): string {
   }
 }
 
+/** Only what was set for this deployment; empty until someone sets it. */
+export function configuredOrigins(env: Env): string[] {
+  return (env.ALLOWED_ORIGINS?.split(",") ?? []).map(toOrigin).filter(Boolean);
+}
+
 export function allowedOrigins(env: Env): string[] {
-  const raw = env.ALLOWED_ORIGINS?.split(",") ?? [];
-  const extra = raw.map(toOrigin).filter(Boolean);
+  const extra = configuredOrigins(env);
   return extra.length > 0 ? extra : DEFAULT_ORIGINS;
 }
 
