@@ -2,6 +2,7 @@ import { exportAsMd, exportAsPdf, exportAsTex } from "./export";
 import { copyVimtexSourceToClipboard } from "./copy-note";
 import { openNoteImport, openRoomsPage, runLiveAction } from "./ui-events";
 import { toggleCheckSteps } from "./check-steps/prefs.ts";
+import { hasSteps, playSteps } from "./play-steps/find.ts";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
 import type { EditorMode } from "./editor-mode";
 import type { NewRoomOptions, ViewMode } from "./types";
@@ -268,6 +269,17 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
       else onTogglePreview?.();
     },
   });
+  if (hasSteps(note)) {
+    list.push({
+      id: "play-steps",
+      label: "Play steps",
+      keywords: "play steps derivation one line at a time lecture explain read aloud",
+      hint: "Note",
+      group: "View",
+      icon: "eye",
+      run: () => playSteps(),
+    });
+  }
   const otherMode = editorMode === "vim" ? "standard" : "vim";
   list.push({
     id: "toggle-editor-mode",

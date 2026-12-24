@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { PlaySteps } from "@/components/PlaySteps";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { BottomPanelTabs } from "@/components/BottomPanelTabs";
@@ -840,6 +841,7 @@ export function ForgeShell({
         onClose={() => setCheatsheetOpen(false)}
         onOpenOnboarding={() => setOnboardingOpen(true)}
       />
+      <PlaySteps note={note} />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
