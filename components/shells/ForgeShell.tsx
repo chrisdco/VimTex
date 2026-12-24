@@ -88,6 +88,7 @@ import {
   type SessionTemplate,
 } from "@/lib/templates";
 import {
+  DEFAULT_EDITOR_MODE,
   loadEditorMode,
   saveEditorMode,
   type EditorMode,
@@ -138,7 +139,7 @@ export function ForgeShell({
 }: ForgeShellProps) {
   const [note, setNote] = useState("");
   const [vimMode, setVimMode] = useState<VimMode>("normal");
-  const [editorMode, setEditorMode] = useState<EditorMode>("vim");
+  const [editorMode, setEditorMode] = useState<EditorMode>(DEFAULT_EDITOR_MODE);
   const [localSeed, setLocalSeed] = useState<string | null>(null);
   const [collabStatus, setCollabStatus] =
     useState<CollabStatus>("connecting");

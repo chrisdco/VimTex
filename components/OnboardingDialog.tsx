@@ -23,7 +23,7 @@ const STEPS = [
 
 /** The four first-visit tips — shared by this dialog and the first-join name step. */
 export function OnboardingSteps({
-  editorMode = "vim",
+  editorMode = "standard",
   className = "mt-4 space-y-3",
 }: {
   editorMode?: EditorMode;
@@ -44,7 +44,7 @@ export function OnboardingSteps({
 export function OnboardingDialog({
   open,
   onClose,
-  editorMode = "vim",
+  editorMode = "standard",
 }: OnboardingDialogProps) {
   const titleId = useId();
   // Focus "Start editing" so keys don't reach the editor behind the dialog.

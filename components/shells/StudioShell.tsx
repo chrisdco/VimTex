@@ -76,6 +76,8 @@ import {
 } from "@/lib/room-auth";
 import { useRoomGate } from "@/lib/use-room-gate";
 import {
+  DEFAULT_EDITOR_MODE,
+  isTouchOnlyDevice,
   loadEditorMode,
   saveEditorMode,
   type EditorMode,
@@ -154,7 +156,7 @@ export function StudioShell({
 }: StudioShellProps) {
   const [note, setNote] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("split");
-  const [editorMode, setEditorMode] = useState<EditorMode>("vim");
+  const [editorMode, setEditorMode] = useState<EditorMode>(DEFAULT_EDITOR_MODE);
   const [vimMode, setVimMode] = useState<VimMode>("normal");
   const [roomId, setRoomId] = useState<string | null>(null);
   const [collabStatus, setCollabStatus] =
@@ -232,7 +234,7 @@ export function StudioShell({
       if (storedName) {
         setUser(createCollabUser({ name: storedName }));
         setNeedsName(false);
-      } else if (mode === "standard") {
+      } else if (mode === "standard" && (isTouchOnlyDevice() || loadOnboardingSeen())) {
         setUser(createCollabUser());
         setNeedsName(false);
         if (!loadOnboardingSeen()) setOnboardingOpen(true);

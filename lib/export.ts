@@ -111,6 +111,10 @@ const BULLET = "\uFDD4";
 const NUMBER = "\uFDD5";
 const STAND_INS = /[\uFDD0-\uFDD5]/g;
 
+/** LaTeX refuses these inside `\[ \]`: they start display maths themselves. */
+const OWN_DISPLAY =
+  /^\s*\\begin\{((?:align(?:at)?|gather|equation)\*?)\}(?:(?!\\begin\{\1\})[\s\S])*\\end\{\1\}\s*$/;
+
 /**
  * Rebuild a compilable fragment: wrap bare math, keep `\( \)` / `\[ \]`,
  * turn `#` headings into sections and stars into `\textbf{}` / `\emph{}`,
@@ -122,7 +126,8 @@ export function noteToOverleafBody(raw: string): string {
   const swaps: Array<{ from: number; to: number; text: string }> = [];
   for (const seg of parseNote(note)) {
     if (seg.type !== "math") continue;
-    maths.push(seg.display ? `\\[${seg.content}\\]` : `\\(${seg.content}\\)`);
+    const own = seg.display && OWN_DISPLAY.test(seg.content);
+    maths.push(own ? seg.content.trim() : seg.display ? `\\[${seg.content}\\]` : `\\(${seg.content}\\)`);
     swaps.push({ from: seg.from, to: seg.to, text: MATHS });
   }
   for (const { kind, from, bodyFrom, bodyTo, to, tex } of emphasisIn(note)) {

@@ -148,7 +148,7 @@ test.describe("rendered page", () => {
     expect(prose).not.toContain("\\,");
     expect(prose).not.toContain("dx");
 
-    const display = await preview.locator(".katex-display").first().elementHandle();
+    const display = await preview.locator(".katex").last().elementHandle();
     await page.locator(".cm-content").click();
     await page.keyboard.press("Control+Home");
     await page.keyboard.press("End");
@@ -160,6 +160,19 @@ test.describe("rendered page", () => {
 });
 
 test.describe("light themes", () => {
+  test("the room menu follows the theme", async ({ page }) => {
+    await prepareApp(page, { displayName: "Tester" });
+    await page.addInitScript(() => localStorage.setItem("vimtex:studioAppearance", "light"));
+    await page.goto(`/?room=dp-${Date.now().toString(16)}`);
+    await page.getByRole("button", { name: "Room menu" }).click();
+    const lightness = (el: Element, of: string) =>
+      Math.max(...getComputedStyle(el).getPropertyValue(of).match(/\d+/g)!.slice(0, 3).map(Number));
+    const menu = page.getByRole("menu");
+    await expect.poll(() => menu.evaluate(lightness, "background-color")).toBeGreaterThan(200);
+    await expect(menu.getByRole("menuitem").first()).toBeVisible();
+    expect(await menu.getByRole("menuitem").first().evaluate(lightness, "color")).toBeLessThan(100);
+  });
+
   test("Share follows the theme and opens from the empty chat", async ({
     page,
   }) => {

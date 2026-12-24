@@ -385,6 +385,33 @@ function parseNoteUncached(text: string, drafts: boolean): Omit<Parsed, "text"> 
   return { segments: mergeAdjacentText(segments), emphasis, items: findListItems(text, skip) };
 }
 
+const MATHS_ENV =
+  /\\begin\{((?:align(?:ed|at|edat)?|gather(?:ed)?|equation|split|cases|array|[bBpvV]?(?:small)?matrix)\*?)\}/y;
+
+/** A whole equation environment with nothing around it: where it ends, or -1. */
+function endOfMathsEnv(text: string, at: number): number {
+  MATHS_ENV.lastIndex = at;
+  const name = MATHS_ENV.exec(text)?.[1];
+  if (!name) return -1;
+  const open = `\\begin{${name}}`;
+  const close = `\\end{${name}}`;
+  let depth = 1;
+  let i = at + open.length;
+  while (depth > 0) {
+    const end = text.indexOf(close, i);
+    if (end === -1) return -1;
+    const inner = text.indexOf(open, i);
+    if (inner !== -1 && inner < end) {
+      depth += 1;
+      i = inner + open.length;
+    } else {
+      depth -= 1;
+      i = end + close.length;
+    }
+  }
+  return i;
+}
+
 function parseExplicitDelimiters(
   text: string,
   drafts: boolean,
@@ -418,6 +445,21 @@ function parseExplicitDelimiters(
     // Same rule as findCommentStart: what a comment holds is not math.
     const escaped = i < escapedUntil;
     if (text[i] === "\\" && !escaped) {
+      // Inside code or a command's argument it belongs to that instead.
+      const envEnd = i >= noDollarsUntil ? endOfMathsEnv(text, i) : -1;
+      const lineStart = text.lastIndexOf("\n", i - 1) + 1;
+      if (envEnd !== -1 && text.slice(lineStart, i).trim() === "") {
+        emit({
+          type: "math",
+          content: text.slice(i, envEnd),
+          display: true,
+          from: i,
+          to: envEnd,
+          bodyFrom: i,
+          bodyTo: envEnd,
+        });
+        continue;
+      }
       escapedUntil = i + 2;
       if (
         i >= noDollarsUntil &&

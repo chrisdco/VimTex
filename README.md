@@ -77,7 +77,9 @@ Quick tunnels get a **new URL every restart**. For a stable hostname you need a 
 | **Studio layouts** | Split (source + preview) or Live (inline math) |
 | **Export** | `.tex` / `.md` / PDF; Studio Enhanced uses topbar **Import & Export** |
 
-Type TeX directly — no `$` required for bare commands. Use `\(...\)` for inline and `\[...\]` for display when you want them.
+Maths in a sentence goes between dollars, `$x^2$`; `$$...$$`, `\(...\)` and `\[...\]` work too. A line of TeX commands, or a whole `\begin{aligned}...\end{aligned}`, needs nothing around it.
+
+New people start with ordinary typing. Vim keys are one switch away, in Preferences or the palette.
 
 ---
 

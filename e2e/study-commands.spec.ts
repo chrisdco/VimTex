@@ -115,7 +115,8 @@ test("scrolling up while an answer arrives is left alone", async ({ page, isMobi
   const list = chat.locator(".vt-chat-list");
   const fromEnd = () => list.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
-  expect(await fromEnd()).toBeLessThan(48);
+  // Polled: a new line can land just before the list follows it.
+  await expect.poll(fromEnd).toBeLessThan(48);
   await list.hover();
   await page.mouse.wheel(0, -30);
   await page.waitForTimeout(150);
