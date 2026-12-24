@@ -126,7 +126,7 @@ test("roles, sign-in links, removal and settings", async ({ page, browser }) => 
   await ben.getByRole("button", { name: "New room" }).click({ timeout: 20_000 });
   await ben.getByLabel("Title").fill("Lemma 4");
   await ben.getByRole("button", { name: "Make and open" }).click();
-  await ben.waitForURL(/\/\?room=[a-f0-9]+&team=t[a-f0-9]{20}/);
+  await ben.waitForURL(/\/\?room=r[a-f0-9]+&team=t[a-f0-9]{20}/);
   await ben.goto(page.url().replace("/people", "/rooms"));
   await expect(ben.getByRole("link", { name: "Lemma 4" })).toBeVisible();
 
