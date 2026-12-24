@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { CheckSteps, CheckStepsButton } from "@/components/CheckSteps";
+import { RecallButton } from "@/components/RecallHost";
 import { SidePanelHeader } from "@/components/SidePanelHeader";
 import { attachEquationCopyBar } from "@/lib/equation-copy-bar";
 import { findEditor, textOf } from "@/lib/live-panes";
@@ -195,7 +196,15 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <SidePanelHeader title="Preview" actions={<CheckStepsButton />} />
+      <SidePanelHeader
+        title="Preview"
+        actions={
+          <>
+            <RecallButton note={note} />
+            <CheckStepsButton />
+          </>
+        }
+      />
       <CheckSteps note={note} preview={scrollRef} />
       {/* Contents are patched by the effect above, not by React. */}
       <div
