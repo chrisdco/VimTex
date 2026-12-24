@@ -8,11 +8,12 @@ import {
   MAX_HISTORY_MESSAGE_CHARS,
   trimAiHistory,
 } from "@/lib/ai-chat-history";
-import { createOpenCodeModel, createOpenRouterModel } from "@/lib/ai-backend";
+import { appUrl, createModel } from "@/lib/ai-backend";
 import { formatAiError } from "@/lib/ai-errors";
 import {
   CUSTOM_MODEL_PATTERN,
   DEFAULT_AI_MODEL,
+  aiKeyInfo,
   backendForModel,
   isServerKeyedModel,
   providerForModel,
@@ -64,16 +65,6 @@ type ChatRequestBody = {
   /** Cloudflare Turnstile token for shared-key AI admission. */
   turnstileToken?: string;
 };
-
-function appUrl(): string {
-  if (process.env.NEXT_PUBLIC_APP_URL) {
-    return process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
-  }
-  if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}`;
-  }
-  return "https://vimtex.local";
-}
 
 function parseOptionalString(
   value: unknown,
@@ -215,10 +206,7 @@ function parseBody(body: ChatRequestBody): {
       history: [],
       error: Response.json(
         {
-          error:
-            backend === "opencode"
-              ? "This model requires an OpenCode API key. Add one in the model picker."
-              : "This model requires your own OpenRouter API key. Add one in the model picker.",
+          error: `This model needs your own ${aiKeyInfo(backend).name} key. Add one in the model picker.`,
         },
         { status: 400 },
       ),
@@ -335,13 +323,7 @@ export async function POST(req: Request) {
     citations,
   } = parsed;
 
-  const lm =
-    backendForModel(model) === "opencode"
-      ? createOpenCodeModel(model, apiKey)
-      : createOpenRouterModel(model, apiKey, {
-          appName: "VimTex",
-          appUrl: appUrl(),
-        });
+  const lm = createModel(model, apiKey, { appName: "VimTex", appUrl: appUrl() });
 
   const system = buildSystemPrompt({
     document,

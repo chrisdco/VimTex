@@ -3350,6 +3350,15 @@ body[data-pane-resizing] * {
   margin-top: 6px;
 }
 
+.vt-chat-model-menu__key-status {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.vt-chat-model-menu__key-status:empty {
+  display: none;
+}
+
 .vt-chat-model-menu__key-link {
   padding: 0;
   border: none;
