@@ -23,6 +23,9 @@ import { editorPlaceholder } from "@/lib/cm-placeholder";
 import { createLatexCompletionExtension } from "@/lib/cm-latex-completion";
 import { latexHighlightExtension } from "@/lib/cm-latex-highlight";
 import { ghostTextExtension } from "@/lib/cm-ghost-text";
+import { writingExtension } from "@/lib/cm-writing";
+import { isWriting } from "@/lib/writing-spot";
+import { textOf } from "@/lib/live-panes";
 import { aiDiffExtension, setAiDiffLines } from "@/lib/cm-ai-diff";
 import {
   createLineNumberCompartment,
@@ -356,6 +359,9 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
           EditorView.lineWrapping,
           yCollab(ytext, provider.awareness, { undoManager: um }),
           ...(workspace.readOnly
+            ? []
+            : [writingExtension({ ytext, undoManager: um })]),
+          ...(workspace.readOnly
             ? [EditorState.readOnly.of(true), EditorView.editable.of(false)]
             : []),
           inlineMathRef.current.of(inlineMath ? [mathInlineWidgets] : []),
@@ -385,11 +391,12 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       /** Viewport coords under the lowest selected line, past gutters. */
       function publishSelectionAnchor(v: EditorView) {
         const sel = v.state.selection.main;
-        const text = v.state.doc.toString();
         const hasRange = sel.from !== sel.to;
-        const hasEquation = Boolean(
-          findEquationScope(text, sel.from, sel.to),
-        );
+        // Not while writing: the bar would cover the next line, and jump along
+        // with every equation. It is there once the caret comes back to one.
+        const hasEquation =
+          (hasRange || !isWriting()) &&
+          Boolean(findEquationScope(textOf(v), sel.from, sel.to));
         if (!hasRange && !hasEquation) {
           // Nothing to anchor. React bails out on unchanged values, so plain
           // caret moves and scrolling don't re-render the shell.
@@ -424,8 +431,13 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       const onScroll = () => publishSelectionAnchor(view);
       view.scrollDOM.addEventListener("scroll", onScroll, { passive: true });
 
+      const groupMs = um.captureTimeout;
       const onMode = (e: { mode?: string }) => {
         if (e?.mode) {
+          // Vim undoes an insert as one step, however long the pauses in it.
+          const inserting = /^(ins|rep)/.test(e.mode);
+          um.captureTimeout = inserting ? Infinity : groupMs;
+          if (!inserting) um.stopCapturing();
           onVimModeChangeRef.current(e.mode);
         }
       };
@@ -451,6 +463,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
         }
         CodeMirror.commands.undo = prevUndo;
         CodeMirror.commands.redo = prevRedo;
+        um.captureTimeout = groupMs;
         if (activeUndoManager === um) activeUndoManager = null;
         view.destroy();
         viewRef.current = null;

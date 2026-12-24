@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import {
   buildDiagnosticExplainRequest,
   buildDiagnosticFixRequest,
@@ -10,6 +10,11 @@ import {
   renderNoteDiagnostics,
   type MathDiagnostic,
 } from "@/lib/render-note";
+import {
+  subscribeWriting,
+  writingSpotIn,
+  writingVersion,
+} from "@/lib/writing-spot";
 
 type StudioDiagnosticsBarProps = {
   note: string;
@@ -20,6 +25,8 @@ type StudioDiagnosticsBarProps = {
 
 /**
  * Compact Studio error strip — only mounts when there are math diagnostics.
+ * An equation someone is still writing is not an error yet: showing it as one
+ * would flash the strip, and resize the editor, on nearly every keystroke.
  */
 export function StudioDiagnosticsBar({
   note,
@@ -27,7 +34,13 @@ export function StudioDiagnosticsBar({
   canFix = false,
   onRun,
 }: StudioDiagnosticsBarProps) {
-  const diagnostics = useMemo(() => renderNoteDiagnostics(note), [note]);
+  const all = useMemo(() => renderNoteDiagnostics(note), [note]);
+  useSyncExternalStore(subscribeWriting, writingVersion, writingVersion);
+  const diagnostics = all.filter(
+    ({ from, to, open }) =>
+      // Up to the end of the closing delimiter, two characters on.
+      writingSpotIn(from - 2, open ? to : to + 2, open) === null,
+  );
   if (diagnostics.length === 0) return null;
 
   const showAi = canExplain || canFix;

@@ -7,7 +7,7 @@ import {
   type Landmark,
   type Place,
 } from "@/lib/live-follow";
-import { parseNote } from "@/lib/render-note";
+import { parseDraft } from "@/lib/render-note";
 
 /**
  * Reads and moves the editor and preview for follow and point. It only ever
@@ -47,7 +47,7 @@ let cached: { text: string; starts: { from: number; to: number }[] } | null =
 /** Every equation in the note, in order, as source ranges. */
 export function equationsOf(text: string): { from: number; to: number }[] {
   if (cached?.text !== text) {
-    const starts = parseNote(text)
+    const starts = parseDraft(text)
       .filter((seg) => seg.type === "math")
       .map(({ from, to }) => ({ from, to }));
     cached = { text, starts };
@@ -130,7 +130,7 @@ export function readingOffset(pane: "editor" | "preview"): number | null {
 }
 
 /** Studio pads the end of both panes by as much as its dock covers. */
-function coveredBy(pane: HTMLElement): number {
+export function coveredBy(pane: HTMLElement): number {
   const padded = pane.querySelector(".cm-content") ?? pane;
   const pad = parseFloat(getComputedStyle(padded).paddingBottom) || 0;
   return Math.min(pad, pane.clientHeight / 2);

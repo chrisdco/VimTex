@@ -9,7 +9,7 @@ import {
   RangeSetBuilder,
   StateField,
 } from "@codemirror/state";
-import { findMathAtCursor, parseNote, renderMathToHtml } from "./render-note";
+import { findMathAtCursor, parseDraft, renderMathToHtml } from "./render-note";
 
 class MathWidget extends WidgetType {
   constructor(
@@ -50,7 +50,7 @@ function buildDecorations(state: EditorState): DecorationSet {
   const cursor = state.selection.main.head;
   const active = findMathAtCursor(text, cursor);
 
-  const mathSegs = parseNote(text)
+  const mathSegs = parseDraft(text)
     .filter((seg) => seg.type === "math")
     .sort((a, b) => a.from - b.from);
 
