@@ -148,3 +148,52 @@ test("saves a derivation as a video, or stops when cancelled", async ({ page }) 
   }
   await expect(page.locator(".cm-content")).toContainText("Collect like terms.");
 });
+
+test("the study windows and the palette follow the light theme", async ({ page }) => {
+  await prepareApp(page, { displayName: "Tester", editorMode: "standard" });
+  await page.addInitScript(() => localStorage.setItem("vimtex:studioAppearance", "light"));
+  await page.goto(`/?room=light-${Date.now().toString(16)}`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".cm-editor")).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("combobox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const split = page.getByRole("button", { name: /^split$/i });
+  if (await split.count()) await split.first().click();
+  await page.locator(".cm-content").click();
+  await page.keyboard.insertText("\\[ \\begin{aligned} y &= x + x \\\\ &= 2x \\end{aligned} \\]\n");
+
+  /** 0 is black paper, 255 is white. */
+  const paper = (selector: string) =>
+    page.locator(selector).first().evaluate((el) => {
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+      ctx.fillStyle = getComputedStyle(el).getPropertyValue("--canvas");
+      ctx.fillRect(0, 0, 1, 1);
+      return ctx.getImageData(0, 0, 1, 1).data[1];
+    });
+  expect(await paper("[role=combobox]")).toBeGreaterThan(200);
+  await page.getByRole("button", { name: "Add a sketch" }).click();
+  await expect(page.getByRole("dialog", { name: "Sketch" })).toBeVisible();
+  expect(await paper(".vt-sketch-dialog")).toBeGreaterThan(200);
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Play steps" }).click();
+  await expect(page.locator(".vt-play")).toBeVisible();
+  expect(await paper(".vt-play")).toBeGreaterThan(200);
+});
+
+test("the preview's tools fit beside its title", async ({ page }) => {
+  await prepareApp(page, { displayName: "Tester", editorMode: "standard" });
+  await page.goto(`/?room=fit-${Date.now().toString(16)}`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".cm-editor")).toBeVisible({ timeout: 20_000 });
+  const split = page.getByRole("button", { name: /^split$/i });
+  if (await split.count()) await split.first().click();
+  await page.locator(".cm-content").click();
+  await page.keyboard.insertText("\\[ \\begin{aligned} y &= x + x \\\\ &= 2x \\end{aligned} \\]\n");
+  await expect(page.getByRole("button", { name: "Play steps" })).toBeVisible();
+  const gap = await page.getByRole("button", { name: "Add a sketch" }).evaluate((first) => {
+    const header = first.closest("header")!;
+    const title = header.querySelector("h2")!.getBoundingClientRect();
+    const last = [...header.querySelectorAll("button")].at(-1)!.getBoundingClientRect();
+    return Math.min(first.getBoundingClientRect().left - title.right, innerWidth - last.right);
+  });
+  expect(gap).toBeGreaterThanOrEqual(4);
+});

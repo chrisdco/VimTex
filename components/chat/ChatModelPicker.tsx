@@ -9,6 +9,7 @@ import {
   type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
+import { themeHost } from "@/lib/theme-host";
 import {
   AI_KEYS,
   AI_PROVIDERS,
@@ -599,7 +600,7 @@ export function ChatModelPicker({
                 </div>
               ) : null}
             </div>,
-            document.body,
+            themeHost(),
           )
         : null}
     </div>

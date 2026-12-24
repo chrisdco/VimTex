@@ -397,6 +397,26 @@ body[data-pane-resizing] * {
   flex-shrink: 0;
 }
 
+/* Panel tools say less when the panel is narrow, so they stay in one row. */
+.vt-panel-header:has(.vt-label-short) {
+  container-type: inline-size;
+}
+.vt-label-short {
+  display: none;
+}
+@container (max-width: 480px) {
+  .vt-label-full {
+    display: none;
+  }
+  .vt-label-short {
+    display: inline;
+  }
+}
+@container (max-width: 330px) {
+  .vt-panel-header__actions:has(.vt-label-short) > button {
+    padding-inline: 6px;
+  }
+}
 .vt-panel-header__actions {
   display: flex;
   flex-shrink: 0;

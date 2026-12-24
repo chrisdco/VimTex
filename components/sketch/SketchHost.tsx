@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import "./sketch.css";
+import { ToolLabel } from "@/components/SidePanelHeader";
 import { findEditor } from "@/lib/live-panes";
 import { sketchIdOf } from "@/lib/sketch";
 import {
@@ -24,8 +25,13 @@ export function AddSketchButton() {
   }, []);
   if (!can) return null;
   return (
-    <button type="button" className="vt-sketch-add" onClick={() => openSketch(null)}>
-      Add a sketch
+    <button
+      type="button"
+      className="vt-sketch-add"
+      aria-label="Add a sketch"
+      onClick={() => openSketch(null)}
+    >
+      <ToolLabel full="Add a sketch" short="Sketch" />
     </button>
   );
 }

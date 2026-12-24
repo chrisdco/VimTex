@@ -25,3 +25,13 @@ export function SidePanelHeader({
     </header>
   );
 }
+
+/** A button's words, shortened by CSS where the panel is narrow. */
+export function ToolLabel({ full, short }: { full: string; short: string }) {
+  return (
+    <>
+      <span className="vt-label-full">{full}</span>
+      <span className="vt-label-short">{short}</span>
+    </>
+  );
+}

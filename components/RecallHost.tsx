@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ToolLabel } from "@/components/SidePanelHeader";
 import { RecallDialog } from "@/components/lazy-dialogs";
 import { findEditor, glideTo } from "@/lib/live-panes";
 import { openRecall, subscribeOpenRecall } from "@/lib/ui-events";
@@ -10,10 +11,11 @@ export function RecallButton({ note }: { note: string }) {
     <button
       type="button"
       className="vt-check-steps vt-recall-open"
+      aria-label="Test yourself"
       title="Turn this note into questions, to see what you remember"
       onClick={() => openRecall(note)}
     >
-      Test yourself
+      <ToolLabel full="Test yourself" short="Test" />
     </button>
   );
 }

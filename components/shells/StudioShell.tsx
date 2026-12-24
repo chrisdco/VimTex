@@ -539,7 +539,6 @@ export function StudioShell({
     <WorkspaceProvider value={workspace}>
     <AiReviewProvider>
     <NoteImportHost />
-    <SketchHost />
     <RoomAutosnapHost
       roomId={roomId}
       readOnly={readOnly}
@@ -939,6 +938,7 @@ export function StudioShell({
         onClose={closeOnboarding}
         editorMode={editorMode}
       />
+      <SketchHost />
       <RecallHost />
       <VimCheatsheetDialog
         open={cheatsheetOpen}

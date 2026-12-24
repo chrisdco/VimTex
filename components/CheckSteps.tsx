@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import "./check-steps.css";
+import { ToolLabel } from "@/components/SidePanelHeader";
 import { clearStepMarks, drawStepMarks } from "@/lib/check-steps/marks";
 import {
   loadCheckSteps,
@@ -22,10 +23,11 @@ export function CheckStepsButton() {
       type="button"
       className="vt-check-steps"
       aria-pressed={on}
+      aria-label="Check steps"
       title="Try numbers in each line of a derivation, to see if it follows from the one before"
       onClick={() => toggleCheckSteps()}
     >
-      Check steps
+      <ToolLabel full="Check steps" short="Check" />
     </button>
   );
 }

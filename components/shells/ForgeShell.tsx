@@ -606,7 +606,6 @@ export function ForgeShell({
     <WorkspaceProvider value={workspace}>
     <AiReviewProvider>
     <NoteImportHost />
-    <SketchHost />
     <RoomAutosnapHost
       roomId={roomId}
       readOnly={readOnly}
@@ -839,6 +838,7 @@ export function ForgeShell({
         onClose={closeOnboarding}
         editorMode={editorMode}
       />
+      <SketchHost />
       <RecallHost />
       <VimCheatsheetDialog
         open={cheatsheetOpen}

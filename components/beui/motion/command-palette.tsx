@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { themeHost } from "@/lib/theme-host";
 import { EASE_OUT } from "@/components/beui/lib/ease";
 import { cn } from "@/components/beui/lib/utils";
 
@@ -191,7 +192,7 @@ export function CommandPalette({
   if (!mounted) return null;
 
   // Always-mounted container; pointer events fully disabled when closed so clicks
-  // pass through to the page. Portaled to <body> so ancestors with transforms,
+  // pass through to the page. Portaled to the shell so ancestors with transforms,
   // filters, or fixed positioning can't trap the overlay in their stacking context.
   return createPortal(
     <div
@@ -354,6 +355,6 @@ export function CommandPalette({
         </motion.div>
       </div>
     </div>,
-    document.body,
+    themeHost(),
   );
 }

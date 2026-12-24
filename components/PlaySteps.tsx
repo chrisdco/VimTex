@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import "./play-steps.css";
+import { ToolLabel } from "@/components/SidePanelHeader";
 import { hasSteps, onPlaySteps, playSteps } from "@/lib/play-steps/find";
 
 const StepPlayer = dynamic(
@@ -11,15 +12,22 @@ const StepPlayer = dynamic(
 );
 
 export function PlayStepsButton({ note }: { note: string }) {
-  if (!hasSteps(note)) return null;
+  const [has, setHas] = useState(() => hasSteps(note));
+  // Reading a long note takes a moment, so wait for a pause in the typing.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setHas(hasSteps(note)), 250);
+    return () => window.clearTimeout(timer);
+  }, [note]);
+  if (!has) return null;
   return (
     <button
       type="button"
       className="vt-play-steps"
+      aria-label="Play steps"
       title="Show a derivation one line at a time"
       onClick={() => playSteps()}
     >
-      Play steps
+      <ToolLabel full="Play steps" short="Play" />
     </button>
   );
 }

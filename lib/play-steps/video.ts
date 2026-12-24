@@ -206,6 +206,10 @@ export async function recordVideo(
     window.clearInterval(timer);
     signal.removeEventListener("abort", stop);
     stream.getTracks().forEach((track) => track.stop());
+    for (const { plain, marked, rows } of scenes) {
+      for (const picture of [plain, marked]) picture.close();
+      for (const row of rows) for (const token of row.tokens) token.picture?.close();
+    }
   }
   signal.throwIfAborted();
   const blob = new Blob(chunks, { type: type.split(";")[0] });

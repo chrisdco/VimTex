@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
 import { downloadBlob } from "@/lib/equation-image";
 import { checkNote } from "@/lib/check-steps/derivation";
 import { findDerivations, type CaptionPart, type Step } from "@/lib/play-steps/find";
@@ -200,7 +199,8 @@ export function StepPlayer({ note, onClose }: { note: string; onClose: () => voi
   }, [onClose]);
 
   if (!step) return null;
-  return createPortal(
+  // In place, not in <body>: the theme colours are set on the shell.
+  return (
     <div ref={panel} className="vt-play" role="dialog" aria-modal="true" aria-label="Play steps">
       <header className="vt-play__top">
         <p>
@@ -305,7 +305,6 @@ export function StepPlayer({ note, onClose }: { note: string; onClose: () => voi
         ) : null}
         {saveFailed ? <p role="alert">The video could not be saved.</p> : null}
       </footer>
-    </div>,
-    document.body,
+    </div>
   );
 }

@@ -4,6 +4,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { themeHost } from "@/lib/theme-host";
 import { EASE_OUT, SPRING_PANEL } from "@/components/beui/lib/ease";
 import { cn } from "@/components/beui/lib/utils";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
@@ -42,8 +43,7 @@ export function MorphingModal({
   useDialogFocus(open && mounted, panelRef);
 
   useEffect(() => {
-    // Inside .ui-studio so the panel picks up the active colour theme.
-    setHost(document.querySelector(".ui-studio") ?? document.body);
+    setHost(themeHost());
   }, []);
 
   useEffect(() => {

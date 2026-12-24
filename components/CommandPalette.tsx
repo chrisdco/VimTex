@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { themeHost } from "@/lib/theme-host";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { createPortal } from "react-dom";
 import { SafeSvg } from "@/components/SafeSvg";
@@ -319,5 +320,5 @@ export function CommandPalette({
     </div>
   );
 
-  return createPortal(palette, document.body);
+  return createPortal(palette, themeHost());
 }
