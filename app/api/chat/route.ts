@@ -1,4 +1,4 @@
-import { generateText, streamText } from "ai";
+import { generateText } from "ai";
 import { buildSystemPrompt } from "@/lib/ai-chat";
 import { isDerivationCoachInstruction } from "@/lib/derivation-coach";
 import {
@@ -9,17 +9,19 @@ import {
   trimAiHistory,
 } from "@/lib/ai-chat-history";
 import { appUrl, createModel } from "@/lib/ai-backend";
-import { formatAiError } from "@/lib/ai-errors";
+import { aiErrorDetail, formatAiError } from "@/lib/ai-errors";
+import { aiReplyStream } from "@/lib/ai-stream";
 import {
+  BAD_AI_KEY,
   CUSTOM_MODEL_PATTERN,
   DEFAULT_AI_MODEL,
   aiKeyInfo,
   backendForModel,
   isServerKeyedModel,
+  isUsableAiKey,
   providerForModel,
 } from "@/lib/ai-providers";
 import {
-  formatAiUsageTrailer,
   normalizeAiUsage,
   type AiKeySource,
 } from "@/lib/ai-usage";
@@ -194,6 +196,19 @@ function parseBody(body: ChatRequestBody): {
   const backend = backendForModel(model);
   const serverKeyed = isServerKeyedModel(model);
 
+  if (userKey && !isUsableAiKey(userKey)) {
+    return {
+      instruction: "",
+      document: "",
+      model: "",
+      apiKey: "",
+      providerLabel: "",
+      stream: false,
+      truncated: false,
+      history: [],
+      error: Response.json({ error: BAD_AI_KEY }, { status: 400 }),
+    };
+  }
   if (!serverKeyed && !userKey) {
     return {
       instruction: "",
@@ -345,42 +360,18 @@ export async function POST(req: Request) {
   ];
 
   const keyHeader = keySource ?? "server";
+  const modelLabel =
+    // Avoid circular UI imports — label is best-effort from the slug.
+    model.includes("/")
+      ? model.split("/").pop()?.split(":")[0] || model
+      : model;
 
   try {
     if (stream) {
-      const result = streamText({
-        model: lm,
-        system,
-        messages,
-        temperature,
-        abortSignal: req.signal,
-      });
-
-      const encoder = new TextEncoder();
-      const body = new ReadableStream<Uint8Array>({
-        async start(controller) {
-          try {
-            for await (const chunk of result.textStream) {
-              controller.enqueue(encoder.encode(chunk));
-            }
-            // Best-effort usage for shared + BYOK keys. Missing/failed usage
-            // must never fail the reply.
-            try {
-              const usage = normalizeAiUsage(await result.usage);
-              if (usage) {
-                controller.enqueue(
-                  encoder.encode(formatAiUsageTrailer(usage)),
-                );
-              }
-            } catch {
-              // ignore
-            }
-            controller.close();
-          } catch (err) {
-            controller.error(err);
-          }
-        },
-      });
+      const body = aiReplyStream(
+        { model: lm, system, messages, temperature, abortSignal: req.signal },
+        { model, modelLabel },
+      );
 
       return new Response(body, {
         headers: {
@@ -424,14 +415,8 @@ export async function POST(req: Request) {
     if (err instanceof Error && err.name === "AbortError") {
       return new Response(null, { status: 499 });
     }
-    const detail = err instanceof Error ? err.message : "AI request failed";
-    const modelLabel =
-      // Avoid circular UI imports — label is best-effort from the slug.
-      model.includes("/")
-        ? model.split("/").pop()?.split(":")[0] || model
-        : model;
     return Response.json(
-      { error: formatAiError(detail, { model, modelLabel }) },
+      { error: formatAiError(aiErrorDetail(err), { model, modelLabel }) },
       { status: 502 },
     );
   }

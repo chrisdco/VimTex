@@ -19,6 +19,16 @@ export function isAbortError(err: unknown): boolean {
   return false;
 }
 
+/** The message, with the status when that is what says what went wrong. */
+export function aiErrorDetail(err: unknown): string {
+  const last = (err as { lastError?: unknown } | null)?.lastError ?? err;
+  if (!(last instanceof Error)) return "AI request failed";
+  const status = (last as { statusCode?: unknown }).statusCode;
+  return status === 401 || status === 403 || status === 429
+    ? `${status} ${last.message}`
+    : last.message;
+}
+
 export function formatAiError(
   raw: string,
   opts?: { model?: string; modelLabel?: string },
