@@ -83,6 +83,19 @@ function sameEquation(a: string, b: string): boolean {
   return shorter > 0 && (start + end) * 2 >= shorter;
 }
 
+/** Let the letter just typed reach the screen first. */
+function afterPaint(run: () => void): void {
+  let ran = false;
+  const once = () => {
+    if (ran) return;
+    ran = true;
+    run();
+  };
+  requestAnimationFrame(() => setTimeout(once));
+  // Frames stop in a background tab.
+  setTimeout(once, 100);
+}
+
 /** What an equation shows while someone is in the middle of writing it. */
 function holdWith(good: Good | null) {
   return (seg: MathSegment): string | null => {
@@ -140,9 +153,8 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
   const schedule = useCallback(() => {
     if (timer.current !== null) return;
     const gap = Math.max(minGapMs, last.current.cost * 5);
-    const wait = last.current.at + gap - performance.now();
-    // Never in the keystroke's own frame: the letter is drawn first.
-    timer.current = window.setTimeout(draw, Math.max(12, wait));
+    const wait = Math.max(0, last.current.at + gap - performance.now());
+    timer.current = window.setTimeout(() => afterPaint(draw), wait);
   }, [minGapMs, draw]);
 
   useEffect(() => {
