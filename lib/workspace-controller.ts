@@ -1,3 +1,4 @@
+import { SketchStore, setSketchStore } from "./sketch-store";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { getCollabWsBase } from "@/lib/collab";
@@ -114,6 +115,7 @@ export class WorkspaceController {
   readonly ydoc: Y.Doc;
   readonly ytext: Y.Text;
   readonly ychat: Y.Array<RoomChatMessage>;
+  private readonly sketches: SketchStore;
   readonly provider: WebsocketProvider;
   readonly undoManager: Y.UndoManager;
   readonly collaborationEnabled: boolean;
@@ -283,6 +285,8 @@ export class WorkspaceController {
     this.ydoc = new Y.Doc();
     this.ytext = this.ydoc.getText("codemirror");
     this.ychat = this.ydoc.getArray<RoomChatMessage>("chat");
+    this.sketches = new SketchStore(this.ydoc, this.ytext, this.readOnly);
+    setSketchStore(this.sketches);
 
     const wsBase = getCollabWsBase();
     const params: Record<string, string> = {};
@@ -650,6 +654,7 @@ export class WorkspaceController {
     }
     this.provider.destroy();
     this.undoManager.destroy();
+    this.sketches.destroy();
     this.ydoc.destroy();
   }
 }

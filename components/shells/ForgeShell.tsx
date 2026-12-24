@@ -24,6 +24,7 @@ import {
   TemplateVariablesDialog,
   VimCheatsheetDialog,
 } from "@/components/lazy-dialogs";
+import { SketchHost } from "@/components/sketch/SketchHost";
 import { NoteImportHost } from "@/components/NoteImportHost";
 import { RecallHost } from "@/components/RecallHost";
 import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
@@ -604,6 +605,7 @@ export function ForgeShell({
     <WorkspaceProvider value={workspace}>
     <AiReviewProvider>
     <NoteImportHost />
+    <SketchHost />
     <RoomAutosnapHost
       roomId={roomId}
       readOnly={readOnly}

@@ -1,5 +1,7 @@
 import { createRequire } from "node:module";
 import { NextResponse } from "next/server";
+import type * as Y from "yjs";
+import { carrySketches } from "@/lib/sketch-carry";
 
 export const runtime = "nodejs";
 
@@ -10,7 +12,10 @@ const { forkSnapshot } = require(
   forkSnapshot: (
     roomId: string,
     snapId: string,
-    opts?: { createdBy?: { name?: string; clientId?: number } },
+    opts?: {
+      createdBy?: { name?: string; clientId?: number };
+      carry?: (from: Y.Doc, to: Y.Doc, text: string) => void;
+    },
   ) => {
     roomId: string;
     edit: string;
@@ -71,7 +76,10 @@ export async function POST(req: Request, context: RouteContext) {
     // empty ok
   }
 
-  const forked = forkSnapshot(roomId, snapId, { createdBy });
+  const forked = forkSnapshot(roomId, snapId, {
+    createdBy,
+    carry: carrySketches,
+  });
   if (!forked) {
     return NextResponse.json({ error: "Snapshot not found." }, { status: 404 });
   }

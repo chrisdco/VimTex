@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { NextResponse } from "next/server";
 import * as Y from "yjs";
+import { carrySketches } from "@/lib/sketch-carry";
 
 export const runtime = "nodejs";
 
@@ -160,6 +161,7 @@ export async function POST(req: Request, context: RouteContext) {
     try {
       if (text.length > 0) {
         snapDoc.getText("codemirror").insert(0, text);
+        carrySketches(getYDoc(roomId), snapDoc, text);
       }
       update = Y.encodeStateAsUpdate(snapDoc);
     } finally {

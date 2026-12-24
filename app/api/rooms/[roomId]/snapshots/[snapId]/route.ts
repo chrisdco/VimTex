@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { NextResponse } from "next/server";
 import * as Y from "yjs";
+import { carrySketches } from "@/lib/sketch-carry";
 
 export const runtime = "nodejs";
 
@@ -36,7 +37,14 @@ const {
     action: string,
     fields: Record<string, unknown>,
   ) => void;
-  restoreLiveCodemirror: (roomId: string, text: string) => string;
+  restoreLiveCodemirror: (
+    roomId: string,
+    text: string,
+    also?: (doc: Y.Doc) => void,
+  ) => string;
+};
+const { getYDoc } = require("../../../../../../scripts/y-ws/utils.js") as {
+  getYDoc: (roomId: string) => Y.Doc;
 };
 const {
   parseSnapshotCredentials,
@@ -157,6 +165,7 @@ export async function POST(req: Request, context: RouteContext) {
     try {
       if (currentText.length > 0) {
         preDoc.getText("codemirror").insert(0, currentText);
+        carrySketches(getYDoc(roomId), preDoc, currentText);
       }
       const update = Y.encodeStateAsUpdate(preDoc);
       createSnapshot(roomId, update, "Pre-restore checkpoint", {
@@ -176,9 +185,10 @@ export async function POST(req: Request, context: RouteContext) {
   const snapshotDoc = new Y.Doc();
   Y.applyUpdate(snapshotDoc, update);
   const restoredText = snapshotDoc.getText("codemirror").toString();
+  restoreLiveCodemirror(roomId, restoredText, (doc) =>
+    carrySketches(snapshotDoc, doc, restoredText),
+  );
   snapshotDoc.destroy();
-
-  restoreLiveCodemirror(roomId, restoredText);
 
   const restoredMeta = findSnapshotMeta(roomId, snapId);
   logSnapshotEvent("restore", {
