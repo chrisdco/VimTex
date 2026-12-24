@@ -217,6 +217,33 @@ function verifyPassword (password, stored) {
   }
 }
 
+const UNLOCK_MAX_FAILURES = 5
+const UNLOCK_BLOCK_MS = 60_000
+/** @type {Map<string, { failures: number, until: number }>} */
+const unlockTries = new Map()
+
+/**
+ * One try at a room's password. Five wrong ones close it for a minute, as on the Worker.
+ * @param {string} roomId
+ * @param {string} password
+ * @param {string} stored
+ * @param {number} [now]
+ * @returns {'ok' | 'wrong' | 'wait'}
+ */
+function tryPassword (roomId, password, stored, now = Date.now()) {
+  const tries = unlockTries.get(roomId) ?? { failures: 0, until: 0 }
+  if (now < tries.until) return 'wait'
+  if (verifyPassword(password, stored)) {
+    unlockTries.delete(roomId)
+    return 'ok'
+  }
+  const failures = tries.failures + 1
+  unlockTries.set(roomId, failures < UNLOCK_MAX_FAILURES
+    ? { failures, until: 0 }
+    : { failures: 0, until: now + UNLOCK_BLOCK_MS })
+  return 'wrong'
+}
+
 /**
  * The Node server's copy of verifyPass in lib/team/pass.ts.
  * @param {string} roomId
@@ -279,4 +306,5 @@ module.exports = {
   verifyAuthToken,
   hashPassword,
   verifyPassword,
+  tryPassword,
 }

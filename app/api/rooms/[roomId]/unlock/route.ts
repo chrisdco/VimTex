@@ -5,10 +5,10 @@ export const runtime = "nodejs";
 
 const require = createRequire(import.meta.url);
 const {
-  verifyPassword,
+  tryPassword,
   createAuthToken,
 } = require("../../../../../scripts/y-ws/room-auth.js") as {
-  verifyPassword: (password: string, stored: string | null | undefined) => boolean;
+  tryPassword: (roomId: string, password: string, stored: string) => "ok" | "wrong" | "wait";
   createAuthToken: (roomId: string) => string;
 };
 const {
@@ -53,7 +53,11 @@ export async function POST(req: Request, context: RouteContext) {
   }
 
   const password = typeof body.password === "string" ? body.password : "";
-  if (!verifyPassword(password, meta.passwordHash)) {
+  const result = tryPassword(roomId, password, meta.passwordHash);
+  if (result === "wait") {
+    return NextResponse.json({ error: "Too many attempts. Wait a minute." }, { status: 429 });
+  }
+  if (result === "wrong") {
     return NextResponse.json({ error: "Incorrect password." }, { status: 401 });
   }
 
