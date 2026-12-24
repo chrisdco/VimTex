@@ -8,6 +8,15 @@
   color: var(--ink);
   break-inside: avoid;
 }
+/* In Live view. The editor leaves an empty line's room above and below. */
+.cm-sketch-widget {
+  display: block;
+  white-space: normal;
+}
+.cm-sketch-widget .vt-sketch {
+  margin: 0 auto;
+  font-family: var(--font-geist), system-ui, sans-serif;
+}
 .vt-sketch svg {
   display: block;
   width: 100%;
