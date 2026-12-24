@@ -152,4 +152,43 @@ test.describe("Graph", () => {
     await expect(wraps(page)).toHaveCount(4);
     await expect(page.locator(".vt-graph")).toHaveCount(0);
   });
+
+  test("the keyboard opens the graph of the caret's equation, and comes back", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "keys");
+    await openNote(page);
+    const command = async () => {
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.getByPlaceholder(/command/i).fill("graph the equation");
+      await page.keyboard.press("Enter");
+    };
+    const plot = page.locator(".vt-graph-plot");
+    await page.keyboard.press("ControlOrMeta+Home");
+    await command();
+    await expect(page.getByText("Put the caret in an equation first.")).toBeVisible();
+    await expect(page.locator(".cm-content")).toBeFocused();
+
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("End");
+    await command();
+    await expect(plot).toBeFocused();
+    await expect(wraps(page).nth(1).locator("path.curve")).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await expect(plot).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(plot).toHaveAttribute("aria-valuetext", /^x = /);
+    await page.keyboard.press("Escape");
+    await expect(plot).toHaveCount(0);
+    await expect(page.locator(".cm-content")).toBeFocused();
+
+    // From Live view it opens the preview first.
+    await page.getByRole("button", { name: /^live$/i }).click();
+    await expect(page.locator(".latex-preview")).toHaveCount(0);
+    await page.locator(".cm-content").focus();
+    await command();
+    await expect(plot).toBeFocused();
+    await expect(wraps(page).nth(1).locator("path.curve")).toHaveCount(1);
+  });
 });

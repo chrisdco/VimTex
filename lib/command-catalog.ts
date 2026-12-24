@@ -8,6 +8,7 @@ import {
   runLiveAction,
 } from "./ui-events";
 import { openSketch } from "./sketch-store.ts";
+import { graphAtCaret } from "./graph-at-caret.ts";
 import { toggleCheckSteps } from "./check-steps/prefs.ts";
 import { hasSteps, playSteps } from "./play-steps/find.ts";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
@@ -301,6 +302,19 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
     group: "Note",
     icon: "file-plus",
     run: () => openSketch(null),
+  });
+  list.push({
+    id: "graph-equation",
+    label: "Graph the equation at the caret",
+    keywords: "graph plot curve function draw equation keyboard",
+    hint: "Preview",
+    group: "Note",
+    icon: "eye",
+    run: () =>
+      void graphAtCaret(() => {
+        if (viewMode === "realtime") onViewModeChange?.("split");
+        else onTogglePreview?.();
+      }),
   });
   list.push({
     id: "test-yourself",

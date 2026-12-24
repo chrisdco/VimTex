@@ -12,6 +12,7 @@ import {
 import { equationsOf, isBuiltInCommand, parseNote, renderNoteToHtml } from "./render-note.ts";
 import { sharedMacros } from "./shared-macros.ts";
 import { sketchesToMarkdown, sketchesToTex } from "./sketch.ts";
+import { SKETCH_MIME, sketchClipFor } from "./sketch-clipboard.ts";
 import { readSketch } from "./sketch-store.ts";
 
 export const PRINT_ROOT_ID = "vt-print-root";
@@ -195,8 +196,42 @@ export function exportAsMd(note: string, basename = "vimtex-note"): void {
   );
 }
 
-/** Lossless copy of the live VimTex buffer. */
+/** The browser's async clipboard takes no types of our own; a copy event does. */
+function copyWithSketches(note: string, clip: string): boolean {
+  let done = false;
+  const fill = (event: ClipboardEvent) => {
+    if (!event.clipboardData) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    event.clipboardData.setData("text/plain", note);
+    event.clipboardData.setData(SKETCH_MIME, clip);
+    done = true;
+  };
+  // Browsers only copy when something is selected.
+  const area = document.createElement("textarea");
+  area.value = "x";
+  area.style.cssText = "position:fixed;opacity:0";
+  const focused = document.activeElement;
+  // Inside an open dialog, which would pull the focus back from elsewhere.
+  (focused?.closest("[role=dialog],[role=menu]") ?? document.body).append(area);
+  window.addEventListener("copy", fill, true);
+  try {
+    area.focus({ preventScroll: true });
+    area.select();
+    return document.execCommand("copy") && done;
+  } catch {
+    return false;
+  } finally {
+    window.removeEventListener("copy", fill, true);
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    area.remove();
+  }
+}
+
+/** Lossless copy of the live VimTex buffer, with the strokes of its sketches. */
 export async function copyVimtexSource(note: string): Promise<boolean> {
+  const clip = sketchClipFor(note, readSketch);
+  if (clip && copyWithSketches(note, clip)) return true;
   try {
     await navigator.clipboard.writeText(note);
     return true;

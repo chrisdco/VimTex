@@ -7,6 +7,8 @@ import type { GraphPanel } from "./graph-panel.ts";
  */
 
 const WRAP = "katex-display-wrap";
+/** Sent to an equation's block: open its graph and put the focus on it. */
+export const GRAPH_EVENT = "vimtex:graph";
 
 export type GraphViews = {
   isOpen: (wrap: HTMLElement) => boolean;
@@ -69,14 +71,25 @@ export function graphViews(container: HTMLElement): GraphViews {
     const { createGraphPanel } = await import("./graph-panel.ts");
     if (stopped || open.has(wrap) || !wrap.isConnected) return;
     const panel = createGraphPanel(() => {
+      // Closed from the keyboard, the focus goes back to the note.
+      const keys = panel.el.querySelector(":focus-visible") !== null;
       const at = wrapOf(panel);
       if (at) close(at);
+      if (keys) document.querySelector<HTMLElement>("main .cm-content")?.focus();
     });
     open.set(wrap, panel);
     wrap.append(panel.el);
     panel.update(texOf(wrap));
     if (reveal) panel.el.scrollIntoView({ block: "nearest" });
   };
+
+  const onGraph = (event: Event) => {
+    const wrap = event.target as HTMLElement;
+    void show(wrap, true).then(() =>
+      wrap.querySelector<HTMLElement>(".vt-graph-plot")?.focus(),
+    );
+  };
+  container.addEventListener(GRAPH_EVENT, onGraph);
 
   return {
     isOpen: (wrap) => open.has(wrap),
@@ -113,6 +126,7 @@ export function graphViews(container: HTMLElement): GraphViews {
     },
     stop: () => {
       stopped = true;
+      container.removeEventListener(GRAPH_EVENT, onGraph);
       const all = wraps();
       const room = roomNow();
       const now = [...open.keys()].map((wrap) => ({

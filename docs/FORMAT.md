@@ -112,8 +112,11 @@ the source and render literally.
 - `%` comments are stripped (not shown).
 - `[sketch:ID]` alone on a line (ID: 4–16 of `a-z0-9`) → the pen sketch with that
   ID (`lib/sketch.ts`). The strokes are not in the text: they sit in the shared
-  document's `sketches` map, so pasting the text into another room gives an "Empty
-  sketch"; forking a version carries the drawings. Limits: 20 sketches a note, 200 strokes and 6,000 points a sketch.
+  document's `sketches` map. Copy and cut also put the strokes on the clipboard
+  under a type of our own (`lib/sketch-clipboard.ts`), so a paste into another room
+  brings the drawing, and a paste beside the original makes a copy with its own ID.
+  Text that comes without them, such as Vim's `"+y`, gives an "Empty sketch" in
+  another room; Vim's own `yy` and `p` show the same sketch a second time. Forking a version carries the drawings. Limits: 20 sketches a note, 200 strokes and 6,000 points a sketch.
   A saved version keeps the strokes of the sketches it mentions, and restoring
   puts them back. A version without strokes for a sketch leaves it as it is.
 - Invalid math renders the raw source with an inline error style — the user can

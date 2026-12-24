@@ -285,6 +285,12 @@ export function createGraphPanel(onClose: () => void): GraphPanel {
     event.preventDefault();
     event.stopPropagation();
   });
+  el.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    onClose();
+  });
   // The equation around it copies its TeX on click and on hover.
   el.addEventListener("click", (event) => event.stopPropagation());
 
