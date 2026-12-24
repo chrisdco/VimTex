@@ -14,9 +14,14 @@ import { WebSocketServer } from "ws";
 import { startAutoTunnel } from "./scripts/auto-tunnel.mjs";
 
 const require = createRequire(import.meta.url);
+const dev = process.env.NODE_ENV !== "production";
+
+// Next reads .env later than this. The rooms read their settings as they load,
+// so without it YPERSISTENCE in .env was ignored and a restart lost the notes.
+const { loadEnvConfig } = createRequire(require.resolve("next/package.json"))("@next/env");
+loadEnvConfig(process.cwd(), dev);
 const { setupWSConnection } = require("./scripts/y-ws/utils.js");
 
-const dev = process.env.NODE_ENV !== "production";
 const hostname = process.env.HOST || "0.0.0.0";
 const port = Number.parseInt(process.env.PORT || "3001", 10);
 
