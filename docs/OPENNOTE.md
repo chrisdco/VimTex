@@ -30,9 +30,9 @@ Sources: [the closing note](https://www.opennote.com/),
 | Problems with progress | `/practice`: problems from the page, with folded hints and answers |
 | Flashcards | Test yourself: questions made from your own note by rules, no AI |
 | Streamed answers | Half-written maths and Markdown never show raw |
-| Graphs (Desmos) | Not yet. A plotted `y = f(x)` under an equation fits us best |
-| Lecture videos | No. Costly, and a live lecture is already the video |
-| Whiteboard | No. It would compete with typing, which is our point |
+| Graphs (Desmos) | A Graph button under `y = f(x)`, with sliders for the other letters. Drawn by us, no Desmos |
+| Lecture videos | Play steps: a derivation one line at a time, saved as a video by the browser. No server. Made-up animations are in issue #203 |
+| Whiteboard | Small shared sketches inside the note, for the diagram you can't type |
 | Memory of the student | Only what you missed, on your own device |
 | Search over all notes | Later, once people have many rooms |
 
