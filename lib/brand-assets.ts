@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
 export const BRAND_COLORS = {
   canvas: "#111214",
   ink: "#e8eaed",
@@ -6,18 +9,16 @@ export const BRAND_COLORS = {
   success: "#6dba82",
 } as const;
 
-let monoFontCache: ArrayBuffer | null = null;
+let monoFontCache: Buffer | null = null;
 
-export async function getBrandMonoFont(): Promise<ArrayBuffer> {
-  if (monoFontCache) return monoFontCache;
-
-  const res = await fetch(
-    "https://cdn.jsdelivr.net/fontsource/fonts/jetbrains-mono@latest/latin-600-normal.ttf",
+/**
+ * Read from the repo, not a font CDN: the icons and share picture are drawn
+ * during the build, so a CDN hiccup would fail the whole deploy.
+ * (The image renderer can't read woff2, hence the woff copy.)
+ */
+export async function getBrandMonoFont(): Promise<Buffer> {
+  monoFontCache ??= await readFile(
+    path.join(process.cwd(), "app/fonts/jetbrains-mono-latin-600-normal.woff"),
   );
-  if (!res.ok) {
-    throw new Error("Failed to load brand mono font");
-  }
-
-  monoFontCache = await res.arrayBuffer();
   return monoFontCache;
 }
