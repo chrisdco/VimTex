@@ -167,7 +167,7 @@ test.describe("Graph", () => {
     const plot = page.locator(".vt-graph-plot");
     await page.keyboard.press("ControlOrMeta+Home");
     await command();
-    await expect(page.getByText("Put the caret in an equation first.")).toBeVisible();
+    await expect(page.getByText("Put the cursor in an equation first.")).toBeVisible();
     await expect(page.locator(".cm-content")).toBeFocused();
 
     for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowDown");

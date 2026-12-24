@@ -5,7 +5,7 @@ export const EDITOR_PLACEHOLDER =
 /** Seeded into empty Studio collaborative rooms after first Yjs sync. */
 export const STARTER_NOTE = `# VimTex
 
-An ephemeral Vim + LaTeX scratchpad. Type TeX commands directly — no $ needed.
+A shared page for maths notes. Write words as usual, and type TeX commands directly — no $ needed.
 
 Inline in prose with \\( \\): the quadratic formula \\(x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\\) sits here.
 

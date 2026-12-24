@@ -1178,6 +1178,17 @@
   padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
 }
 
+/* The error strip sits right where the dock floats, so its Explain and Fix were
+   under it. On phones that is only so when no preview lies below the editor. */
+.ui-studio [data-studio-dock] .vt-studio-diag {
+  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 767px) {
+  .ui-studio [data-studio-dock]:has(.vt-studio-preview-pane) .vt-studio-diag {
+    padding-bottom: 8px;
+  }
+}
+
 /* Phones: an open chat / history panel takes the preview's place, so the
    editor isn't squeezed to two lines between three stacked panes. */
 @media (max-width: 767px) {
