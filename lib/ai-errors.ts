@@ -40,7 +40,7 @@ export function formatAiError(
     lower.includes("is not available") ||
     (lower.includes("404") && lower.includes("model"))
   ) {
-    return `${label} isn’t available right now (OpenRouter has no live endpoint). Pick another model in the chat picker.`;
+    return `${label} isn’t available right now. Pick another model in the chat picker.`;
   }
 
   if (
@@ -61,10 +61,11 @@ export function formatAiError(
   if (
     lower.includes("unauthorized") ||
     lower.includes("invalid api key") ||
+    lower.includes("api key not valid") ||
     lower.includes("401") ||
     lower.includes("403")
   ) {
-    return "AI key rejected. Check OPENROUTER_API_KEY or the key in the model picker.";
+    return "AI key rejected. Check the key in the model picker.";
   }
 
   if (
