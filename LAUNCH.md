@@ -71,7 +71,7 @@ It never prints secrets. Its test room expires after an hour.
 | To undo | Do this |
 |---|---|
 | A bad site version | Vercel > Deployments > the previous one > **Instant Rollback** (?). Free accounts can go back one version. New pushes then stay offline until you promote one. |
-| A bad Worker version | `npx wrangler rollback -c workers/collab/wrangler.jsonc --env production` |
+| A bad Worker version | `npx wrangler rollback -c workers/collab/wrangler.jsonc --env production`. Cloudflare refuses to go back past a version that added a kind of storage, such as the first one with teams (`migrations` tag `v2`). Then fix it and deploy again. Never deploy code from before teams over rooms that are in a team: it doesn't know their rules, so old links would open them again. |
 | Close it to everyone, keep the rooms | Set `ALLOWED_ORIGINS` to `https://closed.example`. People see "Can't reach this room yet". |
 | Remove everything | Delete the Vercel project, then `npx wrangler delete -c workers/collab/wrangler.jsonc --env production`. **Treat this as deleting every room.** |
 
