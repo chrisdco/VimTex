@@ -2587,6 +2587,120 @@ body[data-pane-resizing] * {
   color: var(--error);
 }
 
+/* An AI answer: blocks set as notes. The bubble's pre-wrap keeps line breaks. */
+.vt-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  min-width: 0;
+}
+
+.vt-answer > *,
+.vt-answer__item > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.vt-answer__heading {
+  margin-top: 0.3em;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.vt-answer__item {
+  display: grid;
+  grid-template-columns: 1.5em minmax(0, 1fr);
+}
+
+.vt-answer__item + .vt-answer__item {
+  margin-top: -0.3em;
+}
+
+.vt-answer__marker {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.vt-answer__rule {
+  width: 100%;
+  margin: 0.2em 0;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+}
+
+/* A formula wider than the chat scrolls by itself instead of being cut off. */
+.vt-answer .vt-chat-math:not(.vt-chat-math--display) {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.15em;
+  margin-block: -0.15em;
+  vertical-align: middle;
+  scrollbar-width: none;
+}
+
+.vt-answer .vt-chat-math--display {
+  margin: 0.35em 0;
+  overflow-y: hidden;
+  padding-block: 0.15em;
+  scrollbar-width: thin;
+}
+
+.vt-practice {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.vt-practice__problem {
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.vt-practice__label {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.vt-practice__fold {
+  margin-top: 6px;
+}
+
+.vt-practice__fold > summary {
+  width: fit-content;
+  padding: 4px 0;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.vt-practice__fold > summary:hover,
+.vt-practice__fold[open] > summary {
+  color: var(--ink);
+}
+
+.vt-practice__fold > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.vt-practice__fold > .vt-answer {
+  padding: 2px 0 6px 14px;
+}
+
+@media (pointer: coarse) {
+  .vt-practice__fold > summary {
+    padding: 10px 12px 10px 0;
+  }
+}
+
 .vt-chat-inline-code {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-size: 0.9em;

@@ -52,7 +52,7 @@ land and expose stable hunk ranges — see Wave D.
 | Streaming + cancel | ✅ | ✅ | #29 |
 | Diagnostics explain | ✅ | ✅ | #53 |
 | Chat memory (last N) | ✅ | ❌ | #54 |
-| Slash commands | ✅ | `/derive` only | #63 |
+| Slash commands (`/practice`, `/simpler`: chat only) | ✅ | `/derive` only | #63 |
 | Doc actions | ✅ (pref, default off) | ❌ | #58 |
 | Templates (/letter…) | ✅ (optional slash) | ❌ | #52 |
 | Outline + TODO scan | ✅ | ❌ | #56 |

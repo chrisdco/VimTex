@@ -1270,3 +1270,23 @@
 .ui-studio .text-muted-foreground {
   color: var(--mute);
 }
+
+/* An answer gets the whole width, and on phones the height the composer
+   does not need until something is typed. */
+.ui-studio .vt-chat-block--ai {
+  max-width: 100%;
+}
+
+@media (max-width: 767px) {
+  .ui-studio .vt-chat-composer__field:placeholder-shown {
+    height: 26px;
+    min-height: 26px;
+  }
+
+  .ui-studio .vt-chat-scroll-bottom {
+    right: 8px;
+    bottom: 4px;
+    left: auto;
+    transform: none;
+  }
+}

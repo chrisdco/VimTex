@@ -102,6 +102,7 @@ export function EnhancedStudioRoomChat({
         onSkipChange={chat.skipPendingChange}
         readOnly={chat.readOnly}
         streamingText={chat.streamingText}
+        waitingText={chat.waitingText}
         messageContexts={chat.messageContexts}
       />
 

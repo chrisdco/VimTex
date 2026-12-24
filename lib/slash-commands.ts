@@ -3,6 +3,10 @@
  * Core menu stays short; optional extras + user customs live in Preferences.
  */
 
+import { stripAiMention } from "./chat-mentions.ts";
+import { buildGrammarReviewInstruction } from "./grammar-review.ts";
+import { PRACTICE_INSTRUCTION, SIMPLER_INSTRUCTION } from "./study-commands.ts";
+
 export type BuiltinSlashCommandId =
   | "explain"
   | "rewrite"
@@ -10,6 +14,8 @@ export type BuiltinSlashCommandId =
   | "review"
   | "derive"
   | "math"
+  | "practice"
+  | "simpler"
   | "summarize"
   | "format"
   | "expand"
@@ -39,6 +45,8 @@ export type SlashCommand = {
    * Trimmed earlier to keep the menu short.
    */
   optional?: boolean;
+  /** Shown while the answer is on its way. */
+  waiting?: string;
   /** User-defined command from Preferences. */
   custom?: boolean;
 };
@@ -109,6 +117,20 @@ const CORE_SLASH_COMMANDS: readonly SlashCommand[] = [
     hint: "Plain English → LaTeX math",
     instruction:
       "Convert the selected plain-English description into KaTeX-friendly LaTeX math. Propose a full-document edit replacing the selection.",
+  },
+  {
+    id: "practice",
+    title: "Practice",
+    hint: "Problems from this page, answers folded",
+    waiting: "Writing practice problems from your page…",
+    instruction: PRACTICE_INSTRUCTION,
+  },
+  {
+    id: "simpler",
+    title: "Simpler",
+    hint: "Selection in plainer words + tiny example",
+    waiting: "Putting it in plainer words…",
+    instruction: SIMPLER_INSTRUCTION,
   },
 ];
 
@@ -306,6 +328,30 @@ export function parseSlashCommandsInText(
     found.push(cmd);
   }
   return found;
+}
+
+/** What the model is asked for a message with `/commands`; null without any. */
+export function buildSlashInstruction(
+  text: string,
+  commands: readonly SlashCommand[] = SLASH_COMMANDS,
+): string | null {
+  const slashes = parseSlashCommandsInText(text, commands);
+  if (slashes.length === 0) return null;
+  const extra = stripAiMention(
+    text.replace(/(^|[\s])\/[a-z][a-z0-9-]*\b/gi, "$1"),
+  )
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+  return slashes
+    .map((slash) => {
+      if (slash.id === "review") {
+        return buildGrammarReviewInstruction(extra || undefined);
+      }
+      return extra
+        ? `${slash.instruction}\n\nAdditional instructions from the user:\n${extra}`
+        : slash.instruction;
+    })
+    .join("\n\n---\n\n");
 }
 
 /** True when text contains at least one known slash command. */

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { StreamingResponse } from "@/components/beui/agents/streaming-response";
-import { formatChatMessageBody } from "@/lib/chat-message-body";
+import { ChatAnswer } from "@/components/chat/ChatAnswer";
 
 type EnhancedStreamingReplyProps = {
   text: string;
@@ -21,11 +21,11 @@ export function EnhancedStreamingReply({
   meta,
   children,
 }: EnhancedStreamingReplyProps) {
-  const body = children ?? formatChatMessageBody(text);
+  const body = children ?? <ChatAnswer text={text} live={streaming} />;
   const resolvedCopy = copyText ?? text;
 
   return (
-    <div className="min-w-0">
+    <div className="w-full min-w-0">
       <StreamingResponse
         status={streaming ? "streaming" : "complete"}
         copyText={resolvedCopy}

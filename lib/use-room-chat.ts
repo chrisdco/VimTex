@@ -25,8 +25,8 @@ import {
   aiFeatureEnabled,
   aiMayMutateDocument,
 } from "@/lib/ai-features";
-import { buildGrammarReviewInstruction } from "@/lib/grammar-review";
 import { isDerivationCoachInstruction } from "@/lib/derivation-coach";
+import { isStudyInstruction } from "@/lib/study-commands";
 import {
   DEFAULT_AI_MODEL,
   providerForModel,
@@ -54,6 +54,7 @@ import {
   type RoomChatMessage,
 } from "@/lib/room-chat";
 import {
+  buildSlashInstruction,
   filterSlashCommands,
   insertSlashCommandToken,
   mergeSlashCommands,
@@ -124,6 +125,8 @@ export function useRoomChat({
   const [stickBottom, setStickBottom] = useState(true);
   const [currentClientId, setCurrentClientId] = useState<number | null>(null);
   const [streamingText, setStreamingText] = useState<string | null>(null);
+  /** What Vimothy is doing until the first words arrive. */
+  const [waitingText, setWaitingText] = useState<string | null>(null);
   const [selectionPreview, setSelectionPreview] =
     useState<SelectionContextPreview | null>(null);
   const [selectionChipHidden, setSelectionChipHidden] = useState(false);
@@ -137,6 +140,8 @@ export function useRoomChat({
   const slashMenuSuppressedRef = useRef(false);
 
   const listRef = useRef<HTMLDivElement>(null);
+  const lastScrollTopRef = useRef(0);
+  const letGoUntilRef = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const pendingEdit = review.pending;
@@ -189,7 +194,7 @@ export function useRoomChat({
 
   useEffect(() => {
     const el = listRef.current;
-    if (!el || !stickBottom) return;
+    if (!el || !stickBottom || performance.now() < letGoUntilRef.current) return;
     // An empty chat reads from the top; only a conversation sticks to its end.
     el.scrollTop = messages.length > 0 ? el.scrollHeight : 0;
   }, [messages, busy, open, stickBottom, error, streamingText, pendingEdit]);
@@ -228,12 +233,52 @@ export function useRoomChat({
     const el = listRef.current;
     if (!el) return;
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setStickBottom(dist < 48);
+    // Any step up lets go at once, or the next word would pull the list back.
+    const up = el.scrollTop < lastScrollTopRef.current && dist > 2;
+    lastScrollTopRef.current = el.scrollTop;
+    const lettingGo = performance.now() < letGoUntilRef.current;
+    setStickBottom(!up && !lettingGo && dist < 48);
   }, []);
+
+  /**
+   * Text can arrive between a wheel or finger movement and its scroll event,
+   * and following it then would undo the movement. So let go on the movement.
+   */
+  useEffect(() => {
+    const el = listRef.current;
+    if (!open || !el) return;
+    let fingerY = 0;
+    const letGo = () => {
+      if (el.scrollTop <= 0) return;
+      letGoUntilRef.current = performance.now() + 200;
+      setStickBottom(false);
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY < 0) letGo();
+    };
+    const onTouchStart = (event: TouchEvent) => {
+      fingerY = event.touches[0]?.clientY ?? 0;
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      const y = event.touches[0]?.clientY ?? 0;
+      if (y > fingerY) letGo();
+      fingerY = y;
+    };
+    const passive = { passive: true };
+    el.addEventListener("wheel", onWheel, passive);
+    el.addEventListener("touchstart", onTouchStart, passive);
+    el.addEventListener("touchmove", onTouchMove, passive);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+    };
+  }, [open]);
 
   const scrollToBottom = useCallback(() => {
     const el = listRef.current;
     if (!el) return;
+    letGoUntilRef.current = 0;
     el.scrollTop = el.scrollHeight;
     setStickBottom(true);
   }, []);
@@ -442,6 +487,18 @@ export function useRoomChat({
     setSlashFilter("");
   }, []);
 
+  /** Commands this shell understands when they are typed. */
+  const slashPool = useMemo(
+    () =>
+      mergeSlashCommands(
+        aiFeatureEnabled(shell, "slashCommands")
+          ? SLASH_COMMANDS
+          : SLASH_COMMANDS.filter((c) => c.derivationCoach),
+        chromePrefs.customSlashCommands,
+      ),
+    [shell, chromePrefs.customSlashCommands],
+  );
+
   const invokeAi = useCallback(
     async (userMsg: RoomChatMessage) => {
       const ws = workspace;
@@ -449,6 +506,8 @@ export function useRoomChat({
 
       const instruction =
         instructionOverridesRef.current[userMsg.id] ??
+        // Asked before a reload, or by someone else: the command still counts.
+        buildSlashInstruction(userMsg.text, slashPool) ??
         stripAiMention(userMsg.text);
 
       if (!instruction) {
@@ -473,7 +532,17 @@ export function useRoomChat({
         return;
       }
 
+      const study = isStudyInstruction(instruction);
+      if (study && !ws.getText().trim()) {
+        setError("This note is still empty. Write or paste something, then retry.");
+        setErrorForId(userMsg.id);
+        return;
+      }
+
       setBusy(true);
+      setWaitingText(
+        parseSlashCommandsInText(userMsg.text, slashPool)[0]?.waiting ?? null,
+      );
       setError(null);
       setErrorForId(null);
       setStreamingText(null);
@@ -522,8 +591,9 @@ export function useRoomChat({
             })
           : undefined;
         const coach = isDerivationCoachInstruction(instruction);
-        const effectiveMode =
-          chatModeOverridesRef.current[userMsg.id] ?? chatMode;
+        const effectiveMode = study
+          ? "ask"
+          : (chatModeOverridesRef.current[userMsg.id] ?? chatMode);
         delete chatModeOverridesRef.current[userMsg.id];
         const askOnly = !coach && effectiveMode === "ask";
         const planOnly = !coach && effectiveMode === "plan";
@@ -653,7 +723,7 @@ export function useRoomChat({
         }
       }
     },
-    [workspace, model, temperature, chatMode, shell, review, busy, getEditorContext, messages],
+    [workspace, model, temperature, chatMode, shell, review, busy, getEditorContext, messages, slashPool],
   );
 
   // Stable ref so the drain callback can call send without a stale closure.
@@ -684,12 +754,6 @@ export function useRoomChat({
     const clientId = ws.getClientId();
     if (clientId == null) return;
 
-    const slashPool = mergeSlashCommands(
-      aiFeatureEnabled(shell, "slashCommands")
-        ? SLASH_COMMANDS
-        : SLASH_COMMANDS.filter((c) => c.derivationCoach),
-      chromePrefs.customSlashCommands,
-    );
     const slashes = parseSlashCommandsInText(trimmed, slashPool);
 
     const text = trimmed;
@@ -699,20 +763,7 @@ export function useRoomChat({
     if (slashes.length > 0) {
       // Keep the user's typed text (with inline /commands) as the bubble.
       mention = true;
-      const withoutTokens = stripAiMention(
-        trimmed.replace(/(^|[\s])\/[a-z][a-z0-9-]*\b/gi, "$1"),
-      )
-        .replace(/[ \t]{2,}/g, " ")
-        .trim();
-      const parts = slashes.map((slash) => {
-        if (slash.id === "review") {
-          return buildGrammarReviewInstruction(withoutTokens || undefined);
-        }
-        return withoutTokens
-          ? `${slash.instruction}\n\nAdditional instructions from the user:\n${withoutTokens}`
-          : slash.instruction;
-      });
-      slashInstruction = parts.join("\n\n---\n\n");
+      slashInstruction = buildSlashInstruction(trimmed, slashPool);
     } else if (replyTarget?.role === "ai" && !mention && trimmed) {
       // Replying to Vimothy continues the AI turn without typing @vimothy.
       mention = true;
@@ -771,8 +822,7 @@ export function useRoomChat({
     invokeAi,
     user.color,
     user.name,
-    shell,
-    chromePrefs.customSlashCommands,
+    slashPool,
   ]);
 
   // Keep ref in sync so the post-invoke drain can call the latest send.
@@ -938,6 +988,7 @@ export function useRoomChat({
       review.store.setSkipped(changeId, skip),
     cancelAi,
     streamingText,
+    waitingText,
     selectionPreview:
       selectionPreview && !selectionChipHidden ? selectionPreview : null,
     hideSelectionChip: () => {
