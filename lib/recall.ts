@@ -39,6 +39,9 @@ const CALLED =
   /\b(?:called|known as|said to be)\s+(?:an?\s+|the\s+)?(?:\*\*([^*]{2,60})\*\*|\\textbf\{([^{}]{2,60})\})/;
 const NOT_A_TERM =
   /^(?:notes?|remarks?|examples?|warning|todo|proof|questions?|exercises?|answers?|important|recall|solutions?|homework|hint|steps?|case|idea|aside|summary|key|why|how|what|definition|theorem|lemma|proposition|corollary|axiom|law|postulate|nb|careful|not|never|always)\b/i;
+/** Labels of a note's own bookkeeping. "Given that" may be one, "Time dilation" is not. */
+const ONLY_A_LABEL =
+  /^(?:(?:exam|tip|due|deadline|reminder|homework|reading)\b.*|[qa]|given|find|date|goals?|aims?|units?|topics?|reference|sources?|today|next(?: time)?|results?|conclusion|checks?|method|intuition|motivation|claim|setup|problems?|part|tasks?|observation|table|figure|input|output|let|suppose|assume|show|calculate|compute|evaluate|solve|where|time|space)$/i;
 const NEW_PART = /^\s*(?:\*\*|\\textbf\{|\\emph\{)?(?:Proof|Example|Remark|Note|Solution|Exercise)s?\b/;
 
 /** Words that say nothing about which equation is wanted. */
@@ -60,6 +63,19 @@ const MAX_PROMPT = 240;
 
 const plain = (text: string) => text.replace(/\*\*([^*]+)\*\*/g, "$1").trim();
 const squash = (text: string) => text.replace(/\s+/g, "");
+/** "\\begin{theorem}[Bayes]" on its own line: a frame, not words. */
+const FRAME = /^\s*(?:\\(?:begin|end)\{[a-zA-Z]+\*?\}\s*(?:\[[^\]]*\])?\s*)+$/;
+const ENDS = /[.!?]\s*$/;
+
+/** Do the words already hold the equation, or one side of it? */
+function givesAway(sentence: string, tex: string): boolean {
+  const bare = (text: string) => squash(text).replace(/\\[dt]frac/g, "\\frac").replace(/[{}]|\\[,;:!]|[.,]$/g, "");
+  const said = bare(sentence);
+  if (said.includes(bare(tex))) return true;
+  const sides = tex.split("=");
+  // A short side, such as "0" or "2x", may be there by chance.
+  return sides.length === 2 && bare(sides[1]!).length > 3 && said.includes(bare(sides[1]!));
+}
 
 /** Does this say what is being asked for, rather than "so we get"? */
 function saysSomething(text: string): boolean {
@@ -95,6 +111,7 @@ function itemsOf(note: string): Item[] {
       const heading = text.match(HEADING);
       const range = { from: at, to: end };
       if (heading) items.push({ type: "heading", text: (heading[1] ?? heading[2])!, ...range });
+      else if (FRAME.test(text)) items.push({ type: "blank", ...range });
       else if (text.trim()) items.push({ type: "line", text, ...range });
       // The rest of an equation's own line is not a blank line.
       else if ((at > from || from === 0) && end < to) items.push({ type: "blank", ...range });
@@ -137,7 +154,9 @@ function asRows(rows: string[]): string {
 /** The last sentence before an equation, without its closing colon. */
 function lastSentence(text: string): string {
   const parts = plain(text).split(/(?<=[a-z)\d]{2}[.!?])\s+(?=[A-Z\\])/);
-  return parts.at(-1)!.replace(/[\s:,.]+$/, "").trim();
+  // "Markov's inequality. For X and a > 0": the first part says what is wanted.
+  const from = /^(?:For|If|When|Let|Suppose|Then|Where|Here|It|This|That|They|These)\b/.test(parts.at(-1)!) ? -2 : -1;
+  return parts.slice(from).join(" ").replace(/[\s:,.]+$/, "").trim();
 }
 
 /** What a definition with no name in its label defines. */
@@ -246,8 +265,9 @@ export function buildQuestions(note: string): RecallQuestion[] {
     if (!called && !isTerm(line.text)) return i;
     const match = called ?? line.text.match(BOLD)!;
     const term = (match[1] ?? match[2])!.replace(/[\s:.,]+$/, "");
-    const end = endOfPart(i);
-    if (NOT_A_TERM.test(term) || !written(i, end)) return called ? i : end;
+    // A whole sentence is the meaning; the lines under it say other things.
+    const end = !called && ENDS.test(line.text) ? i + 1 : endOfPart(i);
+    if (NOT_A_TERM.test(term) || ONLY_A_LABEL.test(term) || !written(i, end)) return called ? i : end;
     const to = items[end - 1]!.to;
     const body = note.slice(called ? line.from : line.from + match[0].length, to);
     if (body.trim().split(/\s+/).length < 3 && !/[\\=^]/.test(body)) return i;
@@ -284,12 +304,17 @@ export function buildQuestions(note: string): RecallQuestion[] {
     const above = before?.type === "blank" ? items[i - 2] : before;
     const words = above?.type === "line" ? above : null;
     let prompt = "";
-    if (words && (above === before || /:\s*$/.test(words.text))) {
+    // A finished sentence above an equation does not ask for it.
+    if (words && !ENDS.test(words.text) && (above === before || /:\s*$/.test(words.text))) {
       let start = i - (above === before ? 1 : 2);
       while (items[start - 1]?.type === "line") start -= 1;
       const sentence = lastSentence(note.slice(items[start]!.from, words.to).replace(/%.*$/gm, ""));
-      const given = group.some((item) => squash(sentence).includes(squash(item.tex)));
-      if (saysSomething(sentence) && !given) prompt = sentence;
+      const given = group.some((item) => givesAway(sentence, item.tex));
+      // "so the roots are", under an equation, only makes sense after it.
+      const carried = items[start - 1]?.type === "display" && /^\p{Ll}/u.test(sentence);
+      if (saysSomething(sentence) && !ONLY_A_LABEL.test(sentence) && !given && !carried && !/^Proof\b/.test((items[start] as Line).text)) {
+        prompt = sentence;
+      }
     }
     if (!prompt && section && saysSomething(section)) {
       // The heading will do when nothing but "we have:" stands between.
@@ -317,7 +342,13 @@ export function buildQuestions(note: string): RecallQuestion[] {
     }
     i = Math.max(next, i + 1);
   }
-  return questions;
+  // "Time complexity", asked twice with two answers, cannot be answered.
+  const meanings = new Map<string, number>();
+  const termOf = (q: RecallQuestion) => `${q.section}\n${q.prompt.toLowerCase()}`;
+  for (const q of questions) {
+    if (q.kind === "meaning") meanings.set(termOf(q), (meanings.get(termOf(q)) ?? 0) + 1);
+  }
+  return questions.filter((q) => q.kind !== "meaning" || meanings.get(termOf(q)) === 1);
 }
 
 function isTerm(text: string): boolean {
