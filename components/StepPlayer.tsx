@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { downloadBlob } from "@/lib/equation-image";
 import { checkNote } from "@/lib/check-steps/derivation";
 import { findDerivations, type CaptionPart, type Step } from "@/lib/play-steps/find";
 import { holdMs, markChange, sayMaths } from "@/lib/play-steps/line";
+import { canSaveVideo, recordVideo } from "@/lib/play-steps/video";
 import { renderMathToHtml } from "@/lib/render-note";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 
@@ -123,6 +125,33 @@ export function StepPlayer({ note, onClose }: { note: string; onClose: () => voi
       synth.cancel();
     };
   }, [step, end, running, speed, aloud, canSpeak]);
+
+  // null: not recording. Otherwise how much is done, from 0 to 1.
+  const [saved, setSaved] = useState<number | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const saving = useRef<AbortController | null>(null);
+  useEffect(() => () => saving.current?.abort(), []);
+  const saveVideo = async () => {
+    const job = new AbortController();
+    saving.current = job;
+    setPlaying(false);
+    setSaveFailed(false);
+    setSaved(0);
+    try {
+      const lines = steps.map((s) => ({ ...s, words: spokenCaption(s.caption) }));
+      const { blob, name } = await recordVideo(lines, {
+        speed,
+        signal: job.signal,
+        onProgress: (done) => setSaved(Math.floor(done * 100) / 100),
+      });
+      downloadBlob(blob, name);
+    } catch {
+      if (!job.signal.aborted) setSaveFailed(true);
+    } finally {
+      if (saving.current === job) saving.current = null;
+      setSaved(null);
+    }
+  };
 
   const go = (to: number) => {
     setPlaying(false);
@@ -258,6 +287,23 @@ export function StepPlayer({ note, onClose }: { note: string; onClose: () => voi
             Read aloud
           </button>
         ) : null}
+        {saved !== null ? (
+          <>
+            <progress aria-label="Saving video" value={saved} />
+            <button type="button" onClick={() => saving.current?.abort()}>
+              Cancel video
+            </button>
+          </>
+        ) : canSaveVideo() ? (
+          <button
+            type="button"
+            title="Takes as long as the video lasts. Keep this tab open."
+            onClick={() => void saveVideo()}
+          >
+            Save as video
+          </button>
+        ) : null}
+        {saveFailed ? <p role="alert">The video could not be saved.</p> : null}
       </footer>
     </div>,
     document.body,

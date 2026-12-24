@@ -121,3 +121,30 @@ test("the button shows only when there is something to play, and plays by itself
   await page.keyboard.press("Escape");
   await expect(button).toBeFocused();
 });
+
+test("saves a derivation as a video, or stops when cancelled", async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page, NOTE);
+  await play(page);
+  const player = page.getByRole("dialog", { name: "Play steps" });
+  const save = player.getByRole("button", { name: "Save as video" });
+  const files: string[] = [];
+  page.on("download", (d) => files.push(d.suggestedFilename()));
+
+  await save.click();
+  await player.getByRole("button", { name: "Cancel video" }).click();
+  await expect(save).toBeVisible();
+  expect(files).toEqual([]);
+
+  await player.getByLabel("Speed").selectOption("2");
+  const began = Date.now();
+  const saved = page.waitForEvent("download", { timeout: 60_000 });
+  await save.click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toMatch(/^derivation\.(mp4|webm)$/);
+  if (process.env.PLAY_STEPS_VIDEO) {
+    await file.saveAs(process.env.PLAY_STEPS_VIDEO);
+    console.log(file.suggestedFilename(), "took", Date.now() - began, "ms");
+  }
+  await expect(page.locator(".cm-content")).toContainText("Collect like terms.");
+});
