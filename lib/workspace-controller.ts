@@ -673,6 +673,7 @@ export class WorkspaceController {
     this.callbacksAttached = true;
     this.callbacks.onTextChange(this.ytext.toString());
     this.callbacks.onCollabStatus(this.collabStatus);
+    this.peers = [];
     this.emitPeers();
   }
 
@@ -758,16 +759,22 @@ export class WorkspaceController {
         color: user.color,
         colorLight: user.colorLight,
         avatarUrl: user.avatarUrl,
-        lastSeen: now,
         typing: typingAt != null && now - typingAt < TYPING_TIMEOUT_MS,
       });
     });
     list.sort((a, b) =>
       a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
     );
-    this.peers = list;
-    this.peerCount = list.length;
-    this.callbacks.onPeersChange(list);
+    // Every caret move lands here, and telling React draws the whole page again.
+    // Off line it is told anyway: the banner reads plain fields as it draws.
+    const same =
+      this.collabStatus === "connected" &&
+      JSON.stringify(list) === JSON.stringify(this.peers);
+    if (!same) {
+      this.peers = list;
+      this.peerCount = list.length;
+      this.callbacks.onPeersChange(list);
+    }
 
     // Re-check once the typing window lapses even if the typing peer goes
     // silent (or crashes) — otherwise their flag would linger until awareness GC.

@@ -26,7 +26,6 @@ export type PeerInfo = {
   color: string;
   colorLight: string;
   avatarUrl?: string | null;
-  lastSeen: number;
   typing: boolean;
 };
 
