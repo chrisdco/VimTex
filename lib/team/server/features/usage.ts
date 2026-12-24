@@ -1,4 +1,5 @@
 import { CURRENT_PLAN, limit } from "../../plans.ts";
+import { PASS_TTL_MS } from "../../contract.ts";
 import type { DayCounts, TeamUsage } from "../../data.ts";
 import { countToday, dayOf } from "../daily.ts";
 import type { Route } from "../http.ts";
@@ -18,6 +19,7 @@ const SCHEMA = [
     `CREATE TABLE usage_days (
       day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what))`,
   ],
+  [`ALTER TABLE room_stats ADD COLUMN changed_at INTEGER`],
 ];
 
 /** Asks a room how big it is and when it was used. Null when it does not answer. */
@@ -35,14 +37,36 @@ export async function measureRoom(ctx: TeamContext, roomId: string): Promise<{ u
     return null;
   }
   ctx.sql.run(
-    `INSERT OR REPLACE INTO room_stats (room_id, bytes, used_at, expires_at, checked_at) VALUES (?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO room_stats (room_id, bytes, used_at, changed_at, expires_at, checked_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
     roomId,
     about.ok ? about.bytes : 0,
     about.ok ? about.usedAt : null,
+    about.ok ? about.changedAt : null,
     about.ok ? about.expiresAt : null,
     ctx.now(),
   );
   return { usedAt: about.ok ? about.usedAt : null };
+}
+
+const LIST_WAIT_MS = 1000;
+
+/** Before the list is shown: asks the rooms people were just in when they last changed. */
+export async function measureJustUsed(ctx: TeamContext): Promise<void> {
+  const rooms = ctx.sql.all<{ id: string }>(
+    `SELECT r.id FROM rooms r LEFT JOIN room_stats s ON s.room_id = r.id
+     WHERE r.opened_at > COALESCE(s.checked_at, 0) - ? AND COALESCE(s.checked_at, 0) < ?
+     ORDER BY r.opened_at DESC LIMIT 10`,
+    // An open room says so again only when its pass is renewed.
+    2 * PASS_TTL_MS,
+    ctx.now() - 30_000,
+  );
+  if (rooms.length === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const enough = new Promise<void>((done) => (timer = setTimeout(done, LIST_WAIT_MS)));
+  const asked = Promise.allSettled(rooms.map((room) => measureRoom(ctx, room.id)));
+  await Promise.race([asked, enough]);
+  clearTimeout(timer);
 }
 
 /** Rooms that may have changed since they were measured, longest ago first. */

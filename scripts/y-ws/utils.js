@@ -110,7 +110,12 @@ const messageAwareness = 1
  * @param {any} origin
  * @param {WSSharedDoc} doc
  */
+/** When somebody last changed each room, since this server started. */
+const changedAt = new Map()
+exports.changedAt = changedAt
+
 const updateHandler = (update, origin, doc) => {
+  if (doc.conns.has(origin)) changedAt.set(doc.name, Date.now())
   const encoder = encoding.createEncoder()
   encoding.writeVarUint(encoder, messageSync)
   syncProtocol.writeUpdate(encoder, update)
@@ -358,6 +363,7 @@ exports.eraseRoomText = async (roomId) => {
   cancelIdleGc(roomId)
   const doc = docs.get(roomId)
   docs.delete(roomId)
+  changedAt.delete(roomId)
   // Destroying first also stops late edits from being written after the clear.
   doc?.destroy()
   if (!persistence?.provider) return

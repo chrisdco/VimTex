@@ -26,6 +26,8 @@ export type RoomVersion = {
 export type RoomAbout = {
   /** Last time the note changed or someone was in it; null when the room can't tell. */
   usedAt: number | null;
+  /** Last time the note itself changed, as far as the room knows. */
+  changedAt: number | null;
   /** The note and its versions. */
   bytes: number;
   /** When the server removes the room by itself if nobody opens it. */

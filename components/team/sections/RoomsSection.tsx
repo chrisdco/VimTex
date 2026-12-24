@@ -158,6 +158,7 @@ export default function RoomsSection({ team }: SectionProps) {
               onChange={(e) => setSort(e.target.value as TeamRoomSort)}
             >
               <option value="opened">Last opened first</option>
+              <option value="changed">Last changed first</option>
               <option value="added">Newest first</option>
               <option value="title">By title</option>
             </select>
@@ -196,7 +197,13 @@ export default function RoomsSection({ team }: SectionProps) {
                         Added by {room.addedByName}, {day(room.addedAt)}
                       </small>
                     </p>
-                    <span>{room.openedAt ? `Opened ${ago(room.openedAt, data.now)}` : "Not opened yet"}</span>
+                    <span>
+                      {sort === "changed" && room.changedAt
+                        ? `Changed ${ago(room.changedAt, data.now)}`
+                        : room.openedAt
+                          ? `Opened ${ago(room.openedAt, data.now)}`
+                          : "Not opened yet"}
+                    </span>
                     <span>{ACCESS_WORDS[room.access]}</span>
                     <button
                       type="button"

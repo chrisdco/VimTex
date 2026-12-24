@@ -1167,6 +1167,7 @@ export class RoomObject extends DurableObject<Env> {
     return {
       usedAt:
         this.ctx.getWebSockets().length > 0 ? Date.now() : note ? Number(note.updated_at) : null,
+      changedAt: note ? Number(note.updated_at) : null,
       bytes: versions.reduce((sum, v) => sum + v.byteLength, Number(note?.byte_length ?? 0)),
       expiresAt: meta.expiresAt,
       versions: versions.map((v) => ({

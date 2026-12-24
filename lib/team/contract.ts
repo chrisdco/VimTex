@@ -99,6 +99,8 @@ export type TeamRoom = {
   addedByName: string;
   addedAt: number;
   openedAt: number | null;
+  /** When the note last changed. Null until the room has said. */
+  changedAt: number | null;
 };
 
 export type TeamSession = {
