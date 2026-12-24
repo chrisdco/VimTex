@@ -1,13 +1,17 @@
 /* The graph under an equation in the preview. Nothing in it moves by itself. */
 .vt-graph {
   max-width: 560px;
-  margin: 4px auto 12px;
+  margin: -8px auto 12px;
   color: var(--body);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
   font-size: 12px;
   line-height: 1.4;
   text-align: left;
   cursor: default;
+}
+/* The ring says "click to copy", which is not true of the graph. */
+.latex-preview .vt-tex-src:has(> .vt-graph):hover {
+  outline: none;
 }
 .vt-graph-head {
   display: flex;

@@ -64,6 +64,24 @@ test.describe("Graph", () => {
     await graph.getByRole("button", { name: "Reset the graph" }).click();
     await expect.poll(() => curveOf(page, 0)).toBe(first);
 
+    // Two fingers moving apart zoom in.
+    await plot.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const send = (type: string, pointerId: number, x: number) =>
+        el.dispatchEvent(new PointerEvent(type, {
+          pointerId, pointerType: "touch", bubbles: true,
+          clientX: box.left + x, clientY: box.top + 60,
+        }));
+      send("pointerdown", 11, 100);
+      send("pointerdown", 12, 140);
+      send("pointermove", 12, 180);
+      send("pointerup", 11, 100);
+      send("pointerup", 12, 180);
+    });
+    await expect(plot).toHaveAccessibleName(/from −?0\.\d+ to/);
+    await graph.getByRole("button", { name: "Reset the graph" }).click();
+    await expect.poll(() => curveOf(page, 0)).toBe(first);
+
     // It fits the pane, and one finger on it still scrolls the page.
     const wide = await graph.evaluate((el) => {
       const pane = el.closest(".latex-preview")!;
