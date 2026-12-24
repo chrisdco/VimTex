@@ -22,6 +22,8 @@ export type WorkspaceCallbacks = {
   onPeersChange: (peers: PeerInfo[]) => void;
 };
 
+const IMPORT_ORIGIN = "file-import";
+
 /** How long a peer's typing flag stays live after their last heartbeat. */
 export const TYPING_TIMEOUT_MS = 4000;
 /** Coalesce awareness churn (every cursor move) into slower peer emissions. */
@@ -405,7 +407,7 @@ export class WorkspaceController {
     // Without the AI's origin, undo after Accept would skip the AI's edit and
     // take back what the person typed before it.
     this.undoManager = new Y.UndoManager(this.ytext, {
-      trackedOrigins: new Set([null, AI_EDIT_ORIGIN]),
+      trackedOrigins: new Set([null, AI_EDIT_ORIGIN, IMPORT_ORIGIN]),
     });
 
     this.textObserve = () => {
@@ -734,6 +736,13 @@ export class WorkspaceController {
   replaceAll(content: string, origin: string): void {
     if (this.readOnly) return;
     this.transact((ytext) => applyTextDiff(ytext, content), origin);
+  }
+
+  /** Put a file's text in place of the note, as one step that undo takes back. */
+  importText(content: string): void {
+    this.undoManager.stopCapturing();
+    this.replaceAll(content, IMPORT_ORIGIN);
+    this.undoManager.stopCapturing();
   }
 
   /** Follow the note from now on, for an AI edit made from this text. */
