@@ -1,0 +1,95 @@
+/* "Check steps": the marks beside equations in the preview. */
+.vt-check-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--body-mid);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vt-check-steps:hover {
+  color: var(--ink);
+}
+.vt-check-steps[aria-pressed="true"] {
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
+.vt-check-steps::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.vt-check-steps[aria-pressed="true"]::before {
+  background: currentColor;
+}
+.vt-check-steps:focus-visible,
+.vt-step-mark:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.latex-preview .vt-has-steps {
+  position: relative;
+  padding-right: 34px;
+}
+.vt-step-mark {
+  position: absolute;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  translate: 0 -50%;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: none;
+  color: var(--body-mid);
+  font: 500 14px/1 var(--font-geist-mono), ui-monospace, monospace;
+  cursor: help;
+}
+.vt-step-mark:hover {
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
+.vt-step-mark[data-result="unknown"] {
+  font-size: 12px;
+  color: var(--mute);
+}
+.vt-step-mark[data-result="differs"] {
+  border-color: currentColor;
+  color: var(--error);
+}
+.vt-step-tip {
+  position: fixed;
+  z-index: 60;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 8px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: var(--canvas-soft);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .vt-check-steps {
+    height: 36px;
+  }
+  .vt-step-mark {
+    width: 28px;
+    height: 28px;
+  }
+}

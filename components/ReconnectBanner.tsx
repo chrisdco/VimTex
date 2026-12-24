@@ -56,13 +56,19 @@ export function ReconnectBanner({
 
   const disconnected = status === "disconnected";
   const reconnecting = status === "connecting" && wasConnectedRef.current;
-  if (online && !disconnected && !reconnecting) return null;
+  // Set only while a view-only visitor waits; stays during each quiet retry.
+  const readersFull = Boolean(workspace?.readersFull) && status !== "connected";
+  if (online && !disconnected && !reconnecting && !readersFull) return null;
 
   const message = online
-    ? disconnected
-      ? localBuffer
-        ? "Connection lost — edits keep saving locally and will resync."
-        : "Connection lost — edits stay in this tab until you reconnect."
+    ? readersFull
+      ? "This room is full of readers. It opens here when a place is free."
+      : disconnected
+      ? workspace?.tooLargeToSync
+        ? "This note is too large to save. New edits stay only in this tab: export or copy them."
+        : localBuffer
+          ? "Connection lost — edits keep saving locally and will resync."
+          : "Connection lost — edits stay in this tab until you reconnect."
       : "Reconnecting…"
     : localBuffer
       ? "You're offline — edits keep saving locally and will resync when you're back online."

@@ -39,7 +39,8 @@ export type AppliedAiPatchHunk = AiPatchHunk & {
  * Returns null if the body has no valid hunks.
  */
 export function parsePatchBody(body: string): AiPatchProposal | null {
-  const normalized = body.replace(/^\r?\n/, "").replace(/\r?\n$/, "");
+  // Notes use \n; a \r\n reply would never match them.
+  const normalized = body.replace(/\r\n/g, "\n").replace(/^\n/, "");
   if (!normalized.trim()) return null;
 
   const hunks: AiPatchHunk[] = [];
@@ -90,13 +91,48 @@ export function parsePatchBody(body: string): AiPatchProposal | null {
     });
   }
 
-  if (hunks.length === 0) return null;
+  // A stray blank line before @@@END is common. It is only real when the FIND
+  // ends with a line break too; dropping it then would join two lines.
+  const last = hunks.at(-1);
+  if (!last) return null;
+  if (last.then.endsWith("\n") && !last.find.endsWith("\n")) {
+    last.then = last.then.slice(0, -1);
+  }
   return { hunks };
 }
 
+type PatchEdit = { at: number; removed: number; inserted: number };
+
 /**
- * Apply hunks sequentially (document order of emission). Each FIND must match
- * exactly once in the current working text; otherwise the hunk fails.
+ * Where a span of the original document sits after `edits`, or null when an
+ * earlier edit touched it.
+ */
+function mapThroughEdits(
+  from: number,
+  length: number,
+  edits: readonly PatchEdit[],
+): number | null {
+  let at = from;
+  for (const edit of edits) {
+    if (at + length <= edit.at) continue;
+    if (at < edit.at + edit.removed) return null;
+    at += edit.inserted - edit.removed;
+  }
+  return at;
+}
+
+/** Offset of the only match, -1 for none, -2 for several. */
+function uniqueIndexOf(text: string, find: string): number {
+  const first = text.indexOf(find);
+  if (first === -1) return -1;
+  return text.indexOf(find, first + 1) === -1 ? first : -2;
+}
+
+/**
+ * Apply hunks in the order given. A FIND that is unique in the original
+ * document is applied there, so text written by an earlier hunk cannot make it
+ * ambiguous (renames, swaps). Otherwise it must match exactly once in the
+ * current working text, or the hunk fails.
  * Failed hunks are skipped so later independent hunks can still apply
  * (Level A multi-hunk path). Returns ok:false only when nothing applied.
  */
@@ -106,10 +142,16 @@ export function applyAiPatch(
 ): ApplyAiPatchResult {
   let working = document;
   const applied: AppliedAiPatchHunk[] = [];
+  const edits: PatchEdit[] = [];
   let successCount = 0;
 
   for (const hunk of proposal.hunks) {
-    const first = working.indexOf(hunk.find);
+    const original = uniqueIndexOf(document, hunk.find);
+    const mapped =
+      original >= 0
+        ? mapThroughEdits(original, hunk.find.length, edits)
+        : null;
+    const first = mapped ?? working.indexOf(hunk.find);
     if (first === -1) {
       applied.push({
         ...hunk,
@@ -120,8 +162,7 @@ export function applyAiPatch(
       });
       continue;
     }
-    const second = working.indexOf(hunk.find, first + 1);
-    if (second !== -1) {
+    if (mapped === null && working.indexOf(hunk.find, first + 1) !== -1) {
       applied.push({
         ...hunk,
         startOffset: first,
@@ -134,6 +175,11 @@ export function applyAiPatch(
 
     working =
       working.slice(0, first) + hunk.then + working.slice(first + hunk.find.length);
+    edits.push({
+      at: first,
+      removed: hunk.find.length,
+      inserted: hunk.then.length,
+    });
     applied.push({
       ...hunk,
       startOffset: first,

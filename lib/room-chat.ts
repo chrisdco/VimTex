@@ -33,6 +33,47 @@ export type RoomChatMessage = {
   } | null;
 };
 
+function optional(value: unknown, type: "string" | "number" | "boolean") {
+  return value == null || typeof value === type;
+}
+
+/**
+ * Anyone with an edit link can put anything in the shared chat array, and it is
+ * saved with the room. A field of the wrong type would crash the page for
+ * everyone who opens the room, so such entries are not shown.
+ */
+export function isRoomChatMessage(value: unknown): value is RoomChatMessage {
+  if (!value || typeof value !== "object") return false;
+  const m = value as Record<string, unknown>;
+  const reply = m.replyTo as Record<string, unknown> | null | undefined;
+  const usage = m.usage as Record<string, unknown> | null | undefined;
+  return (
+    typeof m.id === "string" &&
+    typeof m.text === "string" &&
+    [
+      "authorName",
+      "authorColor",
+      "role",
+      "documentEdit",
+      "model",
+      "provider",
+      "keySource",
+    ].every((key) => optional(m[key], "string")) &&
+    ["clientId", "createdAt"].every((key) => optional(m[key], "number")) &&
+    optional(m.mentionAi, "boolean") &&
+    (reply == null ||
+      (typeof reply === "object" &&
+        ["id", "authorName", "preview"].every((key) =>
+          optional(reply[key], "string"),
+        ))) &&
+    (usage == null ||
+      (typeof usage === "object" &&
+        ["inputTokens", "outputTokens", "totalTokens"].every((key) =>
+          optional(usage[key], "number"),
+        )))
+  );
+}
+
 export function newChatMessageId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }

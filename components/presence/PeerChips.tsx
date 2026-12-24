@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveSession } from "@/components/live/use-live-session";
 import { Avatar } from "@/components/presence/Avatar";
 import type { PeerInfo } from "@/lib/types";
 
@@ -23,6 +24,7 @@ export function PeerChips({
   size = 18,
   className,
 }: PeerChipsProps) {
+  const { session, live } = useLiveSession();
   const others =
     selfClientId == null
       ? peers
@@ -38,22 +40,48 @@ export function PeerChips({
       role="list"
       aria-label="People in this room"
     >
-      {visible.map((peer) => (
-        <span
-          key={peer.clientId}
-          className="vt-peers__chip"
-          role="listitem"
-          title={peer.name}
-        >
-          <Avatar
-            name={peer.name}
-            color={peer.color}
-            avatarUrl={peer.avatarUrl}
-            size={size}
-          />
-          <span className="vt-peers__name">{peer.name}</span>
-        </span>
-      ))}
+      {visible.map((peer) => {
+        const face = (
+          <>
+            <Avatar
+              name={peer.name}
+              color={peer.color}
+              avatarUrl={peer.avatarUrl}
+              size={size}
+            />
+            <span className="vt-peers__name">{peer.name}</span>
+          </>
+        );
+        const followed = live.following?.id === peer.clientId;
+        return (
+          <span key={peer.clientId} role="listitem">
+            {session ? (
+              <button
+                type="button"
+                className="vt-peers__chip vt-peers__chip--button"
+                aria-pressed={followed}
+                aria-label={`Follow ${peer.name}`}
+                title={
+                  followed
+                    ? `Stop following ${peer.name}`
+                    : `Follow ${peer.name}`
+                }
+                onClick={() =>
+                  followed
+                    ? session.stopFollowing()
+                    : session.follow(peer.clientId)
+                }
+              >
+                {face}
+              </button>
+            ) : (
+              <span className="vt-peers__chip" title={peer.name}>
+                {face}
+              </span>
+            )}
+          </span>
+        );
+      })}
       {overflow > 0 ? (
         <span
           className="vt-peers__more"

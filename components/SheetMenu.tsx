@@ -4,10 +4,11 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SafeSvg } from "@/components/SafeSvg";
 import { PreferencesDialog } from "@/components/lazy-dialogs";
-import { openNoteImport, subscribeOpenPreferences } from "@/lib/ui-events";
+import { openNoteImport, openRoomsPage, subscribeOpenPreferences } from "@/lib/ui-events";
 import { exportAsMd, exportAsPdf, exportAsTex } from "@/lib/export";
 import { copyVimtexSourceToClipboard } from "@/lib/copy-note";
 import type { EditorMode } from "@/lib/editor-mode";
+import { RecentRoomLabel } from "@/components/rooms/RecentRoomLabel";
 import type { RecentRoom } from "@/lib/recent-rooms";
 import type { UiVariant } from "@/lib/ui-variant";
 import {
@@ -304,9 +305,7 @@ export function SheetMenu({
                       }
                       onClick={() => run(() => onOpenRoom?.(r.id))}
                     >
-                      <span className="vt-header-menu__label font-mono">
-                        {r.id}
-                      </span>
+                      <RecentRoomLabel id={r.id} />
                       <span className="vt-header-menu__hint">
                         {roomNotOpenable ? "Max 5 tabs" : "Open"}
                       </span>
@@ -322,6 +321,15 @@ export function SheetMenu({
                 No recent rooms
               </div>
             )}
+            <button
+              type="button"
+              role="menuitem"
+              className="vt-header-menu__item"
+              onClick={() => run(openRoomsPage)}
+            >
+              <span className="vt-header-menu__label">Your rooms</span>
+              <span className="vt-header-menu__hint">See all</span>
+            </button>
           </>
         ) : null}
         {showPreferences ? (

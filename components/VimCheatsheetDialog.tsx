@@ -36,6 +36,7 @@ function appRows(): Array<{ keys: string; action: string }> {
       action: "Light / dark theme",
     },
     { keys: "/", action: "Slash commands in chat" },
+    { keys: "Alt+Click", action: "Point at an equation for everyone" },
   ];
 }
 

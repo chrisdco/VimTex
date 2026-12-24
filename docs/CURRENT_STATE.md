@@ -66,7 +66,8 @@ Browser                    Vercel                         Cloudflare
 Local fallback: node server.mjs :3001 (do not dual-serve the same room ids)
 ```
 
-- **Single route:** `/` + room APIs under `/api/rooms/...` + `POST /api/chat`
+- **Routes:** `/` (editor) and `/rooms` (Your rooms) + room APIs under `/api/rooms/...` + `POST /api/chat`
+- **Your rooms:** built only from this browser's storage (`vimtex:roomLibrary`, `vimtex:roomAccess`, `vimtex:recentRooms`); it does not call the server to list rooms. "Move to another browser" writes a file that holds edit keys, encrypted with a passphrase unless the person turns that off (`lib/move-file-crypto.ts`); the CSV list does not
 - **UI default:** Studio (`.ui-studio` + `app/studio-theme.css`)
 - **Studio experience:** `localStorage` `vimtex:studioExperience` = `enhanced` (default) \| `basic`
 - **Optional shell:** Forge via `localStorage` `vimtex:uiVariant` (always Basic UI)
@@ -104,12 +105,13 @@ Local fallback: node server.mjs :3001 (do not dual-serve the same room ids)
 | Export .tex / .md + Copy source | ✅ | Same Bloom / Menu; Overleaf wrapper, `$` math `.md`, lossless Copy; `lib/export.ts` |
 | Export PDF + equation SVG/PNG | ✅ | Print-to-PDF; preview hover Copy / SVG / PNG; #32 |
 | CI / E2E | ✅ | `.github/workflows/ci.yml`, `e2e/` |
-| Follow-user / presenter mode | ⏸️ | Deferred → later collab (#81) |
+| Follow, present and point | ✅ | `lib/live-follow.ts` (rules), `lib/live-session.ts`, `lib/live-panes.ts`, `components/live/`; awareness only, both shells, #81 |
 | Classroom mode | ⏸️ | Deferred → M5 (#82) |
 | AI feature gate (Studio vs Forge) | ✅ | `lib/ai-features.ts`, #59 |
 | AI diff accept/reject (Studio) | ✅ | `AiReviewStore` + compact diff, #27 |
 | AI streaming + cancel | ✅ | `/api/chat` stream + Stop, #29 |
 | AI review prefs (Confirm/Auto, preview) | ✅ | `lib/ai-review-prefs.ts` |
+| Front page `/welcome`, manual `/manual` | ✅ | `site/` (source), `npm run build:site` writes `public/*.html`; `/` still opens a room |
 | Accounts / claim guest room | ❌ | M5 (#37, #78) |
 
 ## Critical technical debt

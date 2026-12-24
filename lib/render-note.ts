@@ -1,4 +1,12 @@
 import katex from "katex";
+import {
+  budgetedMacros,
+  definesMacros,
+  hasMacroTime,
+  MAX_EQUATION_CHARS,
+  spendMacroTime,
+  TOO_LONG,
+} from "./math-limits.ts";
 
 export type NoteSegment =
   | { type: "text"; content: string; from: number; to: number }
@@ -117,11 +125,18 @@ function isValidBareMathSpan(text: string, start: number, end: number): boolean 
   return /[\^_+\-*/=]/.test(span) || /\d\.\d/.test(span);
 }
 
+/**
+ * Longest `{…}` / `[…]` group followed in auto-detected math. Without a limit,
+ * a line of unclosed braces rescans to its end for each one.
+ */
+const MAX_GROUP_CHARS = 2_000;
+
 function consumeBraced(text: string, from: number): number {
   if (text[from] !== "{") return from;
   let depth = 0;
   let i = from;
-  while (i < text.length) {
+  const limit = Math.min(text.length, from + MAX_GROUP_CHARS);
+  while (i < limit) {
     const ch = text[i];
     if (ch === "\\" && i + 1 < text.length) {
       i += 2;
@@ -141,7 +156,8 @@ function consumeBracketed(text: string, from: number): number {
   if (text[from] !== "[") return from;
   let depth = 0;
   let i = from;
-  while (i < text.length) {
+  const limit = Math.min(text.length, from + MAX_GROUP_CHARS);
+  while (i < limit) {
     const ch = text[i];
     if (ch === "\\" && i + 1 < text.length) {
       i += 2;
@@ -340,10 +356,21 @@ function parseNoteUncached(text: string): NoteSegment[] {
 
 function parseExplicitDelimiters(text: string): NoteSegment[] {
   const segments: NoteSegment[] = [];
+  // Once one opener has no closer, neither does any later one of its kind.
+  const unclosed = new Set<string>();
   let i = 0;
   let textStart = 0;
+  let escapedUntil = 0;
 
   while (i < text.length) {
+    // Same rule as findCommentStart: what a comment holds is not math.
+    if (text[i] === "\\" && i >= escapedUntil) escapedUntil = i + 2;
+    else if (text[i] === "%" && i >= escapedUntil) {
+      const lineEnd = text.indexOf("\n", i);
+      i = lineEnd === -1 ? text.length : lineEnd;
+      continue;
+    }
+
     let matched: (typeof DELIMITERS)[number] | null = null;
 
     for (const delim of DELIMITERS) {
@@ -353,7 +380,7 @@ function parseExplicitDelimiters(text: string): NoteSegment[] {
       }
     }
 
-    if (!matched) {
+    if (!matched || unclosed.has(matched.open)) {
       i += 1;
       continue;
     }
@@ -362,6 +389,7 @@ function parseExplicitDelimiters(text: string): NoteSegment[] {
     const closeAt = findClosing(text, bodyStart, matched.close);
 
     if (closeAt === -1) {
+      unclosed.add(matched.open);
       i += 1;
       continue;
     }
@@ -399,6 +427,7 @@ function parseExplicitDelimiters(text: string): NoteSegment[] {
 
     i = spanEnd;
     textStart = spanEnd;
+    escapedUntil = spanEnd;
   }
 
   if (textStart < text.length) {
@@ -478,16 +507,20 @@ function parseInlineAutoMath(line: string, baseOffset: number): NoteSegment[] {
       continue;
     }
 
-    const spanEnd = fromCommand
+    let spanEnd = fromCommand
       ? endOfTeXSpan(line, i)
       : endOfBareMathSpan(line, i);
+    // KaTeX drops trailing spaces, so leave them to the prose that follows.
+    while (spanEnd > i && line[spanEnd - 1] === " ") spanEnd -= 1;
     if (spanEnd <= i) {
       i += 1;
       continue;
     }
 
     if (fromBare && !isValidBareMathSpan(line, i, spanEnd)) {
-      i += 1;
+      // Nothing inside is math either, except a TeX command: skip to that.
+      const command = line.indexOf("\\", i + 1);
+      i = command === -1 ? spanEnd : Math.min(spanEnd, command);
       continue;
     }
 
@@ -563,7 +596,17 @@ export function renderMathToHtml(
     mathCache.set(key, hit);
     return hit;
   }
+  const macros = definesMacros(tex);
+  if (macros && !hasMacroTime()) {
+    // Not cached, so it can still render on a later edit.
+    return {
+      html: `<span class="math-error">${escapeHtml(tex)}</span>`,
+      error: "Too many equations here define their own macros",
+    };
+  }
+  const started = macros ? performance.now() : 0;
   const rendered = renderMathUncached(tex, displayMode, opts);
+  if (macros) spendMacroTime(performance.now() - started);
   mathCache.set(key, rendered);
   if (mathCache.size > MATH_CACHE_MAX) {
     mathCache.delete(mathCache.keys().next().value!);
@@ -578,6 +621,7 @@ function renderMathUncached(
 ): RenderedMath {
   try {
     const trimmed = tex.trim();
+    if (trimmed.length > MAX_EQUATION_CHARS) throw new Error(TOO_LONG);
     const source =
       opts?.displaystyle && !displayMode
         ? `\\displaystyle ${trimmed}`
@@ -588,6 +632,7 @@ function renderMathUncached(
         throwOnError: true,
         strict: "ignore",
         trust: false,
+        macros: budgetedMacros(),
       }),
     };
   } catch (err) {

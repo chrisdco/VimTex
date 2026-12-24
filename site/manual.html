@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VimTex: the manual</title>
+<meta name="description" content="Shared maths, without leaving the keyboard. Every key and symbol of VimTex on one page.">
+<style>
+{{katex}}
+{{font "Park" NationalPark-Regular 400}}
+{{font "Park" NationalPark-Bold 700}}
+{{font "JBMono" JetBrainsMono-Regular 400}}
+{{font "JBMono" JetBrainsMono-Bold 700}}
+:root{color-scheme:light dark;--y:#ffd21e;--k:#17150e;--page:#fff;--ink:#17150e;--soft:#5d594c;--line:#dedbd0;--bar:#17150e;--bart:#fff;--cap:#fff}
+@media (prefers-color-scheme:dark){:root{--page:#1d1b15;--ink:#f4f0e2;--soft:#b5af9d;--line:#3b382e;--bar:#000}}
+*{box-sizing:border-box}html{scroll-padding:5.5rem 0 7rem}body{margin:0;background:var(--page);color:var(--ink);font:400 1.02rem/1.4 Park,system-ui,sans-serif;padding-bottom:4.4rem}
+a{color:inherit;text-underline-offset:.16em}:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.cover{background:var(--y);color:var(--k);padding:1.3rem clamp(1rem,3.2vw,2.75rem) 1.6rem;display:flex;flex-direction:column;gap:1.35rem;min-height:calc(100vh - 2.9rem)}
+.cover :focus-visible{outline-color:var(--k)}
+.cover>.bar{display:flex;gap:1.6rem;align-items:baseline;font-size:1.05rem}.bar b{font-size:1.2rem;margin-right:auto}.bar b a{text-decoration:none}
+.lead{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:1rem 3rem;align-items:end;margin:auto 0}
+h1{font:700 clamp(2.75rem,6.1vw,5.4rem)/.94 Park,sans-serif;letter-spacing:-.035em;margin:0;text-wrap:balance}
+.lead p{margin:0 0 1rem;font-size:1.22rem;line-height:1.38;max-width:27em}
+.btn{display:inline-flex;align-items:center;gap:.8rem;background:var(--k);color:#fff;text-decoration:none;font-weight:700;font-size:1.2rem;padding:.72rem .8rem .72rem 1.2rem;border-radius:7px}
+.btn kbd{background:var(--y);color:var(--k);border:0}
+.btn:hover{background:#3a3525}
+.board{display:grid;gap:.42rem;user-select:none}
+.kr{display:flex;gap:.42rem}
+.key{flex:1 1 0;min-width:0;height:clamp(3.1rem,8.2vh,4.4rem);background:var(--cap);color:var(--k);border:0;border-bottom:4px solid #b28f00;border-radius:7px;padding:.32rem .5rem;text-align:left;font:700 1.12rem/1.1 Park,sans-serif;cursor:pointer;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
+.key small{font:400 .82rem/1.05 Park,sans-serif;white-space:nowrap}
+.key.op{background:var(--k);color:#fff;border-bottom-color:#000}.key.in{background:#fff1b0}
+.key.no{background:#f0bf00;color:#5c4900;border-bottom-color:#d6a900;cursor:default}
+.key:not(.no):hover{transform:translateY(1px)}.key.lit{transform:translateY(3px);border-bottom-width:1px;outline:4px solid var(--k);outline-offset:1px}.key.op.lit{outline-color:#fff}
+.demo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 2rem;border-top:3px solid var(--k);border-bottom:3px solid var(--k);padding:.55rem 0;min-height:4.6rem;font-size:1.15rem}.demo p{margin:0}.demo b{font-family:JBMono,monospace}.ba{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.3rem}.one .ba{display:none}.ba .m{font-size:1.15em}.ba u{text-decoration:none;background:var(--k);color:var(--y)}.legend{display:flex;flex-wrap:wrap;gap:.3rem 1.4rem;font-size:.98rem;margin:0}.legend i{display:inline-block;width:1em;height:1em;border-radius:3px;margin-right:.45em;vertical-align:-.12em}
+.toc{position:sticky;top:0;z-index:3;background:var(--page);border-bottom:2px solid var(--ink);display:flex;gap:0;padding:0 clamp(1rem,3.2vw,2.75rem);overflow-x:auto;scrollbar-width:none}
+.toc a{text-decoration:none;white-space:nowrap;padding:.6rem .8rem .55rem 0;margin-right:.7rem;font-size:.98rem;line-height:1.3}.toc a b{margin-right:.35em}
+.toc a[aria-current]{box-shadow:inset 0 -5px 0 var(--y)}
+.ch{display:grid;grid-template-columns:15.5rem minmax(0,1fr);gap:0 2.4rem;padding:2.3rem clamp(1rem,3.2vw,2.75rem) 2rem;border-bottom:1px solid var(--line)}
+.ch header{align-self:start;position:sticky;top:4.2rem;display:grid;grid-template-columns:3rem 1fr;align-items:start}
+.ch .no{font:700 3.3rem/.8 Park,sans-serif;letter-spacing:-.05em}.ch h2{font:700 1.45rem/1.08 Park,sans-serif;margin:0;letter-spacing:-.015em}.ch header p{grid-column:1/-1;margin:.9rem 0 0;color:var(--soft);font-size:1rem}
+.t{margin:0;columns:3;column-gap:2rem}
+.e{break-inside:avoid;display:grid;grid-template-columns:6.6rem minmax(0,1fr);gap:.7rem;padding:.36rem .45rem .32rem;border-top:1px solid var(--line);align-items:baseline;cursor:default;outline:0}
+.e:hover{background:color-mix(in srgb,var(--y) 22%,transparent)}
+.e.on{background:var(--y);color:var(--k)}.e.on .r{color:inherit}
+.e dt{font-weight:700}.e dd{margin:0}
+.prose .t,.t.two{columns:2}.prose .e{grid-template-columns:9.5rem minmax(0,1fr);padding-block:.6rem}
+.sym .e{grid-template-columns:4.4rem minmax(0,1fr);align-items:center;min-height:3.7rem;gap:1rem}.sym dt{text-align:center;font-weight:400}.sym .r{font-size:1.28rem}.sym dd code{display:block}.sym dd span{color:var(--soft);font-size:.95rem}.sym .on dd span{color:inherit}
+kbd{font:700 .86em/1.35 JBMono,monospace;display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:0 .32em;white-space:nowrap}
+code{font:400 .87em/1.3 JBMono,monospace;overflow-wrap:anywhere}
+.hide{display:none!important}
+.less{position:fixed;inset:auto 0 0;z-index:9;background:var(--bar);color:var(--bart);display:flex;align-items:center;gap:.4rem 1.5rem;padding:.5rem clamp(1rem,3.2vw,2.75rem);min-height:2.9rem;font-size:.98rem}
+.less :focus-visible{outline-color:var(--y)}
+#read{flex:1;min-width:0}#read code{background:#ffffff24;padding:.12em .4em;border-radius:3px;white-space:pre}#read u{text-decoration:none;background:var(--y);color:var(--k);padding:0 .02em}
+#read b{color:var(--y)}
+.less button{font:inherit;color:inherit;background:none;border:0;padding:.3rem 0;cursor:pointer;white-space:nowrap}.less button kbd{margin-right:.25em}
+.less form{flex:1;display:none;gap:.6rem;align-items:center}.less.find form{display:flex}.less.find #read{display:none}
+.less input{font:400 1.02rem JBMono,monospace;flex:1;min-width:0;background:none;border:0;border-bottom:2px solid var(--y);color:#fff;outline:0;padding:.2rem 0}
+.foot{padding:2.4rem clamp(1rem,3.2vw,2.75rem) 3rem;display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;font-size:1.15rem}.foot p{margin:0}
+.dark-btn{background:var(--y);color:var(--k)}.dark-btn kbd{background:var(--k);color:#fff}.dark-btn:hover{background:#ffe063}
+@media (max-width:1180px){.t{columns:2}.prose .t{columns:1}}
+@media (max-width:820px){.ch{display:block;padding-block:1.7rem 1.3rem}.ch header{position:static;margin-bottom:1rem}.t,.prose .t{columns:1}.sym .t{columns:2;column-gap:1rem}.sym .e{grid-template-columns:3.6rem minmax(0,1fr);gap:.6rem;padding-inline:0}.prose .e{grid-template-columns:7.4rem minmax(0,1fr)}
+ .lead{grid-template-columns:1fr}.cover{gap:1.1rem;min-height:0}.cover>.bar>a{display:none}.lead p{font-size:1.12rem}h1{font-size:2.95rem}
+ .board,.kr{gap:.24rem}.key{height:2.7rem;padding:.3rem 0;align-items:center;justify-content:center;border-radius:5px;font-size:1.05rem;border-bottom-width:3px}.key small{display:none}.key.wide{display:none}
+ .demo{font-size:1.02rem}.less .wide{display:none}.less{font-size:.93rem}html{scroll-padding-top:4rem}}
+@media (prefers-reduced-motion:no-preference){.key{transition:transform .06s}}
+@media print{.less,.toc{display:none}.cover{min-height:0}.ch header{position:static}.t{columns:2}}
+</style></head><body>
+<header class="cover"><div class="bar"><b><a href="/welcome">VimTex</a></b><a href="#share">Sharing</a><a href="#symbols">Symbols</a><a href="#data">Your data</a></div>
+<div class="lead"><h1>Shared maths, without leaving the keyboard</h1><div><p>VimTex is a page of LaTeX that several people edit at once, with Vim keys. This is the whole manual.</p><a class="btn" href="/" data-room>Open a room <kbd>o</kbd></a></div></div>
+<div class="board" id="board" role="group" aria-label="What each key does in Normal mode"></div>
+<div class="demo"><p id="say"><b>c i {</b> changes what is inside the braces</p><div class="ba"><code>\frac{a}{<u>x</u> + 1}</code><span class="m">[[TEX \displaystyle\frac{a}{x+1}]]</span><span>then type <code>2b</code></span><code>\frac{a}{2b<u>&nbsp;</u>}</code><span class="m">[[TEX \displaystyle\frac{a}{2b}]]</span></div></div>
+<p class="legend"><span><i style="background:#fff"></i>moves</span><span><i style="background:#17150e"></i>waits for a target, such as a word</span><span><i style="background:#fff1b0"></i>changes text or starts typing</span></p></header>
+<nav class="toc" id="toc" aria-label="Chapters"></nav>
+<main>
+<!--MANUAL-->
+</main>
+<footer class="foot"><a class="btn dark-btn" href="/" data-room>Open a room <kbd>o</kbd></a><p>No account, nothing to install. Prints on a few sheets of paper.</p></footer>
+<div class="less" id="less"><div id="read" role="status">Use <kbd>j</kbd> and <kbd>k</kbd> to step through the entries.</div>
+<form id="f" role="search"><label for="q">/</label><input id="q" autocomplete="off" spellcheck="false" aria-label="Find in the manual"><span id="cnt"></span></form>
+<button id="bf" type="button"><kbd>/</kbd>find</button><button id="bk" type="button" class="wide"><kbd>K</kbd>look up a key</button><button type="button" class="wide" id="bc"><kbd>1</kbd>to <kbd>9</kbd> chapter</button><button id="off" type="button" class="wide" aria-pressed="true">Page keys: on</button></div>
+<script>
+(()=>{const $=i=>document.getElementById(i),E=[...document.querySelectorAll(".e")],CH=[...document.querySelectorAll(".ch")];const calm=matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* keyboard: letter, short label, kind, sentence */
+const R=[["qwertyuiop",{q:["record","","Record a macro: q a, then q to stop"],w:["next word","m","Next word"],e:["word end","m","End of word"],r:["replace","in","Swap one character"],t:["up to","m","Up to a character, not onto it"],y:["copy","op","Copy: y y for the line, y i w for the word"],u:["undo","in","Undo. Ctrl r redoes"],i:["type","in","Type before the cursor. After an operator it means inside: c i {"],o:["new line","in","New line below, and type"],p:["paste","in","Paste after. P pastes before"]}],
+["asdfghjkl",{a:["append","in","Type after the cursor. After an operator it means around: d a {"],s:["swap","in","Delete the character and type"],d:["delete","op","Delete: d d for the line, d i { inside braces"],f:["find on line","m","Onto a character on this line"],g:["g g top","m","g g goes to the top, G to the bottom"],h:["left","m","Left"],j:["down","m","Down"],k:["up","m","Up"],l:["right","m","Right"]}],
+["zxcvbnm",{z:["z z centre","m","z z puts this line in the middle of the screen"],x:["delete 1","in","Delete one character"],c:["change","op","Change: c i { empties the braces and lets you type"],v:["select","op","Select characters. V selects lines"],b:["back word","m","Back a word"],n:["next match","m","Next search match. N goes back"],m:["mark","m","m a marks a spot, ' a returns to its line"]}]];
+const EX=[[["%","bracket","m","Jump to the matching bracket"]],[[";","repeat f","m","Repeat the last f, F, t or T"]],[[",","f back","m","Repeat the last f the other way"],[".","again","in","Do the last change again"],["/","search","m","Search the note"]]];
+R.forEach(([ls,m],r)=>{const d=document.createElement("div");d.className="kr";d.style.paddingInline=["0 0","3% 0","6.5% 0"][r];[...ls].map(l=>[l,...m[l]]).concat(EX[r]).forEach(([l,s,k,t],i,a)=>{const b=document.createElement("button");b.type="button";b.className="key "+(k==="m"?"":k);b.dataset.k=l;b.dataset.t=t;b.innerHTML="<span>"+l+"</span><small>"+s+"</small>";b.setAttribute("aria-label",l+": "+t);b.onclick=()=>look(l);b.onmouseenter=b.onfocus=()=>{$("say").parentNode.classList.add("one");$("say").innerHTML="<b>"+html(l)+"</b>&ensp;"+html(t)};d.append(b)});$("board").append(d)});
+CH.forEach(c=>{const a=document.createElement("a");a.href="#"+c.id;a.innerHTML="<b>"+c.dataset.n+"</b>"+c.dataset.short;$("toc").append(a)});
+if(matchMedia("(pointer:coarse),(max-width:820px)").matches)$("read").textContent="Tap a key or an entry.";const T=[...$("toc").children];let cur=-1,on=true,wait=false;
+const html=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const show=s=>{let i=s.indexOf("|"),c=s[i+1];let p=!c||c==="\n"?" ":c,rest=!c?"":c==="\n"?s.slice(i+1):s.slice(i+2);return"<code>"+html(s.slice(0,i)).replace(/\n/g,"↵")+"<u>"+html(p)+"</u>"+html(rest).replace(/\n/g,"↵")+"</code>"};
+function put(i,scroll=true){const v=E.filter(e=>!e.classList.contains("hide"));if(!v.length)return;if(cur>=0)E[cur].classList.remove("on"),E[cur].removeAttribute("aria-current");const e=E[i];cur=i;e.classList.add("on");e.setAttribute("aria-current","true");if(scroll)e.scrollIntoView({block:"center",behavior:"auto"});
+ const d=e.dataset;$("read").innerHTML=d.b?"<b>"+html(e.querySelector("dt").textContent)+"</b>&ensp;"+show(d.b)+"&ensp;gives&ensp;"+show(d.a):d.src?"<b>y</b>&ensp;copies "+"<code>"+html(d.src)+"</code>":"Entry "+(i+1)+" of "+E.length}
+function step(d){let i=cur;if(cur<0){i=E.findIndex(e=>e.getBoundingClientRect().top>90)-d}do i+=d;while(E[i]&&E[i].classList.contains("hide"));if(E[i])put(i)}
+function chap(n){const c=CH[n-1];if(!c)return;clear();c.scrollIntoView({behavior:calm?"auto":"smooth"});put(E.indexOf(c.querySelector(".e")),false)}
+function look(l){$("say").parentNode.classList.add("one");wait=false;const b=document.querySelector('.key[data-k="'+CSS.escape(l.toLowerCase())+'"]')||document.querySelector('.key[data-k="'+CSS.escape(l)+'"]');document.querySelectorAll(".key.lit").forEach(x=>x.classList.remove("lit"));if(!b){$("read").textContent="Nothing listed for "+l+".";return}b.classList.add("lit");$("read").innerHTML=$("say").innerHTML="<b>"+html(b.dataset.k)+"</b>&ensp;"+html(b.dataset.t)}
+function find(open){$("less").classList.toggle("find",open);if(open){$("q").focus();$("q").select()}else $("q").blur()}
+function filter(){const q=$("q").value.trim().toLowerCase();let n=0;E.forEach(e=>{const h=q&&!(e.textContent+" "+(e.dataset.src||"")+" "+e.closest(".ch").querySelector("h2").textContent).toLowerCase().includes(q)&&!e.querySelector("dt").textContent.replace(/ /g,"").toLowerCase().includes(q.replace(/ /g,""));e.classList.toggle("hide",!!h);if(!h)n++});CH.forEach(c=>c.classList.toggle("hide",!c.querySelector(".e:not(.hide)")));$("cnt").textContent=q?(n?n+(n===1?" entry":" entries"):"No entry. Try a shorter word"):"";if(q&&n)(CH.find(c=>!c.classList.contains("hide"))).scrollIntoView()}
+function clear(){if($("q").value){$("q").value="";filter()}}
+$("q").oninput=filter;$("f").onsubmit=e=>{e.preventDefault();find(false);const i=E.findIndex(x=>!x.classList.contains("hide"));if(i>=0)put(i);$("bf").focus()};
+$("q").onkeydown=e=>{if(e.key==="Escape"){clear();find(false);$("bf").focus();e.stopPropagation()}};
+$("bf").onclick=()=>find(true);$("bc").onclick=()=>chap(1);
+$("bk").onclick=()=>{scrollTo({top:0});wait=true;$("read").textContent="Press any key to see what it does in Normal mode. Esc to stop."};
+$("off").onclick=()=>{on=!on;$("off").textContent="Page keys: "+(on?"on":"off");$("off").setAttribute("aria-pressed",on)};
+E.forEach((e,i)=>e.onclick=x=>{if(!x.target.closest("a")&&getSelection().isCollapsed)put(i,false)});
+addEventListener("keydown",async e=>{if(!on||e.ctrlKey||e.metaKey||e.altKey||e.target===$("q"))return;const k=e.key;
+ if(k==="Escape"){wait=false;clear();find(false);document.querySelectorAll(".lit").forEach(x=>x.classList.remove("lit"));$("read").innerHTML="Use <kbd>j</kbd> and <kbd>k</kbd> to step through the entries.";return}
+ if(wait&&k.length===1){e.preventDefault();look(k);wait=true;return}
+ if(k==="j"){e.preventDefault();step(1)}else if(k==="k"){e.preventDefault();step(-1)}else if(k==="/"){e.preventDefault();find(true)}else if(k==="K")$("bk").click();else if(/^[1-9]$/.test(k))chap(+k);else if(k==="g")scrollTo({top:0});else if(k==="G")scrollTo({top:document.body.scrollHeight});
+ else if(k==="o")document.querySelector("[data-room]").click();
+ else if(k==="y"&&cur>=0&&E[cur].dataset.src){try{await navigator.clipboard.writeText(E[cur].dataset.src);$("read").textContent="Copied "+E[cur].dataset.src}catch{$("read").textContent="The browser blocked copying. Select the text instead."}}});
+(o=>CH.forEach(c=>o.observe(c)))(new IntersectionObserver(x=>x.forEach(v=>{const a=T[CH.indexOf(v.target)];if(v.isIntersecting){a.setAttribute("aria-current","true");$("toc").scrollLeft=a.offsetLeft-60}else a.removeAttribute("aria-current")}),{rootMargin:"-25% 0px -74% 0px"}));
+})();
+</script></body></html>

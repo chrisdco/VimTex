@@ -1,9 +1,11 @@
 import { exportAsMd, exportAsPdf, exportAsTex } from "./export";
 import { copyVimtexSourceToClipboard } from "./copy-note";
-import { openNoteImport } from "./ui-events";
+import { openNoteImport, openRoomsPage, runLiveAction } from "./ui-events";
+import { toggleCheckSteps } from "./check-steps/prefs.ts";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
 import type { EditorMode } from "./editor-mode";
 import type { NewRoomOptions, ViewMode } from "./types";
+import { saveReadingWidth } from "./reading-width-prefs";
 
 export type VimTexCommandGroup = "Room" | "Note" | "View" | "Settings" | "Help";
 
@@ -57,6 +59,8 @@ export type CommandCatalogInput = {
   onTogglePreview?: () => void;
   outlineOpen?: boolean;
   onToggleOutline?: () => void;
+  /** Studio Live view at a readable width. */
+  readingWidth?: boolean;
 };
 
 export async function copyRoomLink(): Promise<void> {
@@ -82,6 +86,7 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
     uiVariant,
     chatOpen,
     outlineOpen,
+    readingWidth,
     onNewRoom,
     onOpenSheetPicker,
     onViewModeChange,
@@ -107,6 +112,26 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
       icon: "link",
       run: () => void copyRoomLink(),
     });
+    list.push(
+      {
+        id: "live-present",
+        label: "Ask everyone to follow me",
+        keywords: "present presenter follow lead tutor teach live people",
+        hint: "Live",
+        group: "Room",
+        icon: "eye",
+        run: () => runLiveAction("present"),
+      },
+      {
+        id: "live-point",
+        label: "Point at an equation",
+        keywords: "pointer highlight show laser live people",
+        hint: "Live",
+        group: "Room",
+        icon: "eye",
+        run: () => runLiveAction("point"),
+      },
+    );
   }
   list.push({
     id: "new-sheet",
@@ -125,6 +150,15 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
     group: "Room",
     icon: "layout-template",
     run: () => onOpenSheetPicker(),
+  });
+  list.push({
+    id: "your-rooms",
+    label: "Your rooms",
+    keywords: "rooms list recent manage pin rename forget move browser export",
+    hint: "Room",
+    group: "Room",
+    icon: "panels",
+    run: () => openRoomsPage(),
   });
   list.push({
     id: "save-template",
@@ -194,6 +228,21 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
       run: () => onViewModeChange(viewMode === "split" ? "realtime" : "split"),
     });
   }
+  if (viewMode && onViewModeChange && uiVariant === "studio") {
+    list.push({
+      id: "toggle-reading-width",
+      label: readingWidth ? "Turn off reading width" : "Turn on reading width",
+      keywords: "reading width page centre center margin comments live view",
+      hint: "View",
+      group: "View",
+      icon: "file-text",
+      run: () => {
+        saveReadingWidth(!readingWidth);
+        // It only shows in Live view, so go there when turning it on.
+        if (!readingWidth && viewMode === "split") onViewModeChange("realtime");
+      },
+    });
+  }
   if (onTogglePreview) {
     list.push({
       id: "toggle-preview",
@@ -205,6 +254,20 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
       run: () => onTogglePreview(),
     });
   }
+  list.push({
+    id: "toggle-check-steps",
+    label: "Check steps: turn on or off",
+    keywords: "check steps derivation algebra maths lines follow verify",
+    hint: "Preview",
+    group: "View",
+    icon: "eye",
+    run: () => {
+      // The marks sit in the preview, so turning them on opens it.
+      if (!toggleCheckSteps() || document.querySelector(".latex-preview")) return;
+      if (viewMode === "realtime") onViewModeChange?.("split");
+      else onTogglePreview?.();
+    },
+  });
   const otherMode = editorMode === "vim" ? "standard" : "vim";
   list.push({
     id: "toggle-editor-mode",

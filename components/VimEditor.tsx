@@ -18,6 +18,7 @@ import { CodeMirror, getCM, vim, Vim } from "@replit/codemirror-vim";
 import * as Y from "yjs";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import { mathInlineWidgets } from "@/lib/cm-math-widgets";
+import { readingWidthExtension } from "@/lib/cm-reading-width";
 import { editorPlaceholder } from "@/lib/cm-placeholder";
 import { createLatexCompletionExtension } from "@/lib/cm-latex-completion";
 import { latexHighlightExtension } from "@/lib/cm-latex-highlight";
@@ -63,6 +64,8 @@ type VimEditorProps = {
   vimEnabled?: boolean;
   /** Render KaTeX inline widgets in the editor. Default true. */
   inlineMath?: boolean;
+  /** Centred page with comments beside equations (needs inlineMath). */
+  readingWidth?: boolean;
   /** Show relative line numbers in the gutter (default true). */
   relativeLineNumbers?: boolean;
   /** Show empty-editor placeholder. Default true. */
@@ -169,6 +172,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
     {
       vimEnabled = true,
       inlineMath = true,
+      readingWidth = false,
       relativeLineNumbers = true,
       showPlaceholder = true,
       ghostText = false,
@@ -183,6 +187,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
     const hostRef = useRef<HTMLDivElement>(null);
     const viewRef = useRef<EditorView | null>(null);
     const inlineMathRef = useRef(new Compartment());
+    const readingWidthRef = useRef(new Compartment());
     const lineNumberCompartmentRef = useRef(createLineNumberCompartment());
     const onVimModeChangeRef = useRef(onVimModeChange);
     const onSelectionRangeChangeRef = useRef(onSelectionRangeChange);
@@ -326,7 +331,15 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       const state = EditorState.create({
         doc: ytext.toString(),
         extensions: [
-          ...(vimEnabled ? [vim()] : []),
+          ...(vimEnabled
+            ? [
+                vim(),
+                // Vim's block mode (Ctrl-v) is one selection per line. Only
+                // Vim gets several: a Ctrl-click still just moves the caret.
+                EditorState.allowMultipleSelections.of(true),
+                EditorView.clickAddsSelectionRange.of(() => false),
+              ]
+            : []),
           lineNumberCompartmentRef.current.of(
             lineNumberExtensions(relativeLineNumbers),
           ),
@@ -346,6 +359,9 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
             ? [EditorState.readOnly.of(true), EditorView.editable.of(false)]
             : []),
           inlineMathRef.current.of(inlineMath ? [mathInlineWidgets] : []),
+          readingWidthRef.current.of(
+            readingWidth ? readingWidthExtension() : [],
+          ),
           ...(showPlaceholder ? editorPlaceholder(EDITOR_PLACEHOLDER) : []),
           EditorView.updateListener.of((update) => {
             if (
@@ -414,8 +430,14 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
         }
       };
       const cm = vimEnabled ? getCM(view) : null;
+      // Yjs groups edits made within 500 ms. End the group after every
+      // normal-mode command so `u` takes back one command, not several.
+      const onCommandDone = () => {
+        if (!cm?.state.vim?.insertMode) um.stopCapturing();
+      };
       if (vimEnabled) {
         cm?.on("vim-mode-change", onMode);
+        cm?.on("vim-command-done", onCommandDone);
       } else {
         onVimModeChangeRef.current("normal");
       }
@@ -425,6 +447,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
         view.scrollDOM.removeEventListener("scroll", onScroll);
         if (vimEnabled) {
           cm?.off("vim-mode-change", onMode);
+          cm?.off("vim-command-done", onCommandDone);
         }
         CodeMirror.commands.undo = prevUndo;
         CodeMirror.commands.redo = prevRedo;
@@ -447,6 +470,14 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
         ),
       });
     }, [inlineMath]);
+
+    useEffect(() => {
+      viewRef.current?.dispatch({
+        effects: readingWidthRef.current.reconfigure(
+          readingWidth ? readingWidthExtension() : [],
+        ),
+      });
+    }, [readingWidth]);
 
     useEffect(() => {
       const view = viewRef.current;

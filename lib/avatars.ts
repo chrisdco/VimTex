@@ -32,12 +32,14 @@ export const AVATAR_STYLES: Array<{
 
 export const DEFAULT_AVATAR_STYLE: AvatarStyleId = "notionists";
 
+export const AVATAR_BASE_URL = "https://api.dicebear.com/";
+
 /** Stable avatar URL for a seed (rounded for a circular crop). */
 export function avatarUrlFor(
   seed: string,
   style: AvatarStyleId = DEFAULT_AVATAR_STYLE,
 ): string {
-  return `https://api.dicebear.com/9.x/${style}/svg?seed=${encodeURIComponent(
+  return `${AVATAR_BASE_URL}9.x/${style}/svg?seed=${encodeURIComponent(
     seed,
   )}&radius=50`;
 }

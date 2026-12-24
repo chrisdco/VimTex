@@ -2,6 +2,7 @@
 @import "katex/dist/katex.min.css";
 @import "./studio-theme.css";
 @import "./studio-themes.css";
+@import "./live-follow.css";
 
 :root {
   /* Surfaces — stepped dark neutrals */
@@ -1911,6 +1912,56 @@ body[data-pane-resizing] * {
 .vt-prefs-dialog__close:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+.vt-prefs-search {
+  width: 100%;
+  min-height: 36px;
+  margin-top: var(--space-md);
+  padding: 0 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--canvas-card);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.vt-prefs-search::placeholder {
+  color: var(--mute);
+}
+
+.vt-prefs-search:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  /* 16px stops iOS zooming into the field. */
+  .vt-prefs-search {
+    min-height: 40px;
+    font-size: 16px;
+  }
+}
+
+/* While searching: one flat list, so empty sections leave no gaps. */
+.vt-prefs-dialog__body[data-searching] > div:not(:has(.vt-pref-row)) {
+  display: none;
+}
+
+.vt-prefs-dialog__body[data-searching]
+  > div:has(.vt-pref-row)
+  ~ div:has(.vt-pref-row) {
+  margin-top: var(--space-xl);
+}
+
+.vt-prefs-none {
+  display: none;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.vt-prefs-dialog__body[data-searching]:not(:has(.vt-pref-row)) .vt-prefs-none {
+  display: block;
 }
 
 .vt-prefs-dialog__nav {
@@ -4492,6 +4543,40 @@ body[data-pane-resizing] * {
   animation: vt-reconnect-pulse 1.1s ease-in-out infinite;
 }
 
+.vt-expiry-notice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 1rem;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--body);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.vt-expiry-notice p {
+  flex: 1;
+  min-width: 0;
+}
+
+.vt-expiry-notice button {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.vt-expiry-notice button:hover {
+  background: var(--canvas-mid);
+}
+
+.vt-expiry-notice button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
 @keyframes vt-reconnect-pulse {
   0%,
   100% {
@@ -5131,6 +5216,13 @@ div[class*="go"] > div.vt-toast-confirm-host {
   gap: 10px;
   min-width: min(18rem, calc(100vw - 4rem));
   max-width: min(22rem, calc(100vw - 3rem));
+  /* toast.custom skips the toaster's own style, so the surface is set here. */
+  padding: 12px 14px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--canvas-elevated);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
 }
 
 .vt-toast-confirm__message {

@@ -1,7 +1,11 @@
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { getCollabWsBase } from "@/lib/collab";
-import type { RoomChatMessage } from "@/lib/room-chat";
+import { cleanAwarenessUser } from "@/lib/awareness-user";
+import { embedRetryDelay } from "@/lib/embed-retry";
+import { applyTextDiff, mergeTextEdit } from "@/lib/merge-text-edit";
+import { whyReaderRefused } from "@/lib/readers-full";
+import { isRoomChatMessage, type RoomChatMessage } from "@/lib/room-chat";
 import type { CollabStatus, CollabUser, PeerInfo } from "@/lib/types";
 
 export type WorkspaceCallbacks = {
@@ -46,6 +50,9 @@ export type WorkspaceControllerOptions = {
   emptyRoomSeed?: string | null;
 };
 
+/** Close code the room server sends when a note is over its size limit. */
+const CLOSE_TOO_LARGE = 1009;
+
 function setAwarenessUser(
   provider: WebsocketProvider,
   user: CollabUser,
@@ -76,15 +83,6 @@ function readTypingAt(state: unknown): number | null {
   return typeof s?.typing === "number" ? (s.typing as number) : null;
 }
 
-function isRoomChatMessage(m: unknown): m is RoomChatMessage {
-  return (
-    !!m &&
-    typeof m === "object" &&
-    typeof (m as RoomChatMessage).id === "string" &&
-    typeof (m as RoomChatMessage).text === "string"
-  );
-}
-
 /**
  * Owns the Yjs document buffer and room connection for one room:
  * the Y.Doc, the "codemirror" text, the "chat" array, the websocket
@@ -104,6 +102,17 @@ export class WorkspaceController {
   readonly collaborationEnabled: boolean;
   /** True when this client joined with a view-only capability token. */
   readonly readOnly: boolean;
+
+  /** The server refused the note for its size; retrying would only repeat it. */
+  tooLargeToSync = false;
+
+  /** Every reader place is taken. Kept until a join works, so the message stays put. */
+  readersFull = false;
+  private readonly viewToken: string | null;
+  private fullTimer: ReturnType<typeof setTimeout> | null = null;
+  private fullChecks = 0;
+  private checkingFull = false;
+  private destroyed = false;
 
   private callbacks: WorkspaceCallbacks = {
     onTextChange: () => {},
@@ -129,6 +138,7 @@ export class WorkspaceController {
       this.hiddenTimer = setTimeout(() => {
         this.hiddenTimer = null;
         this.pausedWhileHidden = true;
+        if (this.fullTimer) clearTimeout(this.fullTimer);
         this.provider.disconnect();
       }, HIDDEN_DISCONNECT_MS);
       return;
@@ -140,6 +150,34 @@ export class WorkspaceController {
     if (this.pausedWhileHidden) {
       this.pausedWhileHidden = false;
       this.provider.connect();
+    }
+  };
+  /** Local edits made while not in sync; only this tab has them. */
+  private unsynced = false;
+  private readonly onDocUpdate = (
+    _update: Uint8Array,
+    _origin: unknown,
+    _doc: Y.Doc,
+    transaction: Y.Transaction,
+  ) => {
+    if (transaction.local && !this.provider.synced) this.unsynced = true;
+  };
+  private readonly onSync = (synced: boolean) => {
+    if (!synced) return;
+    this.unsynced = false;
+    this.readersFull = false;
+    this.fullChecks = 0;
+  };
+  /** Closing or reloading the tab now would lose text, so let the browser ask. */
+  private readonly onBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (this.unsynced) event.preventDefault();
+  };
+  private readonly onConnectionClose = (event: CloseEvent | null) => {
+    if (event?.code === CLOSE_TOO_LARGE) {
+      this.tooLargeToSync = true;
+      this.unsynced = true;
+    } else if (this.viewToken && !this.provider.synced) {
+      void this.checkReadersFull();
     }
   };
   private readonly textObserve: () => void;
@@ -158,7 +196,8 @@ export class WorkspaceController {
     } = options;
     this.roomId = roomId;
     this.collaborationEnabled = collaborationEnabled;
-    this.readOnly = Boolean(viewToken?.trim());
+    this.viewToken = viewToken?.trim() || null;
+    this.readOnly = this.viewToken !== null;
     this.localSeed = options.localSeed?.trim() ?? null;
     this.emptyRoomSeed = options.emptyRoomSeed?.trim() ?? null;
 
@@ -179,6 +218,16 @@ export class WorkspaceController {
       params,
     });
     setAwarenessUser(this.provider, user);
+    // Registered before the editor mounts, so it runs before carets are drawn.
+    this.provider.awareness.on(
+      "change",
+      ({ added, updated }: { added: number[]; updated: number[] }) => {
+        const states = this.provider.awareness.getStates();
+        for (const id of added.concat(updated)) {
+          if (id !== this.ydoc.clientID) cleanAwarenessUser(states.get(id));
+        }
+      },
+    );
 
     this.undoManager = new Y.UndoManager(this.ytext);
 
@@ -193,6 +242,9 @@ export class WorkspaceController {
         event.status === "disconnected" ||
         event.status === "connecting"
       ) {
+        if (event.status === "disconnected" && this.tooLargeToSync) {
+          this.provider.disconnect();
+        }
         this.collabStatus = event.status;
         this.callbacks.onCollabStatus(event.status);
       }
@@ -223,8 +275,12 @@ export class WorkspaceController {
       this.provider.awareness.on("change", this.onAwarenessChange);
       this.scheduleEmitPeers();
       this.provider.on("sync", this.maybeSeed);
+      this.provider.on("sync", this.onSync);
+      this.provider.on("connection-close", this.onConnectionClose);
+      this.ydoc.on("update", this.onDocUpdate);
       if (typeof document !== "undefined") {
         document.addEventListener("visibilitychange", this.onVisibility);
+        window.addEventListener("beforeunload", this.onBeforeUnload);
       }
     } else {
       this.collabStatus = "local";
@@ -286,8 +342,39 @@ export class WorkspaceController {
     }
   }
 
+  /**
+   * A refused join looks like any lost connection, so ask why. If the reader
+   * places are taken, stop the few-second retries and come back slowly.
+   */
+  private async checkReadersFull(): Promise<void> {
+    if (this.checkingFull || !this.viewToken) return;
+    this.checkingFull = true;
+    const reason = await whyReaderRefused(this.roomId, this.viewToken).catch(
+      () => null,
+    );
+    this.checkingFull = false;
+    if (this.destroyed || this.provider.synced) return;
+    if (reason !== "full") {
+      // A place may have come free; go back to the normal retries.
+      if (this.readersFull && !this.provider.shouldConnect) this.provider.connect();
+      return;
+    }
+    this.readersFull = true;
+    this.fullChecks += 1;
+    this.provider.disconnect();
+    this.collabStatus = "disconnected";
+    this.callbacks.onCollabStatus("disconnected");
+    if (this.fullTimer) clearTimeout(this.fullTimer);
+    this.fullTimer = setTimeout(
+      () => this.provider.connect(),
+      embedRetryDelay(this.fullChecks, true),
+    );
+  }
+
   /** Force the collab transport to re-establish (used by reconnect CTA). */
   reconnect(): void {
+    this.tooLargeToSync = false;
+    if (this.fullTimer) clearTimeout(this.fullTimer);
     this.provider.disconnect();
     this.provider.connect();
   }
@@ -333,22 +420,21 @@ export class WorkspaceController {
     this.ydoc.transact(() => fn(this.ytext), origin);
   }
 
-  /** Replace the entire buffer (syncs to all peers). */
+  /**
+   * Make the buffer read `content` (syncs to all peers). Only the parts that
+   * differ are touched, so peers keep their carets and unsynced typing.
+   */
   replaceAll(content: string, origin = "ai-edit"): void {
     if (this.readOnly) return;
-    this.transact(
-      (ytext) => {
-        const len = ytext.length;
-        if (len > 0) ytext.delete(0, len);
-        if (content.length > 0) ytext.insert(0, content);
-      },
-      origin,
-    );
+    this.transact((ytext) => applyTextDiff(ytext, content), origin);
   }
 
-  /** Alias for replaceAll — used by room @ai edits. */
-  applyAiEdit(content: string): void {
-    this.replaceAll(content);
+  /**
+   * Apply an AI edit that was made from `before`. Text typed since then, by
+   * anyone in the room, is kept.
+   */
+  applyAiEdit(after: string, before: string): void {
+    this.replaceAll(mergeTextEdit(before, after, this.getText()));
   }
 
   /** Apply a Version history checkpoint to the live note (syncs to peers). */
@@ -428,6 +514,8 @@ export class WorkspaceController {
   }
 
   destroy(): void {
+    this.destroyed = true;
+    if (this.fullTimer) clearTimeout(this.fullTimer);
     if (this.peersTimer) {
       clearTimeout(this.peersTimer);
       this.peersTimer = null;
@@ -446,6 +534,7 @@ export class WorkspaceController {
     }
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", this.onVisibility);
+      window.removeEventListener("beforeunload", this.onBeforeUnload);
     }
     this.ytext.unobserve(this.textObserve);
     if (this.collabStatus !== "local") {

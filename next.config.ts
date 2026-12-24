@@ -26,8 +26,19 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
-          { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
+          {
+            key: "Content-Security-Policy",
+            value: "base-uri 'self'; object-src 'none'",
+          },
+        ],
+      },
+      {
+        // Only the read-only view at /embed may sit in a frame on another site.
+        // This comes second: for a repeated header, the last match wins.
+        source: "/((?!embed$).*)",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
           {
             key: "Content-Security-Policy",
             value:
@@ -56,6 +67,11 @@ const nextConfig: NextConfig = {
               },
             ]
           : []),
+      ],
+      // Finished files in public/, made by site/build.mjs.
+      afterFiles: [
+        { source: "/welcome", destination: "/welcome.html" },
+        { source: "/manual", destination: "/manual.html" },
       ],
     };
   },

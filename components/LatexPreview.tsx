@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { CheckSteps, CheckStepsButton } from "@/components/CheckSteps";
 import { SidePanelHeader } from "@/components/SidePanelHeader";
 import { attachEquationCopyBar } from "@/lib/equation-copy-bar";
 import { renderNoteBlocks } from "@/lib/render-note";
@@ -11,7 +12,7 @@ type LatexPreviewProps = {
 };
 
 /** Replace only the run of blocks that differs, so untouched math stays put. */
-function patchBlocks(
+export function patchBlocks(
   container: HTMLElement,
   prev: readonly string[],
   next: readonly string[],
@@ -70,7 +71,8 @@ export function LatexPreview({ note, debounceMs = 75 }: LatexPreviewProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <SidePanelHeader title="Preview" />
+      <SidePanelHeader title="Preview" actions={<CheckStepsButton />} />
+      <CheckSteps note={note} preview={scrollRef} />
       {/* Contents are patched by the effect above, not by React. */}
       <div
         ref={scrollRef}

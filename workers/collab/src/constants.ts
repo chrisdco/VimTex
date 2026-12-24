@@ -1,4 +1,9 @@
-export const MAX_CONNECTIONS = 32;
+/**
+ * Places in one room. People with edit access and view-only readers (view links
+ * and embeds) are counted apart, so an audience can never lock editors out.
+ */
+export const MAX_EDITORS = 32;
+export const MAX_READERS = 32;
 export const MAX_MESSAGE_BYTES = 1_000_000;
 // SQLite rows cap at 8 MB; leave headroom.
 export const MAX_YJS_STATE_BYTES = 6_000_000;

@@ -11,6 +11,7 @@ import { NamePicker } from "@/components/NamePicker";
 import { OnboardingDialog } from "@/components/OnboardingDialog";
 import { ProblemReferencePanel } from "@/components/ProblemReferencePanel";
 import { ReconnectBanner } from "@/components/ReconnectBanner";
+import { RoomExpiryNotice } from "@/components/RoomExpiryNotice";
 import { SnippetMenu } from "@/components/SnippetMenu";
 import { VtToaster } from "@/components/VtToaster";
 import {
@@ -86,6 +87,7 @@ import {
   saveRelativeLineNumbers,
 } from "@/lib/editor-settings";
 import { useRecentRoomsTracker } from "@/lib/use-recent-rooms-tracker";
+import { useRoomLibraryTracker } from "@/lib/use-room-library-tracker";
 import { useShellShortcuts } from "@/lib/use-shell-shortcuts";
 import type { UiVariant } from "@/lib/ui-variant";
 import { useEditorTabs } from "@/lib/use-editor-tabs";
@@ -97,6 +99,11 @@ import type {
   PeerInfo,
   VimMode,
 } from "@/lib/types";
+
+const LiveFollow = dynamic(
+  () => import("@/components/live/LiveFollow").then((m) => m.LiveFollow),
+  { ssr: false },
+);
 
 const VimEditor = dynamic(
   () => import("@/components/VimEditor").then((m) => m.VimEditor),
@@ -521,6 +528,7 @@ export function ForgeShell({
     editSecret: effectiveViewToken ? null : editSecret,
     viewToken: effectiveViewToken,
   });
+  useRoomLibraryTracker(roomId, note, gate.meta);
   const ready =
     nameReady &&
     gate.checked &&
@@ -619,6 +627,12 @@ export function ForgeShell({
       />
 
       <ReconnectBanner status={collabStatus} localBuffer />
+      <LiveFollow />
+      <RoomExpiryNotice
+        roomId={roomId}
+        meta={gate.meta}
+        onExtend={readOnly ? undefined : () => setRoomSettingsOpen(true)}
+      />
 
       <div className="vt-workspace flex min-h-0 min-w-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">

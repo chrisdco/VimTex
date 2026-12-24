@@ -62,6 +62,17 @@ export function recordRecentRoom(id: string): void {
   saveRecentRooms(next);
 }
 
+/** Put rooms back (undo), newest first. A newer visit already listed wins. */
+export function restoreRecentRooms(rooms: RecentRoom[]): void {
+  const current = loadRecentRooms();
+  const listed = new Set(current.map((r) => r.id));
+  saveRecentRooms(
+    [...current, ...rooms.filter((r) => !listed.has(r.id))].sort(
+      (a, b) => b.at - a.at,
+    ),
+  );
+}
+
 export function removeRecentRoom(id: string): void {
   saveRecentRooms(loadRecentRooms().filter((r) => r.id !== id));
   clearRoomAccess(id);
@@ -71,6 +82,8 @@ export function clearRecentRooms(): void {
   if (typeof window === "undefined") return;
   try {
     localStorage.removeItem(RECENT_ROOMS_KEY);
+    // The /rooms list (room-library-storage.ts) goes with it.
+    localStorage.removeItem("vimtex:roomLibrary");
   } catch {
     // ignore
   }
