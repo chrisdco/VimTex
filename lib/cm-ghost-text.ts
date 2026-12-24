@@ -107,7 +107,8 @@ function acceptGhost(view: EditorView): boolean {
 function dismissGhost(view: EditorView): boolean {
   if (view.state.field(ghostField, false) == null) return false;
   clearGhost(view);
-  return true;
+  // In Vim, Esc must also leave insert mode, on the first press.
+  return !getCM(view);
 }
 
 const ghostTheme = EditorView.baseTheme({
