@@ -291,7 +291,17 @@ function linkPolicyOf (meta) {
   return meta?.teamId ? (meta.linkPolicy ?? 'off') : 'edit'
 }
 
+/**
+ * With ROOM_CREATE=team, a room id nobody has made is not an open door.
+ * @param {object | null} meta
+ * @returns {boolean}
+ */
+function needsTeamToExist (meta) {
+  return !meta && process.env.ROOM_CREATE === 'team'
+}
+
 module.exports = {
+  needsTeamToExist,
   verifyTeamPass,
   teamPassAccess,
   linkPolicyOf,

@@ -8,9 +8,11 @@ const require = createRequire(import.meta.url);
 const {
   hashPassword,
   createAuthToken,
+  needsTeamToExist,
 } = require("../../../../../scripts/y-ws/room-auth.js") as {
   hashPassword: (password: string) => string;
   createAuthToken: (roomId: string) => string;
+  needsTeamToExist: (meta: object | null) => boolean;
 };
 const {
   readRoomMeta,
@@ -85,6 +87,7 @@ export async function GET(_req: Request, context: RouteContext) {
     createdAt: meta?.createdAt ?? null,
     ttlNeverAllowed,
     teamId: meta?.teamId ?? null,
+    ...(needsTeamToExist(meta) ? { noSuchRoom: true } : {}),
   });
 }
 

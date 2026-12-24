@@ -89,6 +89,14 @@ const SENTENCES: Record<string, (d: Detail, entry: AuditEntry) => string> = {
   "library.template_added": (d) => `added the template ${quote(d.title)}`,
   "library.template_changed": (d) => `changed the template ${quote(d.title)}`,
   "library.template_removed": (d) => `removed the template ${quote(d.title)}`,
+  "handout.made": (d) =>
+    `handed out ${quote(d.title)} to ${count(d.people)}${d.dueAt ? `, until ${when(d.dueAt)}` : ""}`,
+  "handout.people_added": (d) => `handed out ${quote(d.title)} to ${count(d.people)} more`,
+  "handout.deadline_changed": (d) =>
+    `${d.dueAt ? `set the deadline of ${quote(d.title)}` : `removed the ${d.name ? "extra time" : "deadline"} of ${quote(d.title)}`}${
+      d.name ? ` for ${str(d.name)}` : ""
+    }${d.dueAt ? ` to ${when(d.dueAt)}` : ""}`,
+  "handout.removed": (d) => `took ${quote(d.title)} off the list of handouts`,
   "token.created": (d) => `made the API token ${quote(d.name)}`,
   "token.revoked": (d) => `revoked the API token ${quote(d.name)}`,
   "passkey.added": (d) => `added the passkey ${quote(d.name)}`,
@@ -101,6 +109,14 @@ const SENTENCES: Record<string, (d: Detail, entry: AuditEntry) => string> = {
   "room.opened_by_role": (d) =>
     `opened ${quote(d.title)} as ${role(d.role)}. It is not shared with them by name`,
 };
+
+function count(people: unknown): string {
+  return people === 1 ? "1 person" : `${str(people)} people`;
+}
+
+function when(time: unknown): string {
+  return new Date(Number(time)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
 
 function macroNames(d: Detail): string {
   const names = [d.added, d.changed, d.removed].flat().map(str).filter(Boolean);
@@ -142,6 +158,7 @@ const KINDS: Record<string, string> = {
   invite: "Invites",
   room: "Rooms",
   library: "Library",
+  handout: "Handouts",
   token: "API tokens",
   webhook: "Webhooks",
   sso: "Company sign-in",

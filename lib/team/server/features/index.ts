@@ -1,5 +1,6 @@
 import type { TeamFeature } from "../types.ts";
 import { guests } from "./guests.ts";
+import { handouts } from "./handouts.ts";
 import { linkRules } from "./link-rules.ts";
 import { passkeys } from "./passkeys.ts";
 import { deletion } from "./deletion.ts";
@@ -8,6 +9,7 @@ import { library } from "./library.ts";
 import { people } from "./people.ts";
 import { retention } from "./retention.ts";
 import { rooms } from "./rooms.ts";
+import { noteSearch } from "./search.ts";
 import { signin } from "./signin.ts";
 import { sso } from "./sso.ts";
 import { team } from "./team.ts";
@@ -26,6 +28,7 @@ export const FEATURES: TeamFeature[] = [
   people,
   rooms,
   library,
+  handouts,
   guests,
   linkRules,
   tokens,
@@ -35,6 +38,7 @@ export const FEATURES: TeamFeature[] = [
   passkeys,
   sso,
   usage,
+  noteSearch,
   trash,
   retention,
   exporting,

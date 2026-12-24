@@ -23,6 +23,25 @@ export type TeamUsage = {
   days: DayCounts[];
 };
 
+/** One room whose note holds the words, with the line around the first match. */
+export type NoteHit = {
+  id: string;
+  title: string;
+  before: string;
+  match: string;
+  after: string;
+  /** When the note was read. What was written since is not found yet. */
+  readAt: number;
+};
+
+export type NoteSearch = {
+  hits: NoteHit[];
+  /** Matching rooms that are not in `hits`. */
+  more: number;
+  /** Rooms this person can open that were never read yet. */
+  waiting: number;
+};
+
 export type TrashedRoom = {
   id: string;
   title: string;

@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { NextResponse } from "next/server";
+import { ROOMS_NEED_TEAM } from "@/lib/team/contract";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,7 @@ const {
   verifyEditSecret,
   createViewToken,
   linkPolicyOf,
+  needsTeamToExist,
 } = require("../../../../../scripts/y-ws/room-auth.js") as {
   createEditSecret: () => string;
   verifyEditSecret: (
@@ -16,6 +18,7 @@ const {
     stored: string | null | undefined,
   ) => boolean;
   createViewToken: (roomId: string, secret?: string, epoch?: number) => string;
+  needsTeamToExist: (meta: object | null) => boolean;
   linkPolicyOf: (meta: { teamId?: string | null } | null) => string;
 };
 const {
@@ -65,6 +68,10 @@ export async function POST(req: Request, context: RouteContext) {
   const meta = readRoomMeta(roomId);
   if (isRoomExpired(meta)) {
     return NextResponse.json({ error: "This room has expired." }, { status: 410 });
+  }
+
+  if (needsTeamToExist(meta)) {
+    return NextResponse.json({ error: ROOMS_NEED_TEAM, needsTeam: true }, { status: 403 });
   }
 
   let body: Body = {};

@@ -233,6 +233,9 @@ export type EnsureCapabilitiesResult = {
   hasEditAcl: boolean;
 };
 
+/** This server makes rooms only inside a team, so trying again does not help. */
+export class RoomsNeedTeamError extends Error {}
+
 /**
  * Ensure the room has an edit secret (legacy upgrade) and return capabilities
  * for the current editor. Pass `edit` when ACL is already enabled.
@@ -254,8 +257,9 @@ export async function ensureRoomCapabilities(
     },
   );
   const body = (await res.json().catch(() => null)) as
-    | (EnsureCapabilitiesResult & { error?: string })
+    | (EnsureCapabilitiesResult & { error?: string; needsTeam?: boolean })
     | null;
+  if (body?.needsTeam) throw new RoomsNeedTeamError(body.error);
   if (!res.ok || !body?.edit) {
     throw new Error(body?.error || `Failed to ensure capabilities (${res.status})`);
   }

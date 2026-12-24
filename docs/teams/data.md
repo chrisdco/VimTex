@@ -8,6 +8,7 @@ The page is "Usage and data"; deleting the team is at the end of "Settings".
 | Plans as a table, `limit(plan, key)` | `lib/team/plans.ts` |
 | Counting and refusing | `lib/team/server/limits.ts` |
 | Usage page, room sizes, counts per day | `features/usage.ts`, `server/daily.ts` |
+| Search inside notes | `features/search.ts` |
 | Export | `features/export.ts`, `lib/team/export.ts`, `lib/team/zip.ts` |
 | Trash, deleting a team, unused rooms | `features/trash.ts`, `deletion.ts`, `retention.ts` |
 | Request log | `server/log.ts` |
@@ -20,6 +21,17 @@ The page is "Usage and data"; deleting the team is at the end of "Settings".
 - People, rooms and invites are counted from their rows on every check. Storage is a stored number:
   each room is asked for its size, once a day while it is in use, 40 rooms at a time.
   `POST usage/measure` asks them all again.
+
+## Search inside notes
+
+- The team keeps a plain copy of each note, up to 500,000 characters. It is read ten minutes after the
+  room was last opened, once a day while the room is in use, and removed when the room goes to the
+  trash or leaves the team.
+- 1,000 notes of 8 KB take 9 MB and a search takes about 16 ms; notes of 40 KB take 42 MB and 60 ms
+  (measured with SQLite on Node). An index of letter groups answers sooner, but takes four times the space.
+- Access is checked on every search. Owners and admins find only what was shared with them, because
+  opening any other room is written in the log.
+- API tokens can't use it. The copy does not count as storage.
 
 ## Export
 

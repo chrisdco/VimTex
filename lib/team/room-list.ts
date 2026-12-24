@@ -2,7 +2,7 @@
 import type { TeamRoom } from "./contract.ts";
 import { day } from "./words.ts";
 
-export type TeamRoomSort = "opened" | "added" | "title";
+export type TeamRoomSort = "opened" | "changed" | "added" | "title";
 
 /** Every word must appear in the title, the name of who added it, or a date as shown. */
 export function findRooms(
@@ -26,6 +26,10 @@ export function findRooms(
         if (order) return order;
       }
       if (opts.sort === "added" && a.addedAt !== b.addedAt) return b.addedAt - a.addedAt;
+      if (opts.sort === "changed") {
+        const order = (b.changedAt ?? b.addedAt) - (a.changedAt ?? a.addedAt);
+        if (order) return order;
+      }
       return opened(b) - opened(a) || a.id.localeCompare(b.id);
     });
 }

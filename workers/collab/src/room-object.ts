@@ -17,7 +17,7 @@ import {
   type RoomCredentials,
   type SnapshotAuthor,
 } from "./auth";
-import { PASS_TTL_MS, TEAM_KEEPS_SETTINGS } from "../../../lib/team/contract";
+import { PASS_TTL_MS, ROOMS_NEED_TEAM, TEAM_KEEPS_SETTINGS } from "../../../lib/team/contract";
 import type { RoomAbout } from "../../../lib/team/server/types";
 import {
   CLOSE_AUTH,
@@ -414,6 +414,10 @@ export class RoomObject extends DurableObject<Env> {
         null,
       );
     }
+    // When a whole class leaves at once, one write is enough. The last to go
+    // writes even without edits: that is when the room was last used.
+    const others = this.ctx.getWebSockets().some((s) => s !== ws && s.readyState === WebSocket.OPEN);
+    if (others && !this.firstDirtyAt) return;
     try {
       await this.flush();
     } catch {
@@ -717,6 +721,9 @@ export class RoomObject extends DurableObject<Env> {
     let editForClient = presented ?? "";
     let upgraded = false;
     if (!stored) {
+      if (this.env.ROOM_CREATE === "team") {
+        return json(this.env, request, { error: ROOMS_NEED_TEAM, needsTeam: true }, 403);
+      }
       const edit = createEditSecret();
       const defaultTtl = this.defaultTtlMs();
       upsertMeta(this.ctx.storage.sql, {
@@ -1170,6 +1177,7 @@ export class RoomObject extends DurableObject<Env> {
     return {
       usedAt:
         this.ctx.getWebSockets().length > 0 ? Date.now() : note ? Number(note.updated_at) : null,
+      changedAt: note ? Number(note.updated_at) : null,
       bytes: versions.reduce((sum, v) => sum + v.byteLength, Number(note?.byte_length ?? 0)),
       expiresAt: meta.expiresAt,
       versions: versions.map((v) => ({

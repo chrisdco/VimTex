@@ -116,7 +116,7 @@ cp .env.example .env
 # edit OPENROUTER_API_KEY=sk-or-v1-...
 ```
 
-Restart after changing env. The key stays on the server (`POST /api/chat`) — never in the browser.
+Every setting is in [docs/SETTINGS.md](docs/SETTINGS.md). Restart after changing env. The key stays on the server (`POST /api/chat`) — never in the browser.
 
 Models (sidebar dropdown) are grouped by provider:
 

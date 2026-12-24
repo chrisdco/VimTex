@@ -15,6 +15,8 @@ export type RoomMetaPublic = {
   createdAt?: number | null;
   /** Cloudflare public beta rejects "never"; Node still allows it. */
   ttlNeverAllowed?: boolean;
+  /** Nobody made this room, and this server does not make it on opening. */
+  noSuchRoom?: boolean;
   /** Set when the room belongs to a team. */
   teamId?: string | null;
 };

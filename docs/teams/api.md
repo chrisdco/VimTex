@@ -18,7 +18,7 @@ Needs *List rooms*. Shows the rooms the token's maker can open.
 curl -H "Authorization: Bearer $TOKEN" "$TEAM/rooms"
 ```
 
-`{"rooms": [{"id", "title", "access", "defaultAccess", "linkPolicy", "addedBy", "addedAt", "openedAt"}]}`
+`{"rooms": [{"id", "title", "access", "defaultAccess", "linkPolicy", "addedBy", "addedAt", "openedAt", "changedAt"}]}`
 
 ## Read a note
 

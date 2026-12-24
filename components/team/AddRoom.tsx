@@ -1,34 +1,28 @@
 "use client";
 
 import { useState } from "react";
-import { createRoomId } from "@/lib/collab";
 import { clearRoomAccess, loadRoomAccess } from "@/lib/room-access";
-import { ensureRoomCapabilities } from "@/lib/room-auth";
 import { buildRoomRows, openedLabel, sortRoomRows } from "@/lib/room-library";
 import { loadRoomsState } from "@/lib/room-library-storage";
 import { teamFetch } from "@/lib/team/client";
-import { LINK_POLICIES, linksWider, type LinkPolicy, type TeamInfo } from "@/lib/team/contract";
+import { LINK_POLICIES, linksWider, type LinkPolicy, type TeamInfo, type TeamRoom } from "@/lib/team/contract";
 import { ErrorLine, Field, useAction } from "./ui";
 
 export function teamRoomUrl(teamId: string, roomId: string): string {
   return `/?${new URLSearchParams({ room: roomId, team: teamId })}`;
 }
 
-/** Makes an ordinary room, hands it to the team, and opens it. */
+/** Makes a room in the team and opens it. */
 export function NewRoom({ team, onClose }: { team: TeamInfo; onClose: () => void }) {
   const [title, setTitle] = useState("");
   const { busy, error, run } = useAction();
   const make = () =>
     run(async () => {
-      const roomId = createRoomId();
-      const { edit } = await ensureRoomCapabilities(roomId, { edit: null });
-      try {
-        await teamFetch(team.id, "/rooms", { method: "POST", body: { roomId, edit, title } });
-      } finally {
-        // The team opens it from now on. If that failed, an empty room is not worth keeping.
-        clearRoomAccess(roomId);
-      }
-      window.location.assign(teamRoomUrl(team.id, roomId));
+      const { room } = await teamFetch<{ room: TeamRoom }>(team.id, "/rooms", {
+        method: "POST",
+        body: { title },
+      });
+      window.location.assign(teamRoomUrl(team.id, room.id));
     });
   return (
     <form

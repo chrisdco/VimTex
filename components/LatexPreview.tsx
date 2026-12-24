@@ -13,6 +13,7 @@ import { attachEquationCopyBar } from "@/lib/equation-copy-bar";
 import { graphViews, sameEquation, type GraphViews } from "@/lib/graph-views";
 import { findEditor, textOf } from "@/lib/live-panes";
 import { followCaret } from "@/lib/preview-follow";
+import { skipFarBlocks, type FarBlocks } from "@/lib/preview-skip";
 import {
   parseDraft,
   renderMathToHtml,
@@ -123,6 +124,7 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
   const good = useRef<Good | null>(null);
   const pane = useRef<ReturnType<typeof followCaret> | null>(null);
   const graphs = useRef<GraphViews | null>(null);
+  const far = useRef<FarBlocks | null>(null);
   const timer = useRef<number | null>(null);
   const last = useRef({ at: 0, cost: 0 });
   const waits = useRef(0);
@@ -146,6 +148,7 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
     const parts = renderNoteParts(text, holdWith(good.current));
     const change = patchParts(container, shown.current?.parts ?? [], parts);
     graphs.current?.replaced(change.removed, change.added);
+    far.current?.replaced(change.removed, change.added);
     const edited = shown.current !== null && shown.current.note !== text;
     shown.current = { note: text, parts };
     for (const seg of parseDraft(text)) {
@@ -200,6 +203,17 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
     return () => {
       following.stop();
       pane.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+    const blocks = skipFarBlocks(container);
+    far.current = blocks;
+    return () => {
+      blocks.stop();
+      far.current = null;
     };
   }, []);
 

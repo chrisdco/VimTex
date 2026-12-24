@@ -99,6 +99,8 @@ export type TeamRoom = {
   addedByName: string;
   addedAt: number;
   openedAt: number | null;
+  /** When the note last changed. Null until the room has said. */
+  changedAt: number | null;
 };
 
 export type TeamSession = {
@@ -121,14 +123,20 @@ export type AuditEntry = {
   detail: Record<string, unknown>;
 };
 
-export type RoomPass = { pass: string; access: "view" | "edit"; expiresAt: number };
+export type RoomPass = { pass: string; access: "view" | "edit"; expiresAt: number; guest: boolean };
 
 export function teamPath(teamId: string, suffix = ""): string {
   return `${TEAM_API}/${encodeURIComponent(teamId)}${suffix}`;
 }
 
+/** Search reads a note again this long after its room was last opened. */
+export const QUIET_MS = 10 * 60 * 1000;
+
 /** For a server where TEAM_CREATE is "off". Teams that exist keep working. */
 export const TEAMS_CLOSED = "New teams are switched off on this server.";
+
+/** For a server where ROOM_CREATE is "team". Rooms that exist keep working. */
+export const ROOMS_NEED_TEAM = "This server makes new rooms only inside a team.";
 
 /** Else someone who may only edit could let the room expire, past the team's trash. */
 export const TEAM_KEEPS_SETTINGS =

@@ -100,17 +100,19 @@ export type JoinRefusal = "signed-out" | "no-access" | "read-only" | "link";
 function setAwarenessUser(
   provider: WebsocketProvider,
   user: CollabUser,
+  guest = false,
 ): void {
   provider.awareness.setLocalStateField("user", {
     name: user.name,
     color: user.color,
     colorLight: user.colorLight,
     avatarUrl: user.avatarUrl ?? null,
+    ...(guest ? { guest } : {}),
   });
 }
 
-function readAwarenessUser(state: unknown): CollabUser | null {
-  const s = state as { user?: Partial<CollabUser> } | undefined;
+function readAwarenessUser(state: unknown): (CollabUser & { guest: boolean }) | null {
+  const s = state as { user?: Partial<CollabUser> & { guest?: unknown } } | undefined;
   const u = s?.user;
   if (!u || typeof u.name !== "string" || !u.name.trim()) return null;
   return {
@@ -119,6 +121,7 @@ function readAwarenessUser(state: unknown): CollabUser | null {
     colorLight:
       typeof u.colorLight === "string" ? u.colorLight : "var(--primary)",
     avatarUrl: typeof u.avatarUrl === "string" ? u.avatarUrl : null,
+    guest: u.guest === true,
   };
 }
 
@@ -156,6 +159,7 @@ export class WorkspaceController {
   /** Set when joining has stopped for good; the text stays in this tab. */
   refused: JoinRefusal | null = null;
   readonly pass: TeamRoomPass | null;
+  private user: CollabUser;
   private readonly onAccessChange: () => void;
   /** Counts joins with a pass, so a late answer for an earlier one is dropped. */
   private joins = 0;
@@ -392,7 +396,8 @@ export class WorkspaceController {
         this.restoredUnsent = !kept.sent;
       }
     }
-    setAwarenessUser(this.provider, user);
+    this.user = user;
+    setAwarenessUser(this.provider, user, this.pass?.guest);
     // Registered before the editor mounts, so it runs before carets are drawn.
     this.provider.awareness.on(
       "change",
@@ -602,6 +607,7 @@ export class WorkspaceController {
         else this.onAccessChange();
         return;
       }
+      setAwarenessUser(this.provider, this.user, pass.guest);
       this.provider.params = { [PASS_PARAM]: value };
       this.provider.connect();
     } catch (error) {
@@ -698,12 +704,14 @@ export class WorkspaceController {
     this.callbacksAttached = true;
     this.callbacks.onTextChange(this.ytext.toString());
     this.callbacks.onCollabStatus(this.collabStatus);
+    this.peers = [];
     this.emitPeers();
   }
 
   /** Update the awareness user (e.g. display-name change). */
   setUser(user: CollabUser): void {
-    setAwarenessUser(this.provider, user);
+    this.user = user;
+    setAwarenessUser(this.provider, user, this.pass?.guest);
   }
 
   /**
@@ -790,16 +798,23 @@ export class WorkspaceController {
         color: user.color,
         colorLight: user.colorLight,
         avatarUrl: user.avatarUrl,
-        lastSeen: now,
+        guest: user.guest,
         typing: typingAt != null && now - typingAt < TYPING_TIMEOUT_MS,
       });
     });
     list.sort((a, b) =>
       a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
     );
-    this.peers = list;
-    this.peerCount = list.length;
-    this.callbacks.onPeersChange(list);
+    // Every caret move lands here, and telling React draws the whole page again.
+    // Off line it is told anyway: the banner reads plain fields as it draws.
+    const same =
+      this.collabStatus === "connected" &&
+      JSON.stringify(list) === JSON.stringify(this.peers);
+    if (!same) {
+      this.peers = list;
+      this.peerCount = list.length;
+      this.callbacks.onPeersChange(list);
+    }
 
     // Re-check once the typing window lapses even if the typing peer goes
     // silent (or crashes) — otherwise their flag would linger until awareness GC.

@@ -889,6 +889,11 @@ body[data-pane-resizing] * {
   color: var(--body);
 }
 
+.vt-peers__guest {
+  font-size: 11px;
+  color: var(--mute);
+}
+
 .vt-peers__more {
   flex: none;
   padding: 1px 7px;
@@ -996,7 +1001,8 @@ body[data-pane-resizing] * {
 }
 
 @media (max-width: 767px) {
-  .vt-peers__name {
+  .vt-peers__name,
+  .vt-peers__guest {
     display: none;
   }
 
@@ -4385,6 +4391,10 @@ body[data-pane-resizing] * {
   border-right-width: 2px;
 }
 
+.cm-ySelectionInfo::before {
+  content: attr(data-name);
+}
+
 .cm-ySelectionInfo {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-size: 10px;
@@ -4512,6 +4522,14 @@ body[data-pane-resizing] * {
   font-family: var(--font-geist), "Geist", ui-sans-serif, sans-serif;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+/* Far from the screen: see lib/preview-skip.ts. An equation's margins reach
+   outside its wrapper, so there the equation itself is what is skipped. */
+.latex-preview > .vt-far:is(p, ul, ol, h1, h2, h3, h4),
+.latex-preview > .vt-far > .katex-display:only-child {
+  content-visibility: auto;
+  contain-intrinsic-height: var(--vt-far-height);
 }
 
 .latex-preview .katex {

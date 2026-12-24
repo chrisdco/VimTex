@@ -3,6 +3,7 @@ import {
   linksWider,
   PASS_TTL_MS,
   NEW_EDIT_KEY,
+  QUIET_MS,
   type LinkPolicy,
   type RoomPass,
   type TeamRoom,
@@ -13,11 +14,12 @@ import { can, isRoomAccess, roomAccessFor, type RoomAccess } from "../../policy.
 import { newId, TeamError, text, type Route } from "../http.ts";
 import { countFirstToday } from "../daily.ts";
 import { withRoomPlace } from "../limits.ts";
+import { measureJustUsed } from "./usage.ts";
 import { recheckLinks } from "../links.ts";
 import { dropFromRooms, findMember, listMembers, sendDrops } from "../members.ts";
 import type { Actor, RoomResult, TeamContext, TeamFeature } from "../types.ts";
 
-type RoomRow = {
+export type RoomRow = {
   id: string;
   title: string;
   default_access: RoomAccess;
@@ -25,10 +27,12 @@ type RoomRow = {
   added_by: string;
   added_at: number;
   opened_at: number | null;
+  changed_at: number | null;
   added_by_name: string;
 };
 
-const ROOMS = `SELECT rooms.*, (SELECT name FROM members WHERE id = added_by) AS added_by_name FROM rooms`;
+const ROOMS = `SELECT rooms.*, (SELECT name FROM members WHERE id = added_by) AS added_by_name,
+  (SELECT changed_at FROM room_stats WHERE room_id = rooms.id) AS changed_at FROM rooms`;
 /** How often opening a restricted room through one's role is written in the log. */
 const ROLE_OPEN_EVERY = 12 * 60 * 60 * 1000;
 
@@ -83,6 +87,7 @@ function toRoom(row: RoomRow, access: RoomAccess): TeamRoom {
     addedByName: row.added_by_name,
     addedAt: row.added_at,
     openedAt: row.opened_at,
+    changedAt: row.changed_at,
   };
 }
 
@@ -169,7 +174,10 @@ const routes: Route[] = [
     path: /^rooms$/,
     can: "room.list",
     tokens: true,
-    run: ({ ctx }, actor) => ({ body: { rooms: listRooms(ctx, actor) } }),
+    async run({ ctx }, actor) {
+      await measureJustUsed(ctx);
+      return { body: { rooms: listRooms(ctx, actor) } };
+    },
   },
   {
     method: "POST",
@@ -350,8 +358,11 @@ const routes: Route[] = [
       if (now - (row.opened_at ?? 0) > PASS_TTL_MS) {
         countFirstToday(ctx, "rooms_opened", row.opened_at);
         ctx.sql.run(`UPDATE rooms SET opened_at = ? WHERE id = ?`, now, row.id);
+        // Search reads the note again once the room is quiet.
+        ctx.wakeAt(now + QUIET_MS);
       }
-      return { body: { pass, access, expiresAt: now + PASS_TTL_MS } satisfies RoomPass };
+      const guest = actor.role === "guest";
+      return { body: { pass, access, expiresAt: now + PASS_TTL_MS, guest } satisfies RoomPass };
     },
   },
   {

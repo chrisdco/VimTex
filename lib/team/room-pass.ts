@@ -18,6 +18,8 @@ export class TeamRoomPass {
   readonly roomId: string;
   /** What the latest pass allows. */
   access: "view" | "edit" | null = null;
+  /** The team knows this person as a guest. */
+  guest = false;
   private readonly ask: () => Promise<RoomPass>;
   private value: string | null = null;
   private goodUntil = 0;
@@ -47,9 +49,10 @@ export class TeamRoomPass {
     // Counted from this browser's clock, which may differ from the server's.
     const asked = Date.now();
     this.value = null;
-    const { pass, access } = await this.ask();
+    const { pass, access, guest } = await this.ask();
     this.value = pass;
     this.access = access;
+    this.guest = guest;
     this.goodUntil = asked + PASS_TTL_MS - SPARE_MS;
     return pass;
   }

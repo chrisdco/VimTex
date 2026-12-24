@@ -1,3 +1,4 @@
+import { ROOMS_NEED_TEAM } from "../../../lib/team/contract";
 import { handleAiAdmit } from "./ai-admit";
 import {
   createEditSecret,
@@ -98,6 +99,9 @@ async function handleFork(
 ): Promise<Response> {
   if (!SNAP_ID.test(snapId)) {
     return json(env, request, { error: "Invalid id." }, 400);
+  }
+  if (env.ROOM_CREATE === "team") {
+    return json(env, request, { error: ROOMS_NEED_TEAM }, 403);
   }
   const source = env.ROOM.get(env.ROOM.idFromName(sourceRoomId));
   const preview = await source.fetch(

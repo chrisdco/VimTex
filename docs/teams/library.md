@@ -72,3 +72,17 @@ change when the template does. Templates appear in the new-sheet picker only in 
 300 macros of 500 characters; 100 templates of 30,000 characters. Not supported: arguments with
 default values, delimited `\def` arguments, LaTeX packages. The server can't see which rooms use
 a macro. "Check steps" does not know shared macros and says it can't check those lines.
+
+## Handouts
+
+One copy of a template for each student, on its own page. `lib/team/server/features/handouts.ts`.
+
+- Whoever may add rooms can hand out. The page shows them their own handouts; owners and admins see all.
+- A copy is a team room with links off, named for one student and the person who handed it out.
+  Owners and admins can open it, as they can any room. `{{name}}` in the template becomes the student's name.
+- Who gets a copy is written down first; then the rooms are made 20 at a time by the job. A room that
+  fails is tried again a minute later. Handing out more than the team has place for is refused as a whole.
+- At the deadline a student's access becomes "view" and they are disconnected, so an open page turns
+  to view only. A person's own deadline goes before everyone's. Moving it gives the right to edit back.
+- Adding people makes only the copies that are missing. A copy in the trash is not made again until it
+  is deleted for good.

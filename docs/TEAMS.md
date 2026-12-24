@@ -50,6 +50,7 @@ browser ── /team pages ──► /api/teams/<id>/… ──► one team = on
 
 - Teams need no setting. On the split deploy the Worker must go out first or together with the pages:
   it holds the team databases (migration `v2`).
+- `ROOM_CREATE=team` stops new rooms outside a team (see [SETTINGS.md](SETTINGS.md)).
 - `TEAM_CREATE=off` stops new teams, on the Worker and on Node. Existing teams keep working. The
   Worker also makes at most about ten teams a minute, and so does Node (`TEAM_CREATE_PER_MINUTE`).
 
