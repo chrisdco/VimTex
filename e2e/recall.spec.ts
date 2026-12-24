@@ -51,6 +51,21 @@ test.describe("Test yourself", () => {
     await expect(page.locator("body")).toHaveAttribute("data-at-open", "[]");
   });
 
+  test("the palette takes the typing even when the first frame beats it", async ({ page }) => {
+    await openWithNote(page);
+    // As on a busy machine: a frame that comes before the box is drawn.
+    await page.evaluate(() => {
+      const real = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (run) => {
+        if (!String(run).includes(".focus()")) return real(run);
+        queueMicrotask(() => run(performance.now()));
+        return 0;
+      };
+    });
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(page.getByRole("combobox")).toBeFocused();
+  });
+
   test("a round with the keyboard, and what was missed comes first next time", async ({ page }) => {
     await openWithNote(page);
     await openFromPalette(page);

@@ -19,6 +19,16 @@ export function isAbortError(err: unknown): boolean {
   return false;
 }
 
+/** The message, with the status when that is what says what went wrong. */
+export function aiErrorDetail(err: unknown): string {
+  const last = (err as { lastError?: unknown } | null)?.lastError ?? err;
+  if (!(last instanceof Error)) return "AI request failed";
+  const status = (last as { statusCode?: unknown }).statusCode;
+  return status === 401 || status === 403 || status === 429
+    ? `${status} ${last.message}`
+    : last.message;
+}
+
 export function formatAiError(
   raw: string,
   opts?: { model?: string; modelLabel?: string },
@@ -40,7 +50,7 @@ export function formatAiError(
     lower.includes("is not available") ||
     (lower.includes("404") && lower.includes("model"))
   ) {
-    return `${label} isn’t available right now (OpenRouter has no live endpoint). Pick another model in the chat picker.`;
+    return `${label} isn’t available right now. Pick another model in the chat picker.`;
   }
 
   if (
@@ -61,10 +71,11 @@ export function formatAiError(
   if (
     lower.includes("unauthorized") ||
     lower.includes("invalid api key") ||
+    lower.includes("api key not valid") ||
     lower.includes("401") ||
     lower.includes("403")
   ) {
-    return "AI key rejected. Check OPENROUTER_API_KEY or the key in the model picker.";
+    return "AI key rejected. Check the key in the model picker.";
   }
 
   if (

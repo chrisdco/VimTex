@@ -217,6 +217,11 @@ export function upstreamModelId(model: string): string {
   return isDirect(backend) ? model.slice(backend.length + 1) : model;
 }
 
+/** A line break in a key would end up in an error, with the key beside it. */
+export const isUsableAiKey = (key: string) => /^[\x21-\x7e]{1,500}$/.test(key);
+export const BAD_AI_KEY =
+  "That key has a space, a line break or another odd character in it. Paste it again.";
+
 export function aiKeyInfo(backend: AiBackendId) {
   return AI_KEYS.find((k) => k.backend === backend) ?? AI_KEYS[0]!;
 }

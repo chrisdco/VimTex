@@ -38,6 +38,24 @@ function num(v: unknown): number | undefined {
   return Math.floor(v);
 }
 
+const AI_ERROR_TRAILER_PREFIX = "@@@VIMTEX_ERROR ";
+
+export function formatAiErrorTrailer(error: string): string {
+  return `\n${AI_ERROR_TRAILER_PREFIX}${JSON.stringify(error)}`;
+}
+
+/** Why a streamed reply stopped, or null when nothing went wrong. */
+export function readAiErrorTrailer(raw: string): string | null {
+  const at = raw.lastIndexOf(`\n${AI_ERROR_TRAILER_PREFIX}`);
+  if (at < 0) return null;
+  try {
+    const error: unknown = JSON.parse(raw.slice(at + 1 + AI_ERROR_TRAILER_PREFIX.length));
+    return typeof error === "string" ? error : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Split streamed assistant text from an optional usage trailer. */
 export function stripAiUsageTrailer(raw: string): {
   message: string;

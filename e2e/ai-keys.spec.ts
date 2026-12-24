@@ -40,9 +40,25 @@ test.describe("Own AI keys", () => {
   });
 
   test("the test route wants a real service and a key", async ({ request }) => {
-    for (const data of [{}, { backend: "groq" }, { backend: "elsewhere", apiKey: "x" }, null]) {
+    for (const data of [{}, { backend: "groq" }, { backend: "elsewhere", apiKey: "x" }, { backend: "groq", apiKey: "a\nb" }, null]) {
       const res = await request.post("/api/chat/test", { data });
       expect(res.status()).toBe(400);
     }
+  });
+
+  test("a reply that stops says why, and shows none of the raw reason line", async ({ page }) => {
+    await page.route("**/api/chat", (route) =>
+      route.fulfill({
+        contentType: "text/plain",
+        body: 'Half an answer\n@@@VIMTEX_ERROR "GPT-OSS 20B is rate-limited. Wait a moment or switch models."',
+      }),
+    );
+    await joinStudioRoom(page);
+    await openStudioChat(page);
+    const chat = page.getByRole("complementary", { name: /room chat/i });
+    await chat.getByPlaceholder(/message/i).fill("@vimothy hello");
+    await chat.getByRole("button", { name: /send message/i }).click();
+    await expect(chat.getByText(/is rate-limited\. Wait a moment/)).toBeVisible();
+    await expect(chat).not.toContainText("VIMTEX_ERROR");
   });
 });

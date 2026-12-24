@@ -11,6 +11,7 @@ import {
 } from "@/lib/turnstile";
 import {
   normalizeAiUsage,
+  readAiErrorTrailer,
   stripAiUsageTrailer,
   type AiKeySource,
   type AiTokenUsage,
@@ -180,6 +181,7 @@ export async function streamAiChat(
       const { done, value } = chunk;
       if (done) break;
       accumulated += decoder.decode(value, { stream: true });
+      if (readAiErrorTrailer(accumulated) !== null) continue;
       const live = stripAiUsageTrailer(accumulated).message;
       handlers.onToken?.(live);
     }
@@ -192,6 +194,8 @@ export async function streamAiChat(
     throw err;
   }
   accumulated += decoder.decode();
+  const failure = readAiErrorTrailer(accumulated);
+  if (failure !== null) throw new Error(failure);
 
   const { message, usage } = stripAiUsageTrailer(accumulated);
   if (!message.trim()) {
