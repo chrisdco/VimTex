@@ -4385,6 +4385,10 @@ body[data-pane-resizing] * {
   border-right-width: 2px;
 }
 
+.cm-ySelectionInfo::before {
+  content: attr(data-name);
+}
+
 .cm-ySelectionInfo {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-size: 10px;
