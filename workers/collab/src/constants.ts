@@ -19,6 +19,7 @@ export const PUBLIC_BETA_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const AUTH_TTL_MS = 24 * 60 * 60 * 1000;
 export const DEDUPE_WINDOW_MS = 5 * 60 * 1000;
 
+/** Access changed: the page should ask its team for a new pass. */
 export const CLOSE_AUTH = 4001;
 export const CLOSE_EXPIRED = 4003;
 export const CLOSE_POLICY = 4008;

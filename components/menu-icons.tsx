@@ -280,3 +280,25 @@ export function MenuViewLinkIcon() {
     </SafeSvg>
   );
 }
+
+export function MenuTeamIcon() {
+  return (
+    <SafeSvg
+      width={14}
+      height={14}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden
+      className="vt-header-menu__icon"
+    >
+      <circle cx="6" cy="5.5" r="2" stroke="currentColor" strokeWidth="1.15" />
+      <path
+        d="M2.25 12.5c.3-2.1 1.7-3.25 3.75-3.25s3.45 1.15 3.75 3.25M10.5 3.75a1.9 1.9 0 0 1 0 3.6M11.5 9.5c1.3.4 2.05 1.45 2.25 3"
+        stroke="currentColor"
+        strokeWidth="1.15"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </SafeSvg>
+  );
+}

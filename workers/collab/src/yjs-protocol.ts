@@ -15,6 +15,10 @@ export type SocketRole = "edit" | "view" | "legacy";
 export type SocketAttachment = {
   role: SocketRole;
   awarenessIds: number[];
+  /** The team member behind this socket, when they came with a pass. */
+  memberId?: string;
+  /** Their access ended and the socket is closing. */
+  revoked?: boolean;
 };
 
 /**

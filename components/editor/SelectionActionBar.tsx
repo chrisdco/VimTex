@@ -23,12 +23,14 @@ type SelectionActionBarProps = {
   /** Fixed viewport position: content column, under selection bottom. */
   anchor?: SelectionActionAnchor | null;
   onAction: (action: SelectionAiAction) => void;
+  /** Comment on what is selected (or the equation at the caret). */
+  onComment: () => void;
 };
 
 const PRIMARY_IDS = new Set(["explain", "simplify", "fix"]);
 
 /**
- * Quiet AI chips — under the selection bottom, starting in the typing column.
+ * Quiet chips to comment on or ask about the selection — under the selection bottom, starting in the typing column.
  */
 export function SelectionActionBar({
   visible,
@@ -37,6 +39,7 @@ export function SelectionActionBar({
   disabled = false,
   anchor = null,
   onAction,
+  onComment,
 }: SelectionActionBarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -105,12 +108,25 @@ export function SelectionActionBar({
       }
       style={style}
       role="toolbar"
-      aria-label="Selection AI"
+      aria-label="Selection"
     >
       <span className="vt-sel-actions__hint">
         {equationScoped ? "Equation" : "Selection"}
       </span>
       <div className="vt-sel-actions__btns">
+        <button
+          type="button"
+          className="vt-sel-actions__btn"
+          onClick={() => {
+            setMoreOpen(false);
+            onComment();
+          }}
+        >
+          Comment
+        </button>
+        <span className="vt-sel-actions__sep" aria-hidden>
+          |
+        </span>
         {chips.map((chip, i) => (
           <Fragment key={chip.kind === "action" ? chip.action.id : "more"}>
             {i > 0 ? (

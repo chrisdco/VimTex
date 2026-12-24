@@ -38,6 +38,15 @@
   line-height: 1.5;
 }
 
+.vt-rooms__teams {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.vt-rooms__teams:hover {
+  color: var(--ink);
+}
+
 .vt-rooms__head-actions,
 .vt-rooms__bulk {
   display: flex;

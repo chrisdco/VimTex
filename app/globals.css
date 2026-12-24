@@ -4071,6 +4071,17 @@ body[data-pane-resizing] * {
   color: var(--mute);
 }
 
+/* Phones: the buttons need the room more than the label does. */
+@media (max-width: 767px) {
+  .vt-sel-actions__hint {
+    display: none;
+  }
+  .vt-sel-actions--anchored {
+    left: 8px !important;
+    max-width: calc(100vw - 16px);
+  }
+}
+
 .vt-sel-actions__btns {
   display: flex;
   align-items: center;

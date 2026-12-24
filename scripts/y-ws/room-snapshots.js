@@ -84,7 +84,7 @@ function snapshotsDir (roomId) {
  *   kind?: SnapshotKind,
  *   contentHash?: string,
  *   charLength?: number,
- *   createdBy?: { name?: string, clientId?: number },
+ *   createdBy?: { name?: string, clientId?: number, memberId?: string },
  *   pinned?: boolean,
  * }} SnapshotMeta
  */
@@ -241,7 +241,7 @@ function enforceRetention (roomId) {
  * @param {string} [label]
  * @param {{
  *   kind?: SnapshotKind,
- *   createdBy?: { name?: string, clientId?: number },
+ *   createdBy?: { name?: string, clientId?: number, memberId?: string },
  *   skipDedupe?: boolean,
  * }} [opts]
  * @returns {SnapshotMeta}
@@ -404,7 +404,7 @@ function deleteAllSnapshots (roomId) {
  * @param {string} sourceRoomId
  * @param {string} snapshotId
  * @param {{
- *   createdBy?: { name?: string, clientId?: number },
+ *   createdBy?: { name?: string, clientId?: number, memberId?: string },
  *   carry?: (from: import('yjs').Doc, to: import('yjs').Doc, text: string) => void,
  * }} [opts] `carry` copies what the text refers to, such as sketches
  * @returns {{

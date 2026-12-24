@@ -10,6 +10,7 @@ import {
   renderNoteDiagnostics,
   type MathDiagnostic,
 } from "@/lib/render-note";
+import { useSharedMacros } from "@/lib/use-shared-macros";
 import {
   subscribeWriting,
   writingSpotIn,
@@ -34,7 +35,9 @@ export function StudioDiagnosticsBar({
   canFix = false,
   onRun,
 }: StudioDiagnosticsBarProps) {
-  const all = useMemo(() => renderNoteDiagnostics(note), [note]);
+  const macros = useSharedMacros();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- drawn again when a macro changes
+  const all = useMemo(() => renderNoteDiagnostics(note), [note, macros]);
   useSyncExternalStore(subscribeWriting, writingVersion, writingVersion);
   const diagnostics = all.filter(
     ({ from, to, open }) =>

@@ -1,6 +1,7 @@
 import { sketchBlockHtml, sketchIdOf } from "./sketch.ts";
 import { canEditSketches, readSketch } from "./sketch-store.ts";
 import katex from "katex";
+import { macrosUsed, namesDefinedIn, type Macro, type MacroSet } from "./macros.ts";
 import {
   budgetedMacros,
   definesMacros,
@@ -8,8 +9,10 @@ import {
   MAX_EQUATION_CHARS,
   spendMacroTime,
   TOO_LONG,
+  type Expansion,
 } from "./math-limits.ts";
 import { dollarSpanAt, endOfCode } from "./dollar-math.ts";
+import { sharedMacros } from "./shared-macros.ts";
 import { draftsOf } from "./tex-draft.ts";
 import { plainMathError } from "./tex-errors.ts";
 
@@ -722,6 +725,60 @@ type RenderedMath = { html: string; error?: string };
 const mathCache = new Map<string, RenderedMath>();
 // More than a term of notes holds: below that, every edit would redraw them all.
 const MATH_CACHE_MAX = 2_000;
+/** The shared macros the cache was filled with. */
+let cachedWith: MacroSet | null = null;
+
+/** Above this many produced tokens, an equation's time counts against the page. */
+const COSTLY_TOKENS = 300;
+
+/** Definitions as KaTeX read them; equations share them, but not their budgets. */
+const readMacros = new WeakMap<Macro, Expansion | null>();
+
+function readMacro(macro: Macro): Expansion | null {
+  let found = readMacros.get(macro);
+  if (found === undefined) {
+    const store: Record<string, unknown> = {};
+    const params = "#1#2#3#4#5#6#7#8#9".slice(0, macro.args * 2);
+    try {
+      katex.renderToString(`\\gdef\\${macro.name}${params}{${macro.body}}`, {
+        macros: store as Record<string, string>,
+        strict: "ignore",
+      });
+    } catch {
+      // Left out: the equation then says that the command is unknown.
+    }
+    found = (store[`\\${macro.name}`] as Expansion | undefined) ?? null;
+    readMacros.set(macro, found);
+  }
+  return found;
+}
+
+/** The shared macros this equation needs. Its own definitions come first. */
+function macrosFor(tex: string, set: MacroSet): Record<string, Expansion> | null {
+  if (set.size === 0) return null;
+  const needed: Record<string, Expansion> = {};
+  const own = namesDefinedIn(tex);
+  for (const macro of macrosUsed([tex], set)) {
+    const read = own.has(macro.name) ? null : readMacro(macro);
+    if (read) needed[`\\${macro.name}`] = read;
+  }
+  return Object.keys(needed).length > 0 ? needed : null;
+}
+
+/** Whether a command already means something without any shared macro. */
+export function isBuiltInCommand(name: string): boolean {
+  try {
+    katex.renderToString(`\\newcommand{\\${name}}{}`, { strict: "ignore" });
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** Draws with exactly these macros, whatever the page uses. Not cached. */
+export function renderMathWith(tex: string, macros: MacroSet, displayMode = false): RenderedMath {
+  return renderMathUncached(tex, displayMode, undefined, macrosFor(tex, macros));
+}
 
 /** Cached: an edit only pays KaTeX for the equation that changed. */
 export function renderMathToHtml(
@@ -729,6 +786,11 @@ export function renderMathToHtml(
   displayMode: boolean,
   opts?: { displaystyle?: boolean },
 ): RenderedMath {
+  const shared = sharedMacros();
+  if (shared !== cachedWith) {
+    mathCache.clear();
+    cachedWith = shared;
+  }
   const key = `${displayMode ? "d" : opts?.displaystyle ? "s" : "i"}${tex}`;
   const hit = mathCache.get(key);
   if (hit) {
@@ -736,17 +798,24 @@ export function renderMathToHtml(
     mathCache.set(key, hit);
     return hit;
   }
-  const macros = definesMacros(tex);
-  if (macros && !hasMacroTime()) {
+  const defines = definesMacros(tex);
+  const known = macrosFor(tex, shared);
+  if ((defines || known) && !hasMacroTime()) {
     // Not cached, so it can still render on a later edit.
     return {
       html: `<span class="math-error">${escapeHtml(tex)}</span>`,
-      error: "Too many equations here define their own macros",
+      error: defines
+        ? "Too many equations here define their own macros"
+        : "Too many equations here use large macros",
     };
   }
-  const started = macros ? performance.now() : 0;
-  const rendered = renderMathUncached(tex, displayMode, opts);
-  if (macros) spendMacroTime(performance.now() - started);
+  let tokens = 0;
+  const started = defines || known ? performance.now() : 0;
+  const rendered = renderMathUncached(tex, displayMode, opts, known, (count) => {
+    tokens += count;
+  });
+  // Everyday use of a shared macro costs next to nothing, so it doesn't count.
+  if (defines || tokens > COSTLY_TOKENS) spendMacroTime(performance.now() - started);
   mathCache.set(key, rendered);
   if (mathCache.size > MATH_CACHE_MAX) {
     mathCache.delete(mathCache.keys().next().value!);
@@ -758,6 +827,8 @@ function renderMathUncached(
   tex: string,
   displayMode: boolean,
   opts?: { displaystyle?: boolean },
+  known?: Record<string, Expansion> | null,
+  onSpend?: (count: number) => void,
 ): RenderedMath {
   try {
     const trimmed = tex.trim();
@@ -772,7 +843,7 @@ function renderMathUncached(
         throwOnError: true,
         strict: "ignore",
         trust: false,
-        macros: budgetedMacros(),
+        macros: budgetedMacros(known ?? {}, onSpend),
       }),
     };
   } catch (err) {
@@ -854,11 +925,24 @@ export function renderTexDraft(
 ): string | null {
   // Never run someone's macro definitions a dozen times over.
   if (tex.length > MAX_EQUATION_CHARS || definesMacros(tex)) return null;
+  // Shared macros work in a half-typed equation too, within the page's time.
+  const known = macrosFor(tex, sharedMacros());
+  if (known && !hasMacroTime()) return null;
+  let tokens = 0;
+  const started = known ? performance.now() : 0;
+  let found: string | null = null;
   for (const draft of draftsOf(tex, caret)) {
-    const { html, error } = renderMathUncached(draft, display);
-    if (!error) return html;
+    const { html, error } = renderMathUncached(draft, display, undefined, known, (count) => {
+      tokens += count;
+    });
+    if (!error) {
+      found = html;
+      break;
+    }
+    if (tokens > COSTLY_TOKENS) break;
   }
-  return null;
+  if (tokens > COSTLY_TOKENS) spendMacroTime(performance.now() - started);
+  return found;
 }
 
 /**
@@ -1121,4 +1205,9 @@ export function renderNoteDiagnostics(text: string): MathDiagnostic[] {
     });
   }
   return diagnostics;
+}
+
+/** The maths of a note, without delimiters. */
+export function equationsOf(text: string): string[] {
+  return parseNote(text).flatMap((seg) => (seg.type === "math" ? [seg.content] : []));
 }

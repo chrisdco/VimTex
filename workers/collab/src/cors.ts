@@ -41,7 +41,7 @@ export function corsHeaders(env: Env, origin: string | null): HeadersInit {
     "Access-Control-Allow-Origin": allow,
     "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
     "Access-Control-Allow-Headers":
-      "content-type,x-vimtex-edit,x-vimtex-view,x-vimtex-auth,x-vimtex-internal",
+      "content-type,x-vimtex-edit,x-vimtex-view,x-vimtex-auth,x-vimtex-pass",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };

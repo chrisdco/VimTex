@@ -2,6 +2,7 @@
 
 import { History, ListTree, MessageSquare, Settings2 } from "lucide-react";
 import { Dock, DockItem, DockSeparator } from "@/components/beui/motion/dock";
+import { CommentsIcon } from "@/components/SidePanelRail";
 import { EnhancedShareRoom } from "@/components/studio/enhanced/EnhancedShareRoom";
 import { formatShortcut } from "@/components/ShortcutHint";
 import { aiFeatureEnabled } from "@/lib/ai-features";
@@ -11,34 +12,44 @@ import { openPreferences } from "@/lib/ui-events";
 type EnhancedStudioDockProps = {
   ready: boolean;
   roomId: string | null;
+  /** The team the room is opened through, if any. */
+  teamId?: string | null;
+  note: string;
   readOnly?: boolean;
   outlineOpen: boolean;
   historyOpen: boolean;
   chatOpen: boolean;
+  /** Null while the room has no comments. */
+  commentsOpen: boolean | null;
   onToggleOutline: () => void;
   onToggleHistory: () => void;
   onToggleChat: () => void;
+  onToggleComments: () => void;
   onEditSecret?: (edit: string) => void;
   onSavedSettings?: (meta: RoomMetaPublic) => void;
 };
 
-/** Bottom dock: Share / Outline / History / Chat / Preferences (Import & Export lives in the topbar). */
+/** Bottom dock: Share / Outline / History / Comments (once there are any) / Chat / Preferences (Import & Export lives in the topbar). */
 export function EnhancedStudioDock({
   ready,
   roomId,
+  teamId = null,
+  note,
   readOnly = false,
   outlineOpen,
   historyOpen,
   chatOpen,
+  commentsOpen,
   onToggleOutline,
   onToggleHistory,
   onToggleChat,
+  onToggleComments,
   onEditSecret,
   onSavedSettings,
 }: EnhancedStudioDockProps) {
   const showOutline = aiFeatureEnabled("studio", "outlineTodo");
   const chatShortcut = formatShortcut({ mod: true, shift: true, key: "C" });
-  const showShare = Boolean(roomId) && !readOnly;
+  const showShare = Boolean(roomId) && (!readOnly || teamId !== null);
 
   return (
     <div className="vt-studio-dock pointer-events-none absolute inset-x-0 bottom-3 z-40 flex justify-center px-3">
@@ -49,6 +60,8 @@ export function EnhancedStudioDock({
         {showShare && roomId ? (
           <EnhancedShareRoom
             roomId={roomId}
+            teamId={teamId}
+            note={note}
             disabled={!ready}
             onEditSecret={onEditSecret}
             onSavedSettings={onSavedSettings}
@@ -74,6 +87,17 @@ export function EnhancedStudioDock({
         >
           <History className="size-4" aria-hidden />
         </DockItem>
+        {commentsOpen !== null ? (
+          <DockItem
+            active={commentsOpen}
+            disabled={!ready}
+            aria-label="Comments"
+            tooltip={commentsOpen ? "Close comments" : "Comments"}
+            onClick={onToggleComments}
+          >
+            <CommentsIcon size={16} />
+          </DockItem>
+        ) : null}
         <DockItem
           active={chatOpen}
           disabled={!ready}

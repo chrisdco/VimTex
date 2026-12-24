@@ -4,6 +4,18 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useWorkspace } from "@/components/workspace/WorkspaceContext";
 import { notify } from "@/lib/toasts";
 import type { CollabStatus } from "@/lib/types";
+import type { JoinRefusal } from "@/lib/workspace-controller";
+
+/** Joining has stopped. Each says what happens to the text on screen. */
+const REFUSED: Record<JoinRefusal, string> = {
+  "signed-out":
+    "You are no longer signed in to this team. What you type is kept in this browser until you sign in again.",
+  "no-access":
+    "Your access to this room was taken away. What you type here is no longer saved.",
+  "read-only":
+    "You can now only read this room, so your last changes were not saved. Copy them before you reload.",
+  link: "The link you used no longer opens this room. What you type here is no longer saved.",
+};
 
 type ReconnectBannerProps = {
   status: CollabStatus;
@@ -28,6 +40,12 @@ export function ReconnectBanner({
     workspace?.subscribeConnection ?? noSubscription,
     () => workspace?.unsentSaveFailed ?? false,
     () => false,
+  );
+  // Shown at once: no retry will change it.
+  const refused = useSyncExternalStore(
+    workspace?.subscribeConnection ?? noSubscription,
+    () => workspace?.refused ?? null,
+    () => null,
   );
   const prevStatusRef = useRef<CollabStatus | null>(null);
 
@@ -81,15 +99,17 @@ export function ReconnectBanner({
 
   // Set only while a view-only visitor waits; stays during each quiet retry.
   const readersFull = Boolean(workspace?.readersFull) && status !== "connected";
-  if (online && !trouble && !readersFull) return null;
+  const teamId = workspace?.pass?.teamId;
+  if (online && !trouble && !readersFull && !refused) return null;
 
   const what = online
     ? wasConnectedRef.current
       ? "Connection lost."
       : "Can't reach this room yet."
     : "You're offline.";
-  const message =
-    online && readersFull
+  const message = refused
+    ? REFUSED[refused]
+    : online && readersFull
       ? "This room is full of readers. It opens here when a place is free."
       : workspace?.tooLargeToSync
         ? "This note is too large to save. New edits stay only in this browser: export or copy them."
@@ -104,20 +124,29 @@ export function ReconnectBanner({
       role="status"
       aria-live="polite"
       className={
-        trouble
+        trouble || refused
           ? "vt-reconnect-banner"
           : "vt-reconnect-banner vt-reconnect-banner--reconnecting"
       }
     >
       <span className="vt-reconnect-banner__dot" aria-hidden />
       <span className="vt-reconnect-banner__text">{message}</span>
-      {trouble ? (
+      {refused === "signed-out" && teamId ? (
+        <a className="vt-reconnect-banner__cta" href={`/team/${teamId}`} target="_blank">
+          Sign in
+        </a>
+      ) : null}
+      {trouble || refused ? (
         <button
           type="button"
           className="vt-reconnect-banner__cta"
           onClick={() => workspace?.reconnect()}
         >
-          Reconnect
+          {refused === "read-only"
+            ? "Reload to read"
+            : refused
+              ? "Try again"
+              : "Reconnect"}
         </button>
       ) : null}
     </div>

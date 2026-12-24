@@ -3,8 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { SafeSvg } from "@/components/SafeSvg";
 import {
+  hasTeams,
+  MoveToTeamPanel,
+  TeamSharePanel,
+} from "@/components/team/RoomTeamPanel";
+import { MorphingModal } from "@/components/beui/motion/morphing-modal";
+import {
   MenuLinkIcon,
   MenuSettingsIcon,
+  MenuTeamIcon,
   MenuViewLinkIcon,
 } from "@/components/menu-icons";
 import {
@@ -17,6 +24,9 @@ import { notify } from "@/lib/toasts";
 
 type ShareRoomProps = {
   roomId: string;
+  /** The team the room is opened through, if any. */
+  teamId?: string | null;
+  note: string;
   /** Studio uses outline pill chrome; Forge keeps header-btn styling. */
   variant?: "studio" | "forge";
   /** Hide view-link minting when already viewing read-only. */
@@ -32,6 +42,8 @@ type ShareRoomProps = {
 
 export function ShareRoom({
   roomId,
+  teamId = null,
+  note,
   variant = "forge",
   readOnly = false,
   onOpenSettings,
@@ -44,6 +56,7 @@ export function ShareRoom({
   );
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -163,6 +176,47 @@ export function ShareRoom({
   const forgeBtn = (active: boolean) =>
     active ? "vt-header-btn vt-header-btn--success" : "vt-header-btn";
 
+  if (teamId) {
+    return (
+      <div className="relative flex items-center gap-1.5">
+        {readOnly ? (
+          <span
+            className={
+              variant === "studio"
+                ? "vt-pill vt-pill--ghost text-xs text-mute"
+                : "vt-caption text-mute"
+            }
+            title="Your team lets you read this room"
+          >
+            View only
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className={variant === "studio" ? studioBtn(false) : forgeBtn(false)}
+          title="Share this team room"
+          aria-label={variant === "studio" ? "Share room" : undefined}
+          aria-haspopup="dialog"
+          onClick={() => setTeamOpen(true)}
+        >
+          <LinkIcon />
+          {variant === "studio" ? null : "Share"}
+        </button>
+        <MorphingModal
+          viewId={teamOpen ? "team" : null}
+          onClose={() => setTeamOpen(false)}
+          ariaLabel="Share room"
+        >
+          <TeamSharePanel
+            roomId={roomId}
+            teamId={teamId}
+            onClose={() => setTeamOpen(false)}
+          />
+        </MorphingModal>
+      </div>
+    );
+  }
+
   if (readOnly) {
     return (
       <div className="relative flex items-center gap-1.5">
@@ -239,6 +293,20 @@ export function ShareRoom({
             <MenuViewLinkIcon />
             Copy view-only link
           </button>
+          {hasTeams() ? (
+            <button
+              type="button"
+              role="menuitem"
+              className="vt-share-menu__item"
+              onClick={() => {
+                setMenuOpen(false);
+                setTeamOpen(true);
+              }}
+            >
+              <MenuTeamIcon />
+              Move to a team…
+            </button>
+          ) : null}
           {onOpenSettings ? (
             <button
               type="button"
@@ -255,6 +323,18 @@ export function ShareRoom({
           ) : null}
         </div>
       ) : null}
+      <MorphingModal
+        viewId={teamOpen ? "move" : null}
+        onClose={() => setTeamOpen(false)}
+        ariaLabel="Move to a team"
+      >
+        <MoveToTeamPanel
+          roomId={roomId}
+          note={note}
+          onBack={() => setTeamOpen(false)}
+          onClose={() => setTeamOpen(false)}
+        />
+      </MorphingModal>
       {fallbackUrl ? (
         <input
           readOnly

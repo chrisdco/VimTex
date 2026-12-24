@@ -31,7 +31,7 @@ const {
     roomId: string,
     update: Uint8Array,
     label?: string,
-    opts?: { kind?: string; skipDedupe?: boolean },
+    opts?: { kind?: string; skipDedupe?: boolean; createdBy?: object },
   ) => SnapshotMeta;
   logSnapshotEvent: (
     action: string,
@@ -50,6 +50,7 @@ const {
   parseSnapshotCredentials,
   authorizeSnapshotRead,
   authorizeSnapshotWrite,
+  snapshotAuthor,
 } = require("../../../../../../scripts/y-ws/snapshot-access.js") as {
   parseSnapshotCredentials: (req: Request) => SnapshotCredentials;
   authorizeSnapshotRead: (
@@ -60,6 +61,7 @@ const {
     roomId: string,
     creds: SnapshotCredentials,
   ) => AuthResult;
+  snapshotAuthor: (auth: AuthResult) => object | undefined;
 };
 
 type SnapshotMeta = {
@@ -81,7 +83,7 @@ type SnapshotCredentials = {
 };
 
 type AuthResult =
-  | { ok: true }
+  | { ok: true; member?: { id: string; name: string } }
   | { ok: false; status: number; error: string };
 
 const ROOM_ID_PATTERN = /^[a-zA-Z0-9_-]{4,64}$/;
@@ -171,6 +173,7 @@ export async function POST(req: Request, context: RouteContext) {
       createSnapshot(roomId, update, "Pre-restore checkpoint", {
         kind: "pre_restore",
         skipDedupe: true,
+        createdBy: snapshotAuthor(auth),
       });
     } finally {
       preDoc.destroy();

@@ -81,6 +81,12 @@ Type TeX directly — no `$` required for bare commands. Use `\(...\)` for inlin
 
 ---
 
+## Teams (optional)
+
+A group can keep its rooms together at `/team`: roles, invites, passkeys or a company sign-in, an activity
+log, shared macros, API tokens, webhooks, export and a trash. Rooms without a team work as before, by link.
+How it is built: [`docs/TEAMS.md`](docs/TEAMS.md).
+
 ## Room lifetime
 
 - Reconnecting to the same `?room=` restores the shared Yjs doc while the Node process is up.

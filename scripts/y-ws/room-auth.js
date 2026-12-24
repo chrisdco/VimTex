@@ -32,14 +32,15 @@ function getRoomSecret () {
 /**
  * @param {string} roomId
  * @param {string} [secret]
+ * @param {number} [epoch] Raised to end earlier view links.
  * @returns {string}
  */
-function createViewToken (roomId, secret = getRoomSecret()) {
+function createViewToken (roomId, secret = getRoomSecret(), epoch = 0) {
   if (typeof roomId !== 'string' || roomId.length === 0) {
     throw new Error('roomId required')
   }
   return createHmac('sha256', secret)
-    .update(`ro:${roomId}`, 'utf8')
+    .update(epoch ? `ro:${roomId}:${epoch}` : `ro:${roomId}`, 'utf8')
     .digest('base64url')
     .slice(0, 22)
 }
@@ -50,10 +51,10 @@ function createViewToken (roomId, secret = getRoomSecret()) {
  * @param {string} [secret]
  * @returns {boolean}
  */
-function verifyViewToken (roomId, token, secret = getRoomSecret()) {
+function verifyViewToken (roomId, token, secret = getRoomSecret(), epoch = 0) {
   if (typeof token !== 'string' || token.length === 0) return false
   if (typeof roomId !== 'string' || roomId.length === 0) return false
-  const expected = createViewToken(roomId, secret)
+  const expected = createViewToken(roomId, secret, epoch)
   try {
     const a = Buffer.from(token)
     const b = Buffer.from(expected)
@@ -194,7 +195,57 @@ function verifyPassword (password, stored) {
   }
 }
 
+/**
+ * The Node server's copy of verifyPass in lib/team/pass.ts.
+ * @param {string} roomId
+ * @param {string | null | undefined} pass
+ * @param {string} [secret]
+ * @returns {{ t: string, r: string, m: string, n: string, a: 'view' | 'edit', i: number, e: number } | null}
+ */
+function verifyTeamPass (roomId, pass, secret = getRoomSecret()) {
+  const [body, sig, extra] = (pass ?? '').split('.')
+  if (!body || !sig || extra !== undefined) return null
+  const want = Buffer.from(
+    createHmac('sha256', secret).update(`team-pass:${body}`, 'utf8').digest('base64url')
+  )
+  const got = Buffer.from(sig)
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return null
+  try {
+    const claims = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
+    return claims.r === roomId && claims.e > Date.now() ? claims : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Who a request to a team room is, from its pass.
+ * @param {string} roomId
+ * @param {{ teamId?: string | null, passFloor?: Record<string, number> } | null} meta
+ * @param {string | null | undefined} pass
+ * @returns {{ role: 'view' | 'edit', memberId: string, name: string } | null}
+ */
+function teamPassAccess (roomId, meta, pass) {
+  const claims = verifyTeamPass(roomId, pass)
+  if (!claims || !meta?.teamId || claims.t !== meta.teamId) return null
+  // "*" is everyone: the room was put in the team's trash.
+  if (claims.i <= Math.max(meta.passFloor?.[claims.m] ?? 0, meta.passFloor?.['*'] ?? 0)) return null
+  return { role: claims.a, memberId: claims.m, name: claims.n }
+}
+
+/**
+ * What a plain link may do: everything, unless a team decided otherwise.
+ * @param {{ teamId?: string | null, linkPolicy?: string } | null} meta
+ * @returns {string}
+ */
+function linkPolicyOf (meta) {
+  return meta?.teamId ? (meta.linkPolicy ?? 'off') : 'edit'
+}
+
 module.exports = {
+  verifyTeamPass,
+  teamPassAccess,
+  linkPolicyOf,
   DEV_FALLBACK_SECRET,
   DEFAULT_AUTH_TTL_MS,
   getRoomSecret,

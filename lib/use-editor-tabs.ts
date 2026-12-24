@@ -1,9 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createRoomId, writeRoomToLocation } from "@/lib/collab";
+import {
+  createRoomId,
+  readRoomFromLocation,
+  readTeamFromLocation,
+  writeRoomToLocation,
+} from "@/lib/collab";
 import { loadEditSecret } from "@/lib/room-auth";
 import { deriveDocumentTitle } from "@/lib/document-title";
+import { teamOfRoom } from "@/lib/room-library-storage";
 import { loadNote } from "@/lib/storage";
 import {
   createInitialTabSession,
@@ -103,8 +109,13 @@ export function useEditorTabs({
 
   useEffect(() => {
     if (!session?.activeRoomId) return;
-    const access = loadEditSecret(session.activeRoomId);
-    writeRoomToLocation(session.activeRoomId, {
+    const roomId = session.activeRoomId;
+    const teamId =
+      (readRoomFromLocation() === roomId ? readTeamFromLocation() : null) ??
+      teamOfRoom(roomId);
+    const access = teamId ? null : loadEditSecret(roomId);
+    writeRoomToLocation(roomId, {
+      teamId,
       ...(access ? { editSecret: access } : { clearEditSecret: true }),
     });
   }, [session?.activeRoomId]);

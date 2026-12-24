@@ -1,11 +1,14 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef } from "react";
+import { useHasComments } from "@/components/comments/use-has-comments";
 import { CheckSteps, CheckStepsButton } from "@/components/CheckSteps";
 import { AddSketchButton } from "@/components/sketch/SketchHost";
 import { RecallButton } from "@/components/RecallHost";
 import { PlayStepsButton } from "@/components/PlaySteps";
 import { SidePanelHeader } from "@/components/SidePanelHeader";
+import { useWorkspace } from "@/components/workspace/WorkspaceContext";
 import { attachEquationCopyBar } from "@/lib/equation-copy-bar";
 import { graphViews, sameEquation, type GraphViews } from "@/lib/graph-views";
 import { findEditor, textOf } from "@/lib/live-panes";
@@ -24,6 +27,12 @@ import {
   subscribeWriting,
   writingSpotIn,
 } from "@/lib/writing-spot";
+import { useSharedMacros } from "@/lib/use-shared-macros";
+
+const CommentsPreview = dynamic(
+  () => import("@/components/comments/CommentsPreview").then((m) => m.CommentsPreview),
+  { ssr: false },
+);
 
 type LatexPreviewProps = {
   note: string;
@@ -107,6 +116,8 @@ function holdWith(good: Good | null) {
 
 export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const hasComments = useHasComments(useWorkspace());
+  const macros = useSharedMacros();
   const shown = useRef<{ note: string; parts: NotePart[] } | null>(null);
   const latest = useRef(note);
   const good = useRef<Good | null>(null);
@@ -162,6 +173,11 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
     else if (shown.current.note !== note) schedule();
   }, [note, schedule, draw]);
 
+  // A teammate changed a shared macro: the same text now draws differently.
+  useEffect(() => {
+    if (shown.current !== null) schedule();
+  }, [macros, schedule]);
+
   // An equation settles, or is left unfinished: now say what is wrong with it.
   useEffect(() => subscribeWriting(schedule), [schedule]);
   useEffect(() => subscribeSketches(schedule), [schedule]);
@@ -215,6 +231,7 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
         }
       />
       <CheckSteps note={note} preview={scrollRef} />
+      {hasComments ? <CommentsPreview note={note} preview={scrollRef} /> : null}
       {/* Contents are patched by the effect above, not by React. */}
       <div
         ref={scrollRef}

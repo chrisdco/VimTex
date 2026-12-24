@@ -23,6 +23,8 @@ import {
   LATEX_COMMAND_MAP,
   type LatexCommand,
 } from "@/lib/latex-commands";
+import type { Macro } from "@/lib/macros";
+import { sharedMacros } from "@/lib/shared-macros";
 import { citeCompletionSource } from "@/lib/cm-cite-completion";
 import {
   editorSlashCompletionSource,
@@ -32,8 +34,21 @@ import { cellMove } from "@/lib/tex-cells";
 
 const COMMAND_RE = /\\([a-zA-Z]*)$/;
 
+function macroCommand({ name, args, body }: Macro): LatexCommand {
+  return { name, template: `\\${name}${"{${}}".repeat(args)}`, detail: body };
+}
+
+/** Shared macros first; one that hides a built-in command replaces it. */
+function findCommands(prefix: string): LatexCommand[] {
+  const macros = sharedMacros();
+  const ours = [...macros.values()].filter((m) => m.name.startsWith(prefix)).map(macroCommand);
+  return ours.length === 0
+    ? findLatexCommands(prefix)
+    : [...ours, ...findLatexCommands(prefix).filter((cmd) => !macros.has(cmd.name))];
+}
+
 function completionOptions(prefix: string) {
-  return findLatexCommands(prefix).map((cmd) =>
+  return findCommands(prefix).map((cmd) =>
     snippetCompletion(cmd.template, {
       label: `\\${cmd.name}`,
       detail: cmd.detail,
@@ -96,9 +111,11 @@ function alreadyHasArgs(view: EditorView, to: number): boolean {
 
 function pickCommand(name: string): LatexCommand | null {
   if (!name) return null;
+  const macro = sharedMacros().get(name);
+  if (macro) return macroCommand(macro);
   const exact = LATEX_COMMAND_MAP.get(name);
   if (exact) return exact;
-  const matches = findLatexCommands(name);
+  const matches = findCommands(name);
   if (matches.length === 1) return matches[0] ?? null;
   return null;
 }
@@ -302,7 +319,7 @@ function expandCommand(view: EditorView): boolean {
     return applyLatexSnippet(view, cmd, hit.from, hit.to);
   }
 
-  const matches = findLatexCommands(hit.name);
+  const matches = findCommands(hit.name);
   if (matches.length === 0) return false;
 
   // Prefer the shortest name (usually the base command: frac over dfrac)

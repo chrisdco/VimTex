@@ -1,4 +1,4 @@
-import { ROOM_HEADERS, roomApiPath } from "@/lib/collab-contract";
+import { roomApiPath } from "@/lib/collab-contract";
 
 /**
  * Why a view-only join was refused. Reading the checkpoint list needs the same
@@ -6,10 +6,11 @@ import { ROOM_HEADERS, roomApiPath } from "@/lib/collab-contract";
  */
 export async function whyReaderRefused(
   roomId: string,
-  viewToken: string,
+  /** What the join used: a view link or a team pass. */
+  headers: Record<string, string>,
 ): Promise<"denied" | "full" | null> {
   const res = await fetch(roomApiPath(roomId, "/snapshots"), {
-    headers: { [ROOM_HEADERS.view]: viewToken },
+    headers,
   });
   if (res.status === 403) return "denied";
   const body = (await res.json().catch(() => null)) as {

@@ -8,7 +8,11 @@
  * captured, persisted, and stripped on load.
  */
 
-import { writeRoomToLocation } from "@/lib/collab";
+import {
+  readRoomFromLocation,
+  readTeamFromLocation,
+  writeRoomToLocation,
+} from "@/lib/collab";
 import { ROOM_REQUEST_TIMEOUT_MS } from "@/lib/room-request";
 import {
   clearRoomAccess,
@@ -16,6 +20,7 @@ import {
   migrateSessionEditSecret,
   saveRoomAccess,
 } from "@/lib/room-access";
+import { teamOfRoom, updateRoomEntry } from "@/lib/room-library-storage";
 
 /** Query/fragment key for a read-only view capability token. */
 export const VIEW_TOKEN_PARAM = "view";
@@ -99,17 +104,21 @@ export function clearEditSecret(roomId: string): void {
 /**
  * Capture fragment + legacy query capabilities, persist them, strip query
  * tokens, and restore stored access when the URL has neither cap.
- * View links win over stored edit for this tab.
+ * View links win over stored edit for this tab. A link in the address also
+ * wins over a team; without one, a team room is opened through its team.
  */
 export function hydrateRoomCapabilities(roomId: string): {
   editSecret: string | null;
   viewToken: string | null;
+  teamId: string | null;
 } {
   if (typeof window === "undefined" || !roomId.trim()) {
-    return { editSecret: null, viewToken: null };
+    return { editSecret: null, viewToken: null, teamId: null };
   }
   migrateSessionEditSecret(roomId);
-  const fromUrl = readCapsFromUrl();
+  // When switching rooms the address may still show the one being left.
+  const here = readRoomFromLocation() === roomId;
+  const fromUrl = here ? readCapsFromUrl() : { edit: null, view: null };
   stripLegacyQueryTokens();
 
   if (fromUrl.view) {
@@ -119,27 +128,34 @@ export function hydrateRoomCapabilities(roomId: string): {
       edit: stored?.edit,
     });
     writeHashCaps({ view: fromUrl.view });
-    return { editSecret: null, viewToken: fromUrl.view };
+    return { editSecret: null, viewToken: fromUrl.view, teamId: null };
   }
 
   if (fromUrl.edit) {
     saveRoomAccess(roomId, { edit: fromUrl.edit });
     writeHashCaps({ edit: fromUrl.edit });
-    return { editSecret: fromUrl.edit, viewToken: null };
+    if (teamOfRoom(roomId)) updateRoomEntry(roomId, { team: undefined });
+    return { editSecret: fromUrl.edit, viewToken: null, teamId: null };
+  }
+
+  const teamId = (here ? readTeamFromLocation() : null) ?? teamOfRoom(roomId);
+  if (teamId) {
+    writeHashCaps({});
+    return { editSecret: null, viewToken: null, teamId };
   }
 
   const stored = loadRoomAccess(roomId);
   if (stored?.edit) {
     writeHashCaps({ edit: stored.edit });
-    return { editSecret: stored.edit, viewToken: null };
+    return { editSecret: stored.edit, viewToken: null, teamId: null };
   }
   if (stored?.view) {
     writeHashCaps({ view: stored.view });
-    return { editSecret: null, viewToken: stored.view };
+    return { editSecret: null, viewToken: stored.view, teamId: null };
   }
 
   writeHashCaps({});
-  return { editSecret: null, viewToken: null };
+  return { editSecret: null, viewToken: null, teamId: null };
 }
 
 /**
@@ -185,6 +201,7 @@ export function buildRoomUrl(
     (typeof window !== "undefined" ? window.location.href : "http://localhost");
   const url = new URL(base);
   url.searchParams.set("room", roomId);
+  url.searchParams.delete("team");
   url.searchParams.delete(VIEW_TOKEN_PARAM);
   url.searchParams.delete(EDIT_SECRET_PARAM);
   const view = opts?.viewToken?.trim();

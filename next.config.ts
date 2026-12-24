@@ -30,6 +30,8 @@ const nextConfig: NextConfig = {
   env: wsUrl ? { NEXT_PUBLIC_COLLAB_WS_URL: wsUrl } : {},
   // Custom server binds 0.0.0.0; browsers use 127.0.0.1/LAN IPs for HMR websockets.
   allowedDevOrigins: localLanHosts(),
+  // Has a native part, which can't be bundled. Used when YPERSISTENCE is set.
+  serverExternalPackages: ["y-leveldb"],
   async headers() {
     return [
       {
@@ -73,6 +75,10 @@ const nextConfig: NextConfig = {
               {
                 source: "/api/rooms/:path*",
                 destination: `${roomOrigin}/api/rooms/:path*`,
+              },
+              {
+                source: "/api/teams/:path*",
+                destination: `${roomOrigin}/api/teams/:path*`,
               },
             ]
           : []),

@@ -10,7 +10,7 @@ const debounce = require('lodash.debounce')
 
 const callbackHandler = require('./callback.js').callbackHandler
 const isCallbackSet = require('./callback.js').isCallbackSet
-const { verifyViewToken, verifyAuthToken, verifyEditSecret } = require('./room-auth.js')
+const { verifyViewToken, verifyAuthToken, verifyEditSecret, teamPassAccess, linkPolicyOf } = require('./room-auth.js')
 const { readRoomMeta, isRoomExpired, hasEditAcl } = require('./room-meta.js')
 
 const CALLBACK_DEBOUNCE_WAIT = parseInt(process.env.CALLBACK_DEBOUNCE_WAIT) || 2000
@@ -39,8 +39,10 @@ const idleGcTimers = new Map()
 /**
  * @type {{bindState: function(string,WSSharedDoc):void, writeState:function(string,WSSharedDoc):Promise<any>, provider: any}|null}
  */
-let persistence = null
-if (typeof persistenceDir === 'string' && persistenceDir.length > 0) {
+let persistence = globalThis.__vimtexYjsPersistence ?? null
+// The database can be open once, so the copies of this file that Next.js bundles
+// use the one server.mjs opened.
+if (!persistence && typeof persistenceDir === 'string' && persistenceDir.length > 0) {
   let LeveldbPersistence
   try {
     // Optional durable store — package is declared; fail clearly if install skipped.
@@ -68,6 +70,7 @@ if (typeof persistenceDir === 'string' && persistenceDir.length > 0) {
     },
     writeState: async (docName, ydoc) => {}
   }
+  globalThis.__vimtexYjsPersistence = persistence
 }
 
 /**
@@ -226,6 +229,8 @@ exports.getYDoc = getYDoc
  * @param {Uint8Array} message
  */
 const messageListener = (conn, doc, message) => {
+  // Closing needs the other side's answer. Until then nothing it sends may count.
+  if (conn.__vimtexRevoked) return
   try {
     const encoder = encoding.createEncoder()
     const decoder = decoding.createDecoder(message)
@@ -308,6 +313,56 @@ const send = (doc, conn, m) => {
   }
 }
 
+/**
+ * Closes this room's sockets that match, telling them access changed.
+ * @param {string} roomId
+ * @param {(socket: { memberId?: string, readOnly: boolean }) => boolean} match
+ */
+exports.closeRoomSockets = (roomId, match) => {
+  const doc = docs.get(roomId)
+  if (!doc) return
+  for (const conn of [...doc.conns.keys()]) {
+    if (match({ memberId: conn.__vimtexMemberId, readOnly: Boolean(conn.__vimtexReadOnly) })) {
+      conn.__vimtexRevoked = true
+      conn.close(4001, 'access changed')
+    }
+  }
+}
+
+/**
+ * The note as it is now: from memory, else from disk. Null when neither has it.
+ * @param {string} roomId
+ * @returns {Promise<string | null>}
+ */
+exports.readRoomText = async (roomId) => {
+  const live = docs.get(roomId)?.getText('codemirror').toString()
+  // A room that was just opened may still be loading, so empty is checked on disk too.
+  if (live || !persistence?.provider) return live ?? null
+  const saved = await persistence.provider.getYDoc(roomId)
+  const text = saved.getText('codemirror').toString()
+  const known = saved.store.clients.size > 0
+  saved.destroy()
+  return known ? text : (live ?? null)
+}
+
+/**
+ * Forgets the note in memory and on disk, for good.
+ * @param {string} roomId
+ */
+exports.eraseRoomText = async (roomId) => {
+  exports.closeRoomSockets(roomId, () => true)
+  cancelIdleGc(roomId)
+  const doc = docs.get(roomId)
+  docs.delete(roomId)
+  // Destroying first also stops late edits from being written after the clear.
+  doc?.destroy()
+  if (!persistence?.provider) return
+  // The disk works in order. Waiting for a read lets a room that was just loading
+  // write first, so the clear is the last thing that happens to it.
+  await persistence.provider.getYDoc(roomId)
+  await persistence.provider.clearDocument(roomId)
+}
+
 const pingTimeout = 30000
 
 /**
@@ -340,7 +395,13 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
     conn.close()
     return
   }
-  if (meta?.passwordHash) {
+  const pass = searchParams.get('pass')
+  const member = meta?.teamId && pass ? teamPassAccess(resolvedDocName, meta, pass) : null
+  if (meta?.teamId && pass && !member) {
+    conn.close(4001, 'team pass no longer valid')
+    return
+  }
+  if (!member && meta?.passwordHash) {
     const auth = searchParams.get('auth')
     if (!verifyAuthToken(resolvedDocName, auth)) {
       console.warn('[vimtex] Rejected WS join — missing/invalid auth for room', resolvedDocName)
@@ -352,8 +413,13 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
   const viewToken = searchParams.get('view')
   const editParam = searchParams.get('edit')
 
-  if (viewToken) {
-    if (!verifyViewToken(resolvedDocName, viewToken)) {
+  const links = linkPolicyOf(meta)
+
+  if (member) {
+    conn.__vimtexReadOnly = member.role === 'view'
+    conn.__vimtexMemberId = member.memberId
+  } else if (viewToken) {
+    if (links === 'off' || !verifyViewToken(resolvedDocName, viewToken, undefined, meta?.linkEpoch)) {
       console.warn('[vimtex] Rejected WS join with invalid view token for room', resolvedDocName)
       conn.close()
       return
@@ -361,7 +427,7 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
     conn.__vimtexReadOnly = true
   } else if (hasEditAcl(meta)) {
     // Guest ACL: writes require the opaque edit secret; bare room id is not enough.
-    if (!verifyEditSecret(editParam, meta.editSecret)) {
+    if (links !== 'edit' || !verifyEditSecret(editParam, meta.editSecret)) {
       console.warn('[vimtex] Rejected WS join — missing/invalid edit capability for room', resolvedDocName)
       conn.close()
       return

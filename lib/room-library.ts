@@ -5,6 +5,7 @@
  */
 
 import { ROOM_ID_PATTERN } from "./collab-contract.ts";
+import { TEAM_ID_PATTERN } from "./team/contract.ts";
 
 export type RoomLibraryEntry = {
   /** When this browser last opened the room (ms). */
@@ -16,13 +17,15 @@ export type RoomLibraryEntry = {
   pinned?: boolean;
   /** Last known expiry (ms). null = the room does not expire. */
   expiresAt?: number | null;
+  /** The team this browser last opened the room through. */
+  team?: string;
 };
 
 export type RoomLibrary = Record<string, RoomLibraryEntry>;
 export type RoomKeys = { edit?: string; view?: string };
 export type RoomKeyMap = Record<string, RoomKeys>;
 
-export type RoomAccessKind = "edit" | "view" | "none";
+export type RoomAccessKind = "edit" | "view" | "team" | "none";
 export type RoomSort = "opened" | "title" | "expiry";
 
 export type RoomRow = {
@@ -36,6 +39,7 @@ export type RoomRow = {
   /** undefined = not known yet. */
   expiresAt: number | null | undefined;
   pinned: boolean;
+  team: string | null;
 };
 
 export const MAX_ROOM_NAME = 80;
@@ -95,6 +99,9 @@ export function normalizeLibrary(value: unknown): RoomLibrary {
     if (r.expiresAt === null || isTime(r.expiresAt)) {
       entry.expiresAt = r.expiresAt;
     }
+    if (typeof r.team === "string" && TEAM_ID_PATTERN.test(r.team)) {
+      entry.team = r.team;
+    }
     out[id] = entry;
   }
   return out;
@@ -124,9 +131,10 @@ export function buildRoomRows(input: {
       title: entry.title ?? null,
       name: entry.name ?? null,
       openedAt: openedAt || null,
-      access: keys?.edit ? "edit" : keys?.view ? "view" : "none",
+      access: entry.team ? "team" : keys?.edit ? "edit" : keys?.view ? "view" : "none",
       expiresAt: entry.expiresAt,
       pinned: entry.pinned === true,
+      team: entry.team ?? null,
     };
   });
 }
@@ -167,6 +175,7 @@ export function sortRoomRows(rows: RoomRow[], sort: RoomSort): RoomRow[] {
 export function accessLabel(access: RoomAccessKind): string {
   if (access === "edit") return "Can edit";
   if (access === "view") return "View only";
+  if (access === "team") return "Through a team";
   return "No key";
 }
 
@@ -458,6 +467,7 @@ export function mergeMoveFile(
     const expiresAt =
       mine.expiresAt !== undefined ? mine.expiresAt : room.expiresAt;
     if (expiresAt !== undefined) entry.expiresAt = expiresAt;
+    if (mine.team) entry.team = mine.team;
 
     const viewOnlyHere = Boolean(myKeys.view && !myKeys.edit);
     if (viewOnlyHere && room.edit) result.keptViewOnly.push(room.id);

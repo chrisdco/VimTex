@@ -16,6 +16,7 @@ import { NoteImportHost } from "@/components/NoteImportHost";
 import { RecallHost } from "@/components/RecallHost";
 import { StudioCommandPalette } from "@/components/studio/StudioCommandPalette";
 import {
+  CommentsPanel,
   NewSheetDialog,
   RoomHistoryPanel,
   RoomSettingsDialog,
@@ -28,8 +29,10 @@ import { StudioStatusBar } from "@/components/studio/StudioStatusBar";
 import { ShareRoom } from "@/components/ShareRoom";
 import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
 import { RoomAutosnapHost } from "@/components/RoomAutosnapHost";
+import { TeamLibraryHost } from "@/components/team/TeamLibraryHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
 import { RoomAccessDenied } from "@/components/RoomAccessDenied";
+import { TeamRoomRefused } from "@/components/team/TeamRoomRefused";
 import { RoomUnavailableScreen } from "@/components/RoomUnavailableScreen";
 import { VtToaster } from "@/components/VtToaster";
 import { NamePicker } from "@/components/NamePicker";
@@ -37,6 +40,9 @@ import { OnboardingDialog } from "@/components/OnboardingDialog";
 import type { StudioAiRunner } from "@/components/studio/studio-room-chat-types";
 import { StudioOutlinePanel } from "@/components/studio/StudioOutlinePanel";
 import { StudioAiDiffBridge } from "@/components/studio/StudioAiDiffBridge";
+import { CommentsHost } from "@/components/comments/CommentsHost";
+import { useHasComments } from "@/components/comments/use-has-comments";
+import { CommentsIcon } from "@/components/SidePanelRail";
 import { SelectionActionBar } from "@/components/editor/SelectionActionBar";
 import { StudioDiagnosticsBar } from "@/components/diagnostics/StudioDiagnosticsBar";
 import { formatShortcut } from "@/components/ShortcutHint";
@@ -79,7 +85,7 @@ import { loadViewMode, saveViewMode } from "@/lib/storage";
 import { loadRelativeLineNumbers, saveRelativeLineNumbers } from "@/lib/editor-settings";
 import { useStudioSplitLayout } from "@/lib/use-studio-split-layout";
 import { usePaneLayout } from "@/lib/use-pane-layout";
-import { openPreferences } from "@/lib/ui-events";
+import { openPreferences, runCommentAction } from "@/lib/ui-events";
 import { STARTER_NOTE } from "@/lib/starter-content";
 import {
   buildTemplateDefaults,
@@ -162,9 +168,9 @@ export function StudioShell({
   >(null);
   const [needsName, setNeedsName] = useState(false);
   const [editingName, setEditingName] = useState(false);
-  const [rightPanelView, setRightPanelView] = useState<"chat" | "history" | null>(
-    null,
-  );
+  const [rightPanelView, setRightPanelView] = useState<
+    "chat" | "history" | "comments" | null
+  >(null);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   /** First visit in Vim mode: the name step also carries the welcome tips. */
@@ -182,6 +188,8 @@ export function StudioShell({
   const [relativeLineNumbers, setRelativeLineNumbers] = useState(true);
   const [viewToken, setViewToken] = useState<string | null>(null);
   const [editSecret, setEditSecret] = useState<string | null>(null);
+  /** The team this room is opened through, if any. */
+  const [teamId, setTeamId] = useState<string | null>(null);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [hasSelectionRange, setHasSelectionRange] = useState(false);
   const [hasEquationScope, setHasEquationScope] = useState(false);
@@ -200,15 +208,16 @@ export function StudioShell({
     const room = existing ?? createRoomId();
     const createdHere = !existing;
     const caps = createdHere
-      ? { editSecret: null, viewToken: null }
+      ? { editSecret: null, viewToken: null, teamId: null }
       : hydrateRoomCapabilities(room);
     // A room we failed to make must not get an address: reloading would open it.
     if (existing) setRoomId(room);
     setViewToken(caps.viewToken);
+    setTeamId(caps.teamId);
     // An edit link means the room exists. If its note is empty, someone
     // cleared it, so a joiner must not type the starter note into it.
     // The exception is a room just created on /rooms, which brings its template.
-    if (caps.editSecret) setSeed(takeStartNote(room));
+    if (caps.editSecret || caps.teamId) setSeed(takeStartNote(room));
 
     const finish = (edit: string | null) => {
       if (cancelled) return;
@@ -260,6 +269,7 @@ export function StudioShell({
           ? { editSecret: caps.editSecret }
           : { clearEditSecret: true }),
         clearViewToken: true,
+        teamId: caps.teamId,
       });
       finish(caps.editSecret);
     }
@@ -332,6 +342,7 @@ export function StudioShell({
       const createdHere = !roomIdOverride;
       setRoomId(room);
       setViewToken(null);
+      setTeamId(null);
       setNote("");
       // Reopening a recent room must not seed starter content into an empty
       // (or GC'd) server doc — only brand-new rooms get a template/starter.
@@ -357,9 +368,11 @@ export function StudioShell({
             : access.viewToken
               ? { viewToken: access.viewToken, clearEditSecret: true }
               : { clearEditSecret: true, clearViewToken: true }),
+          teamId: access.teamId,
         });
         setEditSecret(access.editSecret);
         setViewToken(access.viewToken);
+        setTeamId(access.teamId);
       }
       requestAnimationFrame(() => editorRef.current?.focus());
     },
@@ -421,6 +434,7 @@ export function StudioShell({
 
   const chatOpen = rightPanelView === "chat";
   const historyOpen = rightPanelView === "history";
+  const commentsOpen = rightPanelView === "comments";
   const rightPanelOpen = rightPanelView !== null;
 
   const closeRightPanel = useCallback(() => {
@@ -433,6 +447,14 @@ export function StudioShell({
 
   const openHistoryPanel = useCallback(() => {
     setRightPanelView("history");
+  }, []);
+
+  const openCommentsPanel = useCallback(() => {
+    setRightPanelView("comments");
+  }, []);
+
+  const toggleComments = useCallback(() => {
+    setRightPanelView((view) => (view === "comments" ? null : "comments"));
   }, []);
 
   const toggleChat = useCallback(() => {
@@ -460,12 +482,14 @@ export function StudioShell({
   const gate = useRoomGate(roomId, nameReady, {
     editSecret,
     viewToken,
+    teamId,
   });
   useRoomLibraryTracker(roomId, note, gate.meta);
   const ready =
     nameReady &&
     gate.checked &&
     !gate.unavailable &&
+    !gate.refused &&
     !gate.expired &&
     !gate.needsPassword &&
     !gate.needsShareLink &&
@@ -480,6 +504,7 @@ export function StudioShell({
     viewToken,
     editSecret: viewToken ? null : editSecret,
     authToken: gate.authToken,
+    pass: gate.pass,
     emptyRoomSeed: seed,
     onTextChange: setNote,
     onCollabStatus: setCollabStatus,
@@ -487,7 +512,8 @@ export function StudioShell({
   });
 
   const selfClientId = workspace?.getClientId() ?? null;
-  const readOnly = Boolean(viewToken);
+  const readOnly = Boolean(viewToken) || gate.pass?.access === "view";
+  const showComments = useHasComments(workspace) || commentsOpen;
   const { prefs: chromePrefs } = useAiChromePrefs();
   const readingWidth = useReadingWidth();
 
@@ -527,6 +553,17 @@ export function StudioShell({
     return <RoomExpiredScreen roomId={roomId} expiresAt={gate.meta?.expiresAt} />;
   }
 
+  if (gate.refused && roomId) {
+    return (
+      <TeamRoomRefused
+        roomId={roomId}
+        teamId={gate.refused.teamId}
+        reason={gate.refused.reason}
+        onRetry={() => void gate.refreshMeta()}
+      />
+    );
+  }
+
   if (gate.noSuchRoom && roomId) {
     return <RoomAccessDenied roomId={roomId} noSuchRoom />;
   }
@@ -539,6 +576,7 @@ export function StudioShell({
     <WorkspaceProvider value={workspace}>
     <AiReviewProvider>
     <NoteImportHost />
+    <TeamLibraryHost teamId={teamId} note={note} />
     <RoomAutosnapHost
       roomId={roomId}
       readOnly={readOnly}
@@ -549,6 +587,7 @@ export function StudioShell({
       }}
     />
     <StudioAiDiffBridge editorRef={editorRef} />
+    <CommentsHost panelOpen={commentsOpen} onOpenPanel={openCommentsPanel} />
     <div
       className="app-shell ui-studio flex h-dvh flex-col text-ink"
       data-vt-theme={colorTheme}
@@ -571,7 +610,11 @@ export function StudioShell({
               readOnly ? (
                 <span
                   className="vt-pill vt-pill--ghost text-xs text-mute"
-                  title="You opened a view-only link"
+                  title={
+                    teamId
+                      ? "Your team lets you read this room"
+                      : "You opened a view-only link"
+                  }
                 >
                   View only
                 </span>
@@ -579,6 +622,8 @@ export function StudioShell({
             ) : (
               <ShareRoom
                 roomId={roomId}
+                teamId={teamId}
+                note={note}
                 variant="studio"
                 readOnly={readOnly}
                 onEditSecret={setEditSecret}
@@ -623,6 +668,23 @@ export function StudioShell({
               }
             >
               <HistoryIcon />
+            </button>
+          ) : null}
+          {!isEnhanced && showComments ? (
+            <button
+              type="button"
+              aria-pressed={commentsOpen}
+              aria-label={commentsOpen ? "Close comments" : "Open comments"}
+              title={commentsOpen ? "Close comments" : "Comments"}
+              disabled={!ready}
+              onClick={toggleComments}
+              className={
+                commentsOpen
+                  ? "vt-pill vt-pill--solid vt-pill--icon"
+                  : "vt-pill vt-pill--ghost vt-pill--icon"
+              }
+            >
+              <CommentsIcon size={15} />
             </button>
           ) : null}
           {!isEnhanced ? (
@@ -768,6 +830,7 @@ export function StudioShell({
                   }
                   showCoach={aiFeatureEnabled("studio", "derivationCoach")}
                   anchor={selectionAnchor}
+                  onComment={() => runCommentAction({ type: "add" })}
                   onAction={(action: SelectionAiAction) => {
                     const ctx = editorRef.current?.getEditorContext();
                     if (
@@ -850,7 +913,13 @@ export function StudioShell({
             keepMounted
             width={paneLayout.right}
             mobileHeight={paneLayout.mobileBottomHeight}
-            ariaLabel={historyOpen ? "Version history" : "Room chat"}
+            ariaLabel={
+              historyOpen
+                ? "Version history"
+                : commentsOpen
+                  ? "Comments"
+                  : "Room chat"
+            }
             surfaceClassName="vt-chat-panel"
             onResize={(delta) => resizePane("right", delta)}
             onResizeMobile={(delta) => resizeMobileBottom(delta)}
@@ -872,6 +941,13 @@ export function StudioShell({
                       viewToken,
                       authToken: gate.authToken,
                     }}
+                  />
+                ) : rightPanelView === "comments" ? (
+                  <CommentsPanel
+                    userName={user.name}
+                    peers={peers}
+                    selfClientId={selfClientId}
+                    onClose={closeRightPanel}
                   />
                 ) : (
                   <StudioRoomChat
@@ -897,13 +973,17 @@ export function StudioShell({
           <EnhancedStudioDock
             ready={ready}
             roomId={roomId}
+            teamId={teamId}
+            note={note}
             readOnly={readOnly}
             outlineOpen={outlineOpen}
             historyOpen={historyOpen}
             chatOpen={chatOpen}
+            commentsOpen={showComments ? commentsOpen : null}
             onToggleOutline={() => setOutlineOpen((v) => !v)}
             onToggleHistory={toggleHistory}
             onToggleChat={toggleChat}
+            onToggleComments={toggleComments}
             onEditSecret={setEditSecret}
             onSavedSettings={gate.applyMeta}
           />

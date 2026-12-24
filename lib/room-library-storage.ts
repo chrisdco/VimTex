@@ -60,6 +60,11 @@ export function updateRoomEntry(
   saveRoomLibrary(library);
 }
 
+/** The team this browser opens the room through, if any. */
+export function teamOfRoom(id: string): string | null {
+  return loadRoomLibrary()[id]?.team ?? null;
+}
+
 export function loadRoomsState(): {
   library: RoomLibrary;
   recent: RecentRoom[];
@@ -74,7 +79,7 @@ export function loadRoomsState(): {
 
 /** Local values that belong to one room and nothing else. */
 function perRoomKeys(id: string): string[] {
-  return [`vimtex:note:${id}`, `vimtex:aiRoom:${id}`];
+  return [`vimtex:note:${id}`, `vimtex:aiRoom:${id}`, `vimtex:commentAs:${id}`];
 }
 
 export type ForgottenRooms = {

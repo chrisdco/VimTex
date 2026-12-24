@@ -354,7 +354,7 @@ export function RoomHistoryPanel({
   const handleFork = async (snap: RoomSnapshotMeta) => {
     const ok = await notify.confirm({
       id: "vt-history-fork",
-      message: `Fork “${snap.label}” into a new room? You’ll leave this room and open the fork with edit access.`,
+      message: `Fork “${snap.label}” into a new room? You’ll leave this room and open the fork with edit access. Comments and chat stay here.`,
       confirmLabel: "Fork",
       cancelLabel: "Cancel",
     });
@@ -536,8 +536,18 @@ export function RoomHistoryPanel({
                                 {quietMeta(snap, now)}
                               </span>
                               {snap.createdBy?.name ? (
-                                <span className="vt-history-timeline__author">
+                                <span
+                                  className="vt-history-timeline__author"
+                                  title={
+                                    snap.createdBy.memberId
+                                      ? "Signed in to the team"
+                                      : "A name someone typed. Not checked."
+                                  }
+                                >
                                   {snap.createdBy.name}
+                                  {snap.createdBy.memberId
+                                    ? null
+                                    : " (typed name)"}
                                 </span>
                               ) : null}
                             </span>
