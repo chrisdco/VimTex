@@ -30,6 +30,7 @@
   text-align: center;
 }
 .vt-sketch-edit,
+.vt-sketch-put-back,
 .vt-sketch-tools button {
   min-height: 32px;
   padding: 0 12px;
@@ -132,6 +133,9 @@
   color: var(--mute);
   font-size: 13px;
 }
+.vt-sketch-put-back {
+  margin-top: 8px;
+}
 .vt-sketch-problem {
   position: fixed;
   bottom: 24px;
@@ -146,6 +150,7 @@
   font-size: 13px;
 }
 .vt-sketch-edit:focus-visible,
+.vt-sketch-put-back:focus-visible,
 .vt-sketch-add:focus-visible,
 .vt-sketch-tools button:focus-visible {
   outline: 2px solid var(--focus);
@@ -156,6 +161,7 @@
     height: 36px;
   }
   .vt-sketch-edit,
+  .vt-sketch-put-back,
   .vt-sketch-tools button {
     min-height: var(--touch-min);
   }

@@ -36,6 +36,7 @@ export default function SketchEditor({
   const drawing = useRef<{ pointer: number; points: number[] } | null>(null);
   const [canUndo, setCanUndo] = useState(false);
   const [problem, setProblem] = useState("");
+  const [deleted, setDeleted] = useState(false);
 
   useEffect(() => {
     if (!store) return;
@@ -54,6 +55,13 @@ export default function SketchEditor({
       manager.destroy();
     };
   }, [store, id, onClose]);
+
+  useEffect(() => {
+    if (!store) return;
+    const check = () => setDeleted(!store.inNote(id));
+    check();
+    return store.onNoteChange(check);
+  }, [store, id]);
 
   useEffect(() => {
     const el = dialog.current;
@@ -182,8 +190,19 @@ export default function SketchEditor({
         ) : null}
       </svg>
       <p className="vt-sketch-note" role="status">
-        {problem || (strokes.length ? "" : "Draw with a finger, pen or mouse.")}
+        {deleted
+          ? "This sketch was deleted from the note, so your drawing will not show there."
+          : problem || (strokes.length ? "" : "Draw with a finger, pen or mouse.")}
       </p>
+      {deleted ? (
+        <button
+          type="button"
+          className="vt-sketch-put-back"
+          onClick={() => store?.putBack(id)}
+        >
+          Put it back at the end of the note
+        </button>
+      ) : null}
     </dialog>
   );
 }
