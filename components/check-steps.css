@@ -93,3 +93,7 @@
     height: 28px;
   }
 }
+/* The same quiet button, but it opens something: no on/off dot. */
+.vt-recall-open::before {
+  content: none;
+}

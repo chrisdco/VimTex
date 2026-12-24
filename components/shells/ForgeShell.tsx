@@ -26,6 +26,7 @@ import {
 } from "@/components/lazy-dialogs";
 import { SketchHost } from "@/components/sketch/SketchHost";
 import { NoteImportHost } from "@/components/NoteImportHost";
+import { RecallHost } from "@/components/RecallHost";
 import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
 import { RoomAutosnapHost } from "@/components/RoomAutosnapHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
@@ -837,6 +838,7 @@ export function ForgeShell({
         onClose={closeOnboarding}
         editorMode={editorMode}
       />
+      <RecallHost />
       <VimCheatsheetDialog
         open={cheatsheetOpen}
         onClose={() => setCheatsheetOpen(false)}

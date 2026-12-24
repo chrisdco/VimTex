@@ -12,6 +12,7 @@ import { LatexPreview } from "@/components/LatexPreview";
 import { StudioMenu } from "@/components/studio/StudioMenu";
 import { SketchHost } from "@/components/sketch/SketchHost";
 import { NoteImportHost } from "@/components/NoteImportHost";
+import { RecallHost } from "@/components/RecallHost";
 import { StudioCommandPalette } from "@/components/studio/StudioCommandPalette";
 import {
   NewSheetDialog,
@@ -937,6 +938,7 @@ export function StudioShell({
         onClose={closeOnboarding}
         editorMode={editorMode}
       />
+      <RecallHost />
       <VimCheatsheetDialog
         open={cheatsheetOpen}
         onClose={() => setCheatsheetOpen(false)}

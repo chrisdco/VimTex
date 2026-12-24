@@ -26,6 +26,9 @@ function lazyDialog<P extends { open: boolean }>(
 export const VimCheatsheetDialog = lazyDialog(() =>
   import("@/components/VimCheatsheetDialog").then((m) => m.VimCheatsheetDialog),
 );
+export const RecallDialog = lazyDialog(() =>
+  import("@/components/RecallDialog").then((m) => m.RecallDialog),
+);
 export const TemplateVariablesDialog = lazyDialog(() =>
   import("@/components/TemplateVariablesDialog").then(
     (m) => m.TemplateVariablesDialog,

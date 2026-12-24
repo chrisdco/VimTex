@@ -110,3 +110,12 @@ history windows were raised; providers may still enforce their own rate limits.
 - Server-side key storage / accounts (wait for M5 and retention proof).
 - Native (non-OpenRouter) providers — enabled by the AI SDK later, config-only.
 - Per-user quotas / metering on the server key.
+
+## Own keys (Dec 2026)
+
+People can add a key for OpenRouter, OpenCode, Gemini or Groq in the model
+picker. It stays in their browser and goes with each request; the server sends
+it only to the fixed address of that service (`lib/ai-backend.ts`). Gemini and
+Groq model ids carry the service's name (`groq:openai/gpt-oss-20b`), so a key
+can't end up at another service. **Test** asks one tiny question with that key
+(`/api/chat/test`) and sends nothing from the note.

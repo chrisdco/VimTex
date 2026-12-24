@@ -1,6 +1,7 @@
 const OPEN_PREFERENCES_EVENT = "vimtex:open-preferences";
 const OPEN_NOTE_IMPORT_EVENT = "vimtex:open-note-import";
 const OPEN_SHARE_EVENT = "vimtex:open-share";
+const OPEN_RECALL_EVENT = "vimtex:open-recall";
 const LIVE_ACTION_EVENT = "vimtex:live-action";
 
 export function openShare(): void {
@@ -36,6 +37,20 @@ export function subscribeOpenNoteImport(handler: () => void): () => void {
   const listener = () => handler();
   window.addEventListener(OPEN_NOTE_IMPORT_EVENT, listener);
   return () => window.removeEventListener(OPEN_NOTE_IMPORT_EVENT, listener);
+}
+
+/** "Test yourself" on the note as it is now. */
+export function openRecall(note: string): void {
+  window.dispatchEvent(new CustomEvent(OPEN_RECALL_EVENT, { detail: note }));
+}
+
+export function subscribeOpenRecall(
+  handler: (note: string) => void,
+): () => void {
+  const listener = (event: Event) =>
+    handler((event as CustomEvent<string>).detail);
+  window.addEventListener(OPEN_RECALL_EVENT, listener);
+  return () => window.removeEventListener(OPEN_RECALL_EVENT, listener);
 }
 
 /** Palette entries for follow and point; handled by components/live. */

@@ -1,6 +1,6 @@
 import { exportAsMd, exportAsPdf, exportAsTex } from "./export";
 import { copyVimtexSourceToClipboard } from "./copy-note";
-import { openNoteImport, openRoomsPage, runLiveAction } from "./ui-events";
+import { openNoteImport, openRecall, openRoomsPage, runLiveAction } from "./ui-events";
 import { openSketch } from "./sketch-store.ts";
 import { toggleCheckSteps } from "./check-steps/prefs.ts";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
@@ -263,6 +263,15 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
     group: "Note",
     icon: "file-plus",
     run: () => openSketch(null),
+  });
+  list.push({
+    id: "test-yourself",
+    label: "Test yourself",
+    keywords: "test yourself recall practice quiz questions flashcards revise study",
+    hint: "Note",
+    group: "Note",
+    icon: "help-circle",
+    run: () => openRecall(note),
   });
   list.push({
     id: "toggle-check-steps",

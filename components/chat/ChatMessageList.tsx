@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { groupChatMessages } from "@/lib/chat-message-blocks";
+import { ChatAnswer } from "@/components/chat/ChatAnswer";
 import { formatChatMessageBody } from "@/lib/chat-message-body";
 import type { SelectionContextPreview } from "@/lib/ai-chat-context";
 import type { AiEditOutcome, PendingAiEdit } from "@/lib/ai-review-store";
@@ -170,7 +171,11 @@ export function ChatMessageList({
                             </span>
                           </div>
                         ) : null}
-                        {formatChatMessageBody(message.text)}
+                        {block.isAi ? (
+                          <ChatAnswer text={message.text} />
+                        ) : (
+                          formatChatMessageBody(message.text)
+                        )}
                       </div>
                       {messageContexts[message.id] ? (
                         <ChatContextAttachment
@@ -278,7 +283,7 @@ export function ChatMessageList({
             </div>
             {streamingText?.trim() ? (
               <div className="vt-chat-msg__bubble whitespace-pre-wrap">
-                {formatChatMessageBody(streamingText)}
+                <ChatAnswer text={streamingText} live />
               </div>
             ) : (
               <span className="vt-chat-typing__dots" aria-hidden>
