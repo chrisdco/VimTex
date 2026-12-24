@@ -1,6 +1,8 @@
 import { deriveDocumentTitle } from "./document-title.ts";
 import { vimtexToMarkdownDollars } from "./math-delimiters.ts";
 import { parseNote, renderNoteToHtml } from "./render-note.ts";
+import { sketchesToMarkdown, sketchesToTex } from "./sketch.ts";
+import { readSketch } from "./sketch-store.ts";
 
 export const PRINT_ROOT_ID = "vt-print-root";
 
@@ -106,7 +108,7 @@ export function noteToOverleafBody(note: string): string {
 
 /** Minimal article wrapper so Overleaf / pdfLaTeX can compile a fragment. */
 export function wrapAsOverleafDocument(note: string): string {
-  const raw = note.replace(/\s+$/, "\n");
+  const raw = sketchesToTex(note).replace(/\s+$/, "\n");
   if (HAS_DOCUMENT_ENV.test(raw)) {
     return raw.endsWith("\n") ? raw : `${raw}\n`;
   }
@@ -124,7 +126,7 @@ export function wrapAsOverleafDocument(note: string): string {
 
 /** Obsidian / GitHub / Jupyter: `$` / `$$` instead of `\\(` / `\\[`. */
 export function toMarkdownMathFile(note: string): string {
-  const converted = vimtexToMarkdownDollars(note);
+  const converted = sketchesToMarkdown(vimtexToMarkdownDollars(note), readSketch);
   return converted.endsWith("\n") ? converted : `${converted}\n`;
 }
 

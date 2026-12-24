@@ -110,6 +110,11 @@ the source and render literally.
   `<h1>`–`<h4>`. An edit replaces only the blocks that changed.
 - Math segments → KaTeX; `display` math is a block, inline math is inline.
 - `%` comments are stripped (not shown).
+- `[sketch:ID]` alone on a line (ID: 4–16 of `a-z0-9`) → the pen sketch with that
+  ID (`lib/sketch.ts`). The strokes are not in the text: they sit in the shared
+  document's `sketches` map, so copying the text to another room gives an "Empty
+  sketch". Limits: 20 sketches a note, 200 strokes and 6,000 points a sketch.
+  Version history restores the text; a sketch always shows its latest strokes.
 - Invalid math renders the raw source with an inline error style — the user can
   always see and fix the TeX.
 - The caret never loses its mapping: math under the cursor shows raw source for
@@ -131,6 +136,7 @@ rewrites delimiters for other apps. **Copy VimTex source** is the lossless path.
 | **Export as LaTeX** | Overleaf-ready `.tex`: `\documentclass{article}` + `fontenc` + `amsmath,amssymb` + `\begin{document}…\end{document}`. Skips the wrapper if `\begin{document}` is already present. Delimiters are `\( \)` / `\[ \]`; `$x$` becomes `\(x\)` and a price `\$5`. Bare math is wrapped. `#` headings become `\section*` / `\subsection*`. |
 | **Export as Markdown** | `.md` with `$` / `$$` instead of `\( \)` / `\[ \]` (Obsidian, GitHub, Jupyter). Bare math is **not** wrapped. A price becomes `\$5`, so it cannot pair with an equation's dollar. |
 | **Export as PDF** | Browser print of the **rendered** note (Save as PDF). Light paper; KaTeX as in preview. Not a LaTeX compiler. |
+| **Sketches in exports** | Markdown embeds an SVG picture; LaTeX leaves a `%` comment line; PDF shows the drawing. |
 | **Copy equation TeX / SVG / PNG** | Preview hover bar sits on the equation: TeX source, SVG, or PNG (black on white, KaTeX fonts embedded). |
 | **Import `.tex` / `.md`** | UTF-8, strip BOM, CRLF → LF. Full LaTeX files import **only the document body**. `$` / `$$` math is converted to `\( \)` / `\[ \]` (toast: `converted $ math`): in `.md` by the rules of §3.1, in `.tex` every unescaped pair. Escaped `\$` is left alone. |
 

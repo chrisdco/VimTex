@@ -1,3 +1,5 @@
+import { sketchBlockHtml, sketchIdOf } from "./sketch.ts";
+import { canEditSketches, readSketch } from "./sketch-store.ts";
 import katex from "katex";
 import {
   budgetedMacros,
@@ -921,6 +923,15 @@ function renderParts(
     for (const line of lines) {
       if (!line.html) {
         flushPara();
+        continue;
+      }
+      const sketch = sketchIdOf(line.html);
+      if (sketch) {
+        flushPara();
+        // Its strokes change without the text, so the markup is the key.
+        const canEdit = source !== undefined && canEditSketches();
+        const html = sketchBlockHtml(sketch, readSketch(sketch), canEdit);
+        blocks.push({ html, from: line.from, to: line.to, key: html });
         continue;
       }
       const heading = headingHtml(line.html);

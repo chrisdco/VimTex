@@ -10,6 +10,7 @@ import { SidePanel } from "@/components/SidePanel";
 import { ViewToggle } from "@/components/ViewToggle";
 import { LatexPreview } from "@/components/LatexPreview";
 import { StudioMenu } from "@/components/studio/StudioMenu";
+import { SketchHost } from "@/components/sketch/SketchHost";
 import { NoteImportHost } from "@/components/NoteImportHost";
 import { StudioCommandPalette } from "@/components/studio/StudioCommandPalette";
 import {
@@ -536,6 +537,7 @@ export function StudioShell({
     <WorkspaceProvider value={workspace}>
     <AiReviewProvider>
     <NoteImportHost />
+    <SketchHost />
     <RoomAutosnapHost
       roomId={roomId}
       readOnly={readOnly}

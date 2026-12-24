@@ -1,6 +1,7 @@
 import { exportAsMd, exportAsPdf, exportAsTex } from "./export";
 import { copyVimtexSourceToClipboard } from "./copy-note";
 import { openNoteImport, openRoomsPage, runLiveAction } from "./ui-events";
+import { openSketch } from "./sketch-store.ts";
 import { toggleCheckSteps } from "./check-steps/prefs.ts";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
 import type { EditorMode } from "./editor-mode";
@@ -254,6 +255,15 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
       run: () => onTogglePreview(),
     });
   }
+  list.push({
+    id: "add-sketch",
+    label: "Add a sketch",
+    keywords: "draw drawing diagram pen picture graph sketch",
+    hint: "Note",
+    group: "Note",
+    icon: "file-plus",
+    run: () => openSketch(null),
+  });
   list.push({
     id: "toggle-check-steps",
     label: "Check steps: turn on or off",

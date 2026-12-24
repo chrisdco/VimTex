@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { CheckSteps, CheckStepsButton } from "@/components/CheckSteps";
+import { AddSketchButton } from "@/components/sketch/SketchHost";
 import { SidePanelHeader } from "@/components/SidePanelHeader";
 import { attachEquationCopyBar } from "@/lib/equation-copy-bar";
 import { findEditor, textOf } from "@/lib/live-panes";
@@ -14,6 +15,7 @@ import {
   type NotePart,
   type NoteSegment,
 } from "@/lib/render-note";
+import { openSketch, subscribeSketches } from "@/lib/sketch-store";
 import {
   isWriting,
   subscribeWriting,
@@ -165,6 +167,7 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
 
   // An equation settles, or is left unfinished: now say what is wrong with it.
   useEffect(() => subscribeWriting(schedule), [schedule]);
+  useEffect(() => subscribeSketches(schedule), [schedule]);
 
   useEffect(
     () => () => {
@@ -195,11 +198,20 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <SidePanelHeader title="Preview" actions={<CheckStepsButton />} />
+      <SidePanelHeader title="Preview" actions={
+          <>
+            <AddSketchButton />
+            <CheckStepsButton />
+          </>
+        } />
       <CheckSteps note={note} preview={scrollRef} />
       {/* Contents are patched by the effect above, not by React. */}
       <div
         ref={scrollRef}
+        onClick={(event) => {
+          const edit = (event.target as HTMLElement).closest<HTMLElement>("[data-sketch]");
+          if (edit) openSketch(edit.dataset.sketch!);
+        }}
         className="latex-preview min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5"
       />
     </div>

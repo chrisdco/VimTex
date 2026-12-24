@@ -1,3 +1,4 @@
+import { SketchStore, setSketchStore } from "@/lib/sketch-store";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { getCollabWsBase } from "@/lib/collab";
@@ -40,6 +41,7 @@ const TIMER_MAX_MS = 2_147_000_000;
 export class EmbedViewer {
   private readonly doc = new Y.Doc();
   private readonly text = this.doc.getText(YJS_TEXT_KEY);
+  private readonly sketches = new SketchStore(this.doc, this.text, true);
   private provider: WebsocketProvider | null = null;
   private state: EmbedSnapshot = { phase: "loading", text: null };
   private failures = 0;
@@ -55,6 +57,7 @@ export class EmbedViewer {
     private readonly onChange: (state: EmbedSnapshot) => void,
   ) {
     this.text.observe(this.onText);
+    setSketchStore(this.sketches);
     document.addEventListener("visibilitychange", this.onVisibility);
     void this.open();
   }
@@ -66,6 +69,7 @@ export class EmbedViewer {
     }
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.provider?.destroy();
+    this.sketches.destroy();
     this.doc.destroy();
   }
 
