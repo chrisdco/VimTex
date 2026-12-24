@@ -43,8 +43,8 @@ const {
     also?: (doc: Y.Doc) => void,
   ) => string;
 };
-const { getYDoc } = require("../../../../../../scripts/y-ws/utils.js") as {
-  getYDoc: (roomId: string) => Y.Doc;
+const { loadYDoc } = require("../../../../../../scripts/y-ws/utils.js") as {
+  loadYDoc: (roomId: string) => Promise<Y.Doc>;
 };
 const {
   parseSnapshotCredentials,
@@ -162,12 +162,13 @@ export async function POST(req: Request, context: RouteContext) {
     // empty body ok
   }
 
+  const live = await loadYDoc(roomId);
   if (checkpointCurrent && typeof currentText === "string") {
     const preDoc = new Y.Doc();
     try {
       if (currentText.length > 0) {
         preDoc.getText("codemirror").insert(0, currentText);
-        carrySketches(getYDoc(roomId), preDoc, currentText);
+        carrySketches(live, preDoc, currentText);
       }
       const update = Y.encodeStateAsUpdate(preDoc);
       createSnapshot(roomId, update, "Pre-restore checkpoint", {

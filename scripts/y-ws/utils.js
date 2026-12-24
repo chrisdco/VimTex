@@ -125,6 +125,8 @@ class WSSharedDoc extends Y.Doc {
   constructor (name) {
     super({ gc: gcEnabled })
     this.name = name
+    /** @type {Promise<void> | null} Null once the saved text is in. */
+    this.whenLoaded = null
     /**
      * Maps from conn to set of controlled user ids. Delete all user ids from awareness when this conn is closed
      * @type {Map<Object, Set<number>>}
@@ -186,7 +188,8 @@ const cancelIdleGc = docname => {
 
 const destroyDoc = doc => {
   if (persistence !== null) {
-    persistence.writeState(doc.name, doc).then(() => {
+    // Waiting for a load that is still going on lets what was just typed be saved.
+    Promise.all([doc.whenLoaded, persistence.writeState(doc.name, doc)]).catch(() => {}).then(() => {
       doc.destroy()
     })
   } else {
@@ -215,13 +218,31 @@ const getYDoc = (docname, gc = true) => map.setIfUndefined(docs, docname, () => 
   const doc = new WSSharedDoc(docname)
   doc.gc = gc
   if (persistence !== null) {
-    persistence.bindState(docname, doc)
+    doc.whenLoaded = Promise.resolve(persistence.bindState(docname, doc)).then(() => {
+      doc.whenLoaded = null
+    })
+    doc.whenLoaded.catch(err => {
+      console.error('[vimtex] Could not load a saved room', err)
+      docs.delete(docname)
+    })
   }
   docs.set(docname, doc)
   return doc
 })
 
 exports.getYDoc = getYDoc
+
+/**
+ * The live note once its saved text is in it. Changing it earlier would put
+ * the change next to the saved text instead of in place of it.
+ * @param {string} docname
+ * @return {Promise<WSSharedDoc>}
+ */
+exports.loadYDoc = async docname => {
+  const doc = getYDoc(docname)
+  if (doc.whenLoaded) await doc.whenLoaded
+  return doc
+}
 
 /**
  * @param {any} conn
@@ -447,7 +468,15 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
   cancelIdleGc(resolvedDocName)
   doc.conns.set(conn, new Set())
   // listen and reply to events
-  conn.on('message', /** @param {ArrayBuffer} message */ message => messageListener(conn, doc, new Uint8Array(message)))
+  // An empty answer before the saved text is in would make the browser fill in a starter note.
+  /** @param {() => void} run */
+  const onceLoaded = run => {
+    if (doc.whenLoaded) doc.whenLoaded.then(run, () => conn.close())
+    else run()
+  }
+  conn.on('message', /** @param {ArrayBuffer} message */ message => {
+    onceLoaded(() => messageListener(conn, doc, new Uint8Array(message)))
+  })
 
   // Check if connection is still alive
   let pongReceived = true
@@ -475,9 +504,8 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
   conn.on('pong', () => {
     pongReceived = true
   })
-  // put the following in a variables in a block so the interval handlers don't keep in in
-  // scope
-  {
+  onceLoaded(() => {
+    if (!doc.conns.has(conn)) return
     // send sync step 1
     const encoder = encoding.createEncoder()
     encoding.writeVarUint(encoder, messageSync)
@@ -490,5 +518,5 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
       encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(doc.awareness, Array.from(awarenessStates.keys())))
       send(doc, conn, encoding.toUint8Array(encoder))
     }
-  }
+  })
 }
