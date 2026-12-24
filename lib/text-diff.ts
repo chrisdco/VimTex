@@ -15,21 +15,114 @@ export type DiffLine = {
 };
 
 /**
- * Compute a simple LCS-backed line diff. Caps work for very large buffers
- * by falling back to a coarse before/after block when either side exceeds
- * `maxLines`.
+ * Line diff. Longer stretches than `maxLines` are first split at lines that
+ * occur once on both sides, so two small edits far apart in a long note stay
+ * two small edits.
  */
 export function diffLines(
   before: string,
   after: string,
-  maxLines = 2_000,
+  maxLines = 400,
 ): DiffLine[] {
-  const a = before.split("\n");
-  const b = after.split("\n");
-  if (a.length > maxLines || b.length > maxLines) {
-    return coarseDiff(a, b);
+  const out: DiffLine[] = [];
+  diffRange(before.split("\n"), after.split("\n"), 0, 0, maxLines, out);
+  return out;
+}
+
+function diffRange(
+  a: string[],
+  b: string[],
+  aOffset: number,
+  bOffset: number,
+  maxLines: number,
+  out: DiffLine[],
+): void {
+  const same = (i: number, j: number) =>
+    out.push({
+      kind: "same",
+      text: a[i]!,
+      beforeLine: aOffset + i + 1,
+      afterLine: bOffset + j + 1,
+    });
+  const shorter = Math.min(a.length, b.length);
+  let start = 0;
+  while (start < shorter && a[start] === b[start]) start += 1;
+  let end = 0;
+  while (
+    end < shorter - start &&
+    a[a.length - 1 - end] === b[b.length - 1 - end]
+  ) {
+    end += 1;
   }
-  return lcsDiff(a, b);
+  for (let i = 0; i < start; i += 1) same(i, i);
+
+  const midA = a.slice(start, a.length - end);
+  const midB = b.slice(start, b.length - end);
+  const anchors =
+    midA.length > maxLines || midB.length > maxLines
+      ? sharedUniqueLines(midA, midB)
+      : [];
+  if (anchors.length > 0) {
+    let i = 0;
+    let j = 0;
+    for (const [nextA, nextB] of [...anchors, [midA.length, midB.length]]) {
+      diffRange(
+        midA.slice(i, nextA),
+        midB.slice(j, nextB),
+        aOffset + start + i,
+        bOffset + start + j,
+        maxLines,
+        out,
+      );
+      if (nextA! < midA.length) same(start + nextA!, start + nextB!);
+      i = nextA! + 1;
+      j = nextB! + 1;
+    }
+  } else {
+    const rows =
+      midA.length > maxLines || midB.length > maxLines
+        ? coarseDiff(midA, midB)
+        : lcsDiff(midA, midB);
+    for (const row of rows) {
+      if (row.beforeLine != null) row.beforeLine += aOffset + start;
+      if (row.afterLine != null) row.afterLine += bOffset + start;
+      out.push(row);
+    }
+  }
+  for (let k = end; k > 0; k -= 1) same(a.length - k, b.length - k);
+}
+
+/** Lines found once in `a` and once in `b`, as the longest run in order. */
+function sharedUniqueLines(a: string[], b: string[]): [number, number][] {
+  const once = (lines: string[]) => {
+    const at = new Map<string, number>();
+    lines.forEach((line, i) => at.set(line, at.has(line) ? -1 : i));
+    return at;
+  };
+  const inB = once(b);
+  const pairs: [number, number][] = [];
+  for (const [line, i] of once(a)) {
+    const j = inB.get(line);
+    if (i >= 0 && j !== undefined && j >= 0) pairs.push([i, j]);
+  }
+  pairs.sort((x, y) => x[0] - y[0]);
+  // Longest increasing subsequence on the `b` side.
+  const tails: number[] = [];
+  const previous: number[] = [];
+  pairs.forEach(([, j], k) => {
+    let low = 0;
+    let high = tails.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (pairs[tails[mid]!]![1] < j) low = mid + 1;
+      else high = mid;
+    }
+    previous[k] = low > 0 ? tails[low - 1]! : -1;
+    tails[low] = k;
+  });
+  const run: [number, number][] = [];
+  for (let k = tails.at(-1) ?? -1; k >= 0; k = previous[k]!) run.push(pairs[k]!);
+  return run.reverse();
 }
 
 /**

@@ -154,7 +154,8 @@ async function waitFor(read, expected, label) {
 }
 
 async function run() {
-  startWorker(CONFIGURED_PORT, "configured", `${SECRETS}ALLOWED_ORIGINS=${APP_ORIGIN}\nTEAM_WEBHOOKS_ALLOW_LOCAL=1\n`);
+  // With the slash the address bar adds: people paste it like that.
+  startWorker(CONFIGURED_PORT, "configured", `${SECRETS}ALLOWED_ORIGINS=${APP_ORIGIN}/\nTEAM_WEBHOOKS_ALLOW_LOCAL=1\n`);
   startWorker(UNCONFIGURED_PORT, "unconfigured", SECRETS);
 
   const configured = await health(CONFIGURED_PORT);

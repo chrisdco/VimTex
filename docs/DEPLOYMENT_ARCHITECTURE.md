@@ -25,27 +25,23 @@ Vercel  ──rewrite /api/rooms/:path*─────────────�
 
 **Non-goals for this beta:** R2, KV, D1, Queues, Redis, Hocuspocus, PartyKit, OpenNext, `y-crossws` / `y-durableobjects`. Snapshots live in DO SQLite (no billing-gated R2).
 
-**Wiring:** server-only `ROOM_SERVICE_ORIGIN` `beforeFiles` rewrite of `/api/rooms/:path*`. Browser REST stays same-origin. `NEXT_PUBLIC_COLLAB_WS_URL` is the only direct cross-origin connection.
+**Wiring:** server-only `ROOM_SERVICE_ORIGIN` `beforeFiles` rewrite of `/api/rooms/:path*`. Browser REST stays same-origin. The WebSocket is the only direct cross-origin connection; its address is worked out from `ROOM_SERVICE_ORIGIN` at build time (`lib/launch-config.ts`), and `NEXT_PUBLIC_COLLAB_WS_URL` only overrides it. A Vercel production build stops if `ROOM_SERVICE_ORIGIN` is missing or not public.
 
 **Free-plan budget:** `/` and room links (`/?room=…`, rewritten to the static `/shared` page) are prerendered, so a visit is a CDN hit, not a function call. On the Worker, presence is kept apart from the note: cursor traffic that wakes a hibernated room doesn't read the note from SQLite, and no server timer keeps an idle room awake. Turnstile loads on the first shared-key AI request only.
 
-**Public-beta lifetime:** new Cloudflare rooms expire in **30 days** (renewable up to 30 days). `ttl=never` is rejected on CF and hidden in the UI when `NEXT_PUBLIC_HIDE_TTL_NEVER=1`. Local Node still allows “never”.
+**When the Worker is away** (down, over its limit, refusing the site): edits are kept in the browser as Yjs state (`lib/unsent-edits.ts`) and merged back on the next connection. Retries slow to one per 20 s, so forgotten tabs don't use up the daily requests.
 
-**Secrets:** `ROOM_SECRET` required on the Worker (fail closed). `ALLOWED_ORIGINS` required on the Worker as a secret listing the exact UI origin(s); until it is set every browser WebSocket gets 403, and `/healthz` reports `originsConfigured: false`. `TURNSTILE_SECRET_KEY` only on Cloudflare; `AI_ADMISSION_SECRET` on Vercel + Worker; `NEXT_PUBLIC_TURNSTILE_SITE_KEY` on Vercel. On Vercel, shared-key AI is refused until admission is configured; BYOK keeps working.
+**Public-beta lifetime:** new Cloudflare rooms expire in **30 days** (renewable up to 30 days). `ttl=never` is rejected on CF and hidden in the UI because the room says so (`ttlNeverAllowed`); `NEXT_PUBLIC_HIDE_TTL_NEVER=1` only hides it before the room has answered. Local Node still allows “never”.
+
+**Secrets:** `ROOM_SECRET` required on the Worker (fail closed). `ALLOWED_ORIGINS` required on the Worker as a secret listing the UI origin(s), no wildcards; a pasted path or trailing slash is ignored. Until it is set every browser WebSocket gets 403, and `/healthz` reports `originsConfigured: false`. A wrong value still reports `true`; `launch:check` catches that. `TURNSTILE_SECRET_KEY` only on Cloudflare; `AI_ADMISSION_SECRET` on Vercel + Worker; `NEXT_PUBLIC_TURNSTILE_SITE_KEY` on Vercel. On Vercel, shared-key AI is refused until admission is configured; BYOK keeps working.
 
 **Local:** `npm run dev` / `npm start` = Node full stack. `npm run dev:cf` = Wrangler `:8787` + `next dev :3000` with rewrite + WS URL (copy `workers/collab/.dev.vars.example` to `.dev.vars` first). `npm run smoke:cf` runs the Worker under its production config and exercises real rooms. Staging and production use **separate Durable Object namespaces**.
 
-**Launch steps, in order** (from any machine with this repo; nothing depends on the laptop it was built on):
+**Launch steps:** [`LAUNCH.md`](../LAUNCH.md), checked with `npm run launch:check -- <site> <worker>`.
 
-1. `npm ci`, then `npx wrangler login`.
-2. `npm run deploy:collab:production`. Wrangler prints the Worker URL, `https://vimtex-collab.<account>.workers.dev`.
-3. Set the Worker secrets, each with `npx wrangler secret put <NAME> -c workers/collab/wrangler.jsonc --env production`:
-   - `ROOM_SECRET`: a long random string. Keep a copy; changing it invalidates existing view links.
-   - `ALLOWED_ORIGINS`: the exact site address, e.g. `https://your-app.vercel.app` (comma-separated for more).
-   - `AI_ADMISSION_SECRET` and `TURNSTILE_SECRET_KEY`: only for shared-key AI.
-4. On Vercel set `ROOM_SERVICE_ORIGIN` (the Worker URL), `NEXT_PUBLIC_COLLAB_WS_URL` (the same with `wss://`) and `NEXT_PUBLIC_HIDE_TTL_NEVER=1`. For shared-key AI also set `OPENROUTER_API_KEY`, `AI_ADMISSION_SECRET` (same value as the Worker), `AI_ADMISSION_ORIGIN` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. Redeploy: `NEXT_PUBLIC_*` values are fixed at build time.
-5. Open `<Worker URL>/healthz` and check `originsConfigured: true`. Then open one room in two browsers and check that text and names appear in both.
-6. Optional: add the GitHub Actions secrets `CF_API_TOKEN` and `CF_ACCOUNT_ID` so Worker changes on `main` deploy themselves. Without them that workflow skips.
+### Shared AI key
+
+Optional; people can always bring their own key. On Vercel set `OPENROUTER_API_KEY`, `AI_ADMISSION_SECRET`, `AI_ADMISSION_ORIGIN` (the Worker address) and `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, then redeploy. On the Worker set `AI_ADMISSION_SECRET` (same value) and `TURNSTILE_SECRET_KEY` with `wrangler secret put`. `launch:check` does not test this.
 
 **Cutover:** new rooms on Cloudflare only. Old Node room links are not migrated. Export any local document you need to keep.
 
@@ -180,7 +176,9 @@ Runs on Workers or Node; no Yjs coupling.
 
 | Variable | Purpose |
 |----------|---------|
-| `NEXT_PUBLIC_COLLAB_WS_URL` | WS base when UI and collab are on different hosts |
+| `ROOM_SERVICE_ORIGIN` | Room server address; also gives the WebSocket address. Read at build time |
+| `NEXT_PUBLIC_COLLAB_WS_URL` | Overrides the WebSocket address. Not needed on Vercel |
+| `NEXT_PUBLIC_APP_URL` | Site address in link previews. Not needed on Vercel |
 | `OPENROUTER_API_KEY`, etc. | Server-side AI (never in browser) |
 
 **Version the contract:** If a backend change requires breaking REST or WS behavior, update tier 2 client helpers and this doc in the **same PR**.
@@ -233,7 +231,7 @@ RFC option B — planned for multi-instance / M5, not required for hobby.
 
 - UI: Vercel (or CF Pages).
 - Collab + **room APIs** must live where metadata and Yjs state live (same tier 3 deployment).
-- Set `NEXT_PUBLIC_COLLAB_WS_URL` to collab host.
+- Set `ROOM_SERVICE_ORIGIN` to the collab host.
 - Relative `/api/rooms/*` only works if those routes are proxied to the same backend or duplicated — **prefer one backend origin** for room API + WS early on.
 
 ---

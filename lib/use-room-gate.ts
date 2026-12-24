@@ -3,15 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fetchRoomMeta,
+  RoomServiceDownError,
   loadRoomAuthToken,
   unlockRoom,
   type RoomMetaPublic,
 } from "@/lib/room-meta";
 import { updateRoomEntry } from "@/lib/room-library-storage";
 import { listRoomSnapshots, SnapshotRequestError } from "@/lib/room-snapshots";
+import { ROOM_REQUEST_TIMEOUT_MS } from "@/lib/room-request";
 import { teamFetch } from "@/lib/team/client";
 import type { RoomPass } from "@/lib/team/contract";
 import { passProblem, setRoomPass, TeamRoomPass } from "@/lib/team/room-pass";
+import { clearUnsent } from "@/lib/unsent-edits";
 
 /** Why a team room did not open. "link": it was opened by link, not by a member. */
 export type TeamRefusal = "signed-out" | "no-access" | "link";
@@ -32,8 +35,14 @@ export type RoomGateState = {
    * Do not open the WS in this state (avoids reconnect loops).
    */
   needsShareLink: boolean;
+  /**
+   * Nobody has made this room. The Worker refuses connections to it, so an
+   * editor here would never connect.
+   */
+  noSuchRoom: boolean;
   /** Meta fetch failed — do not treat as a blank new room. */
   unavailable: boolean;
+  /** Null when the room service itself is not answering. */
   unavailableError: string | null;
   expired: boolean;
   unlockError: string | null;
@@ -73,7 +82,12 @@ export function useRoomGate(
   const roundRef = useRef(0);
   const [pass, setPass] = useState<TeamRoomPass | null>(null);
   const [refused, setRefused] = useState<RoomGateState["refused"]>(null);
-  const [checked, setChecked] = useState(false);
+  // Which room was checked, and through which team, not just whether one was:
+  // with a plain flag the editor connected for a moment to a room whose check
+  // had not started.
+  const [checkedDoor, setCheckedDoor] = useState<string | null>(null);
+  const door = `${teamId ?? ""}/${roomId}`;
+  const checked = !enabled || !roomId || checkedDoor === door;
   const [meta, setMeta] = useState<RoomMetaPublic | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [unlockError, setUnlockError] = useState<string | null>(null);
@@ -90,24 +104,36 @@ export function useRoomGate(
     if (!roomId || !enabled) {
       setMeta(null);
       setAuthToken(null);
-      setChecked(!enabled || !roomId);
+      setCheckedDoor(null);
       return;
     }
-    setChecked(false);
-    setUnavailable(false);
-    setUnavailableError(null);
+    setCheckedDoor(null);
+    const refuse = (team: string, reason: TeamRefusal) => {
+      if (late()) return;
+      // Access is gone, so what this browser kept of the note goes too. Someone
+      // who is only signed out gets their text back after signing in.
+      if (reason !== "signed-out") clearUnsent(roomId);
+      setMeta(null);
+      setAuthToken(null);
+      setUnavailable(false);
+      setUnavailableError(null);
+      setRefused({ teamId: team, reason });
+    };
     try {
       if (teamId) {
         const mine = new TeamRoomPass(teamId, roomId, () =>
-          teamFetch<RoomPass>(teamId, `/rooms/${roomId}/pass`, { method: "POST" }),
+          teamFetch<RoomPass>(teamId, `/rooms/${roomId}/pass`, {
+            method: "POST",
+            signal: AbortSignal.timeout(ROOM_REQUEST_TIMEOUT_MS),
+          }),
         );
         setRoomPass(roomId, mine);
         try {
           await mine.get();
         } catch (err) {
           const problem = passProblem(err);
-          if (problem === "unreachable") throw err;
-          if (!late()) setRefused({ teamId, reason: problem });
+          if (problem === "unreachable") throw new RoomServiceDownError("No pass");
+          refuse(teamId, problem);
           return;
         }
         if (late()) return;
@@ -123,11 +149,14 @@ export function useRoomGate(
       const unlocked = !next.requiresPassword || loadRoomAuthToken(roomId);
       if (next.teamId && !teamId && !next.expired && unlocked) {
         if (!byLink || (await linkStopped(roomId, linksRef.current))) {
-          if (!late()) setRefused({ teamId: next.teamId, reason: "link" });
+          refuse(next.teamId, "link");
           return;
         }
         if (late()) return;
       }
+      // Only now: a retry that fails again must not flash an empty editor.
+      setUnavailable(false);
+      setUnavailableError(null);
       setMeta(next);
       if (next.expired) {
         setAuthToken(null);
@@ -143,12 +172,14 @@ export function useRoomGate(
       setAuthToken(null);
       setUnavailable(true);
       setUnavailableError(
-        err instanceof Error ? err.message : "Room service unavailable",
+        err instanceof RoomServiceDownError || !(err instanceof Error)
+          ? null
+          : err.message,
       );
     } finally {
-      if (!late()) setChecked(true);
+      if (!late()) setCheckedDoor(door);
     }
-  }, [roomId, enabled, teamId]);
+  }, [roomId, enabled, teamId, door]);
 
   useEffect(() => {
     void refreshMeta();
@@ -157,10 +188,13 @@ export function useRoomGate(
   const unlock = useCallback(
     async (password: string) => {
       if (!roomId) return;
+      const round = roundRef.current;
       setUnlocking(true);
       setUnlockError(null);
       try {
         const token = await unlockRoom(roomId, password);
+        // The person may have gone to another room meanwhile.
+        if (round !== roundRef.current) return;
         setAuthToken(token);
         setMeta((prev) =>
           prev
@@ -174,6 +208,7 @@ export function useRoomGate(
               },
         );
       } catch (err) {
+        if (round !== roundRef.current) return;
         setUnlockError(err instanceof Error ? err.message : "Unlock failed");
       } finally {
         setUnlocking(false);
@@ -207,6 +242,17 @@ export function useRoomGate(
       !expired,
   );
 
+  // Only the Worker refuses unclaimed rooms; the Node server opens them.
+  const noSuchRoom = Boolean(
+    checked &&
+      meta &&
+      !teamId &&
+      !meta.teamId &&
+      process.env.NEXT_PUBLIC_COLLAB_WS_URL &&
+      !meta.hasEditAcl &&
+      !meta.expired,
+  );
+
   return {
     pass,
     refused,
@@ -215,6 +261,7 @@ export function useRoomGate(
     authToken,
     needsPassword,
     needsShareLink,
+    noSuchRoom,
     expired,
     unavailable,
     unavailableError,

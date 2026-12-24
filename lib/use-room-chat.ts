@@ -9,7 +9,8 @@ import {
   type RefObject,
 } from "react";
 import { earliestEditMarkerIndex } from "@/lib/ai-chat";
-import { resolveAiTurn } from "@/lib/ai-turn";
+import { askAboutNote } from "@/lib/ai-ask";
+import { applyResolvedEdit, type LiveAiEdit } from "@/lib/ai-live-edit";
 import {
   packAiChatContext,
   selectionContextPreview,
@@ -409,14 +410,25 @@ export function useRoomChat({
     setBusy(false);
   }, [setBusy]);
 
+  /** One composer follow-up while Vimothy is busy (Enter queues; replaces prior). */
+  const queuedSendRef = useRef<{ input: string } | null>(null);
+  const [queuedLabel, setQueuedLabel] = useState<string | null>(null);
+
+  // The room or the right to edit it changed: that answer has nowhere to go.
+  const askedInRef = useRef(workspace);
+  useEffect(() => {
+    if (askedInRef.current === workspace) return;
+    askedInRef.current = workspace;
+    queuedSendRef.current = null;
+    setQueuedLabel(null);
+    cancelAi();
+  }, [workspace, cancelAi]);
+
   const instructionOverridesRef = useRef<Record<string, string>>({});
   const editSourceOverridesRef = useRef<Record<string, AiEditSource>>({});
   /** Force Edit for one-shot mutating runners (doc pills / selection) while Ask is selected. */
   const chatModeOverridesRef = useRef<Record<string, AiChatMode>>({});
   const [replyTarget, setReplyTarget] = useState<RoomChatMessage | null>(null);
-  /** One composer follow-up while Vimothy is busy (Enter queues; replaces prior). */
-  const queuedSendRef = useRef<{ input: string } | null>(null);
-  const [queuedLabel, setQueuedLabel] = useState<string | null>(null);
 
   const clearQueuedSend = useCallback(() => {
     queuedSendRef.current = null;
@@ -452,7 +464,7 @@ export function useRoomChat({
       }
 
       if (
-        review.pending &&
+        review.store.getPending() &&
         aiFeatureEnabled(shell, "diffAcceptReject") &&
         review.prefs.applyMode === "confirm"
       ) {
@@ -466,6 +478,7 @@ export function useRoomChat({
       setErrorForId(null);
       setStreamingText(null);
       const beforeSnapshot = ws.getText();
+      let unusedEdit: LiveAiEdit | null = null;
       const snap = getEditorContext?.() ?? null;
       const noteText = snap?.text ?? beforeSnapshot;
       const includeSelection = aiFeatureEnabled(shell, "selectionActions");
@@ -536,25 +549,25 @@ export function useRoomChat({
                 ? { mode: "ask" as const }
                 : {}),
         };
-        const data = useStream
-          ? await streamAiChat(req, {
-              onToken: (acc) => {
-                const cut = earliestEditMarkerIndex(acc);
-                setStreamingText(
-                  cut === -1 ? acc : acc.slice(0, cut).trimEnd(),
-                );
-              },
-            })
-          : await postAiChat(req);
-
-        if (ac.signal.aborted) return;
-
-        const turn = resolveAiTurn({
-          raw: data.message ?? "",
-          before: beforeSnapshot,
+        const { reply: data, turn, live } = await askAboutNote({
+          note: ws,
+          signal: ac.signal,
           mode: coach ? "coach" : effectiveMode,
           truncated: packed.truncated,
+          send: () =>
+            useStream
+              ? streamAiChat(req, {
+                  onToken: (acc) => {
+                    if (ac.signal.aborted) return;
+                    const cut = earliestEditMarkerIndex(acc);
+                    setStreamingText(
+                      cut === -1 ? acc : acc.slice(0, cut).trimEnd(),
+                    );
+                  },
+                })
+              : postAiChat(req),
         });
+        unusedEdit = live;
         if (turn.error) {
           notify.error(`Could not apply AI edit: ${turn.error}`);
         }
@@ -583,22 +596,27 @@ export function useRoomChat({
         };
         ws.appendChatMessage(aiMsg);
 
-        if (proposedAfter == null || !aiMayMutateDocument(shell)) {
+        if (proposedAfter == null || !live || !aiMayMutateDocument(shell)) {
           // Forge / Q&A only (Forge still gets documentEdit blob for suggest UI).
         } else if (aiFeatureEnabled(shell, "diffAcceptReject")) {
           const source =
             editSourceOverridesRef.current[userMsg.id] ?? "chat";
-          review.proposeDocumentEdit({
-            messageId: aiMsg.id,
-            before: beforeSnapshot,
-            after: proposedAfter,
-            source,
-            createdAt: Date.now(),
-            kind: turn.kind,
-            hunks: turn.hunks,
-          });
+          unusedEdit = null;
+          review.proposeDocumentEdit(
+            ws,
+            {
+              messageId: aiMsg.id,
+              before: beforeSnapshot,
+              after: proposedAfter,
+              source,
+              createdAt: Date.now(),
+              kind: turn.kind,
+              hunks: turn.hunks,
+            },
+            live,
+          );
         } else {
-          ws.applyAiEdit(proposedAfter, beforeSnapshot);
+          applyResolvedEdit(ws, live.resolve());
         }
       } catch (err) {
         if (ac.signal.aborted || isAbortError(err)) {
@@ -616,7 +634,10 @@ export function useRoomChat({
         setErrorForId(userMsg.id);
         notify.error(detail);
       } finally {
-        if (abortRef.current === ac) abortRef.current = null;
+        unusedEdit?.dispose();
+        // Stopped, and a newer request is already running: leave its state be.
+        if (abortRef.current && abortRef.current !== ac) return;
+        abortRef.current = null;
         setStreamingText(null);
         setBusy(false);
         // Drain one queued send after the AI finishes.
@@ -866,13 +887,14 @@ export function useRoomChat({
 
   /** Re-run the user @vimothy turn that produced this AI reply (#60). */
   const regenerateAi = useCallback(
-    (aiMsg: RoomChatMessage) => {
+    (aiMsg: RoomChatMessage, mode?: AiChatMode) => {
       if (busy || aiMsg.role !== "ai") return;
       const idx = messages.findIndex((m) => m.id === aiMsg.id);
       if (idx < 0) return;
       for (let i = idx - 1; i >= 0; i -= 1) {
         const prev = messages[i];
         if (prev?.role === "user" && prev.mentionAi) {
+          if (mode) chatModeOverridesRef.current[prev.id] = mode;
           void invokeAi(prev);
           return;
         }
@@ -880,6 +902,15 @@ export function useRoomChat({
     },
     [busy, invokeAi, messages],
   );
+
+  /** Drop an edit that no longer fits and ask the same thing about the note now. */
+  const askAgainForPending = useCallback(() => {
+    const pending = review.store.getPending();
+    const aiMsg = messages.find((m) => m.id === pending?.messageId);
+    if (busy || !aiMsg) return;
+    review.rejectPending();
+    regenerateAi(aiMsg, "edit");
+  }, [busy, messages, regenerateAi, review]);
 
   const onInputChange = useCallback(
     (value: string, caret: number) => {
@@ -902,6 +933,9 @@ export function useRoomChat({
     rejectPendingEdit: () => {
       review.rejectPending();
     },
+    askAgainForPending,
+    skipPendingChange: (changeId: string, skip: boolean) =>
+      review.store.setSkipped(changeId, skip),
     cancelAi,
     streamingText,
     selectionPreview:
@@ -953,7 +987,7 @@ export function useRoomChat({
     clearQueuedSend,
     runAiInstruction,
     retryAi,
-    regenerateAi,
+    regenerateAi: (aiMsg: RoomChatMessage) => regenerateAi(aiMsg),
     defaultMentionTag: AI_MENTION_TAG,
   };
 }

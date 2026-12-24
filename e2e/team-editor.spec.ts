@@ -224,6 +224,86 @@ test("a member who loses one room is told, and other rooms still open", async ({
   await waitConnected(cy);
 });
 
+const kept = (page: Page) =>
+  page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("vimtex:unsent:")));
+
+test("unsent text goes when access goes, and waits when only signed out", async ({ browser }) => {
+  const ada = await person(browser, "Ada");
+  const bo = await person(browser, "Bo");
+  const team = await newTeam(ada);
+  await join(ada, team, bo, "Bo Lind");
+  const { room } = await teamRoom(ada, team);
+  await open(ada, room, team);
+  await waitConnected(ada);
+  await replaceDocWithMarker(ada, "shared line");
+  await open(bo, room, team);
+  await expect.poll(() => editorDocText(bo).catch(() => "")).toContain("shared line");
+  bo.on("dialog", (dialog) => void dialog.accept());
+
+  // Signed out while the room is open: the text waits for the next sign-in.
+  const cookies = await bo.context().cookies();
+  await bo.context().clearCookies();
+  // Not the mark that keeps prepareApp from clearing storage again.
+  await bo.context().addCookies(cookies.filter((c) => c.name === "vimtex_test_cleared"));
+  await api(ada, "PATCH", `/${team.id}/rooms/${room}`, { defaultAccess: "view" });
+  await expect(banner(bo)).toContainText("no longer signed in to this team");
+  await replaceDocWithMarker(bo, "waits for sign-in");
+  await expect.poll(() => kept(bo)).toHaveLength(1);
+  await api(ada, "PATCH", `/${team.id}/rooms/${room}`, { defaultAccess: "edit" });
+  await bo.reload();
+  await expect(bo.getByRole("heading", { name: "Sign in to your team" })).toBeVisible();
+  expect(await kept(bo)).toHaveLength(1);
+  expect(await editorDocText(ada)).not.toContain("waits for sign-in");
+  await bo.context().addCookies(cookies);
+  await bo.getByRole("button", { name: "Try again" }).click();
+  await waitConnected(bo);
+  await expect.poll(() => editorDocText(ada)).toContain("waits for sign-in");
+
+  // Access taken away while cut off, and noticed only on the next visit.
+  await bo.route("**/pass", (route) => route.abort());
+  await api(ada, "PATCH", `/${team.id}/rooms/${room}`, { defaultAccess: "view" });
+  await expect(banner(bo)).toContainText("kept in this browser");
+  await replaceDocWithMarker(bo, "must not stay");
+  await expect
+    .poll(() => bo.evaluate((id) => (localStorage.getItem(`vimtex:unsent:${id}`) ?? '"sent":true').includes('"sent":true'), room))
+    .toBe(false);
+  await api(ada, "PATCH", `/${team.id}/rooms/${room}`, { defaultAccess: "none" });
+  await bo.goto("/rooms");
+  expect(await kept(bo)).toHaveLength(1);
+  await bo.unroute("**/pass");
+  await open(bo, room, team);
+  await expect(bo.getByRole("heading", { name: "This room is not open to you" })).toBeVisible();
+  expect(await kept(bo)).toHaveLength(0);
+  await expect(bo.locator("body")).not.toContainText("must not stay");
+  await expect(bo.getByRole("textbox")).toHaveCount(0);
+  expect(await editorDocText(ada)).not.toContain("must not stay");
+});
+
+test("a link stopped between visits opens nothing and leaves no copy", async ({ browser }) => {
+  const ada = await person(browser, "Ada");
+  const guest = await person(browser, "Guest");
+  const team = await newTeam(ada);
+  const { room, edit } = await newRoom(ada);
+  await guest.goto(`/?room=${room}#edit=${edit}`);
+  await waitConnected(guest);
+  await replaceDocWithMarker(guest, "guest text");
+  // A copy left from a visit whose last edits did not arrive.
+  await expect.poll(() => kept(guest)).toHaveLength(0);
+  await guest.evaluate((id) => {
+    localStorage.setItem(`vimtex:unsent:${id}`, JSON.stringify({ savedAt: Date.now(), sent: false, update: "AAA=" }));
+  }, room);
+  await api(ada, "POST", `/${team.id}/rooms`, { roomId: room, edit, title: "Knots" });
+  await expect(banner(guest)).toContainText("The link you used no longer opens this room");
+  expect(await kept(guest)).toHaveLength(0);
+  await guest.evaluate((id) => {
+    localStorage.setItem(`vimtex:unsent:${id}`, JSON.stringify({ savedAt: Date.now(), sent: false, update: "AAA=" }));
+  }, room);
+  await guest.goto(`/?room=${room}#edit=${edit}`);
+  await guest.reload();
+  await expect(guest.getByRole("heading", { name: "This room belongs to a team" })).toBeVisible();
+  expect(await kept(guest)).toHaveLength(0);
+});
+
 test("team room on a phone", async ({ browser }, info) => {
   test.skip(info.project.name !== "mobile", "phone layout only");
   const page = await (await browser.newContext(info.project.use)).newPage();

@@ -4,8 +4,11 @@ import { getCollabWsBase } from "@/lib/collab";
 import { cleanAwarenessUser } from "@/lib/awareness-user";
 import { ROOM_HEADERS } from "@/lib/collab-contract";
 import { embedRetryDelay } from "@/lib/embed-retry";
-import { applyTextDiff, mergeTextEdit } from "@/lib/merge-text-edit";
+import { AI_EDIT_ORIGIN, NoteTracker } from "@/lib/ai-live-edit";
+import { applyTextDiff } from "@/lib/merge-text-edit";
+import { clearUnsent, loadUnsent, saveUnsent } from "@/lib/unsent-edits";
 import { whyReaderRefused } from "@/lib/readers-full";
+import { fetchRoomMeta } from "@/lib/room-meta";
 import { isRoomChatMessage, type RoomChatMessage } from "@/lib/room-chat";
 import { PASS_HEADER, PASS_PARAM } from "@/lib/team/contract";
 import { passProblem, type TeamRoomPass } from "@/lib/team/room-pass";
@@ -27,6 +30,21 @@ const PEERS_EMIT_DEBOUNCE_MS = 120;
  * meters, so a forgotten tab should not hold it all night.
  */
 export const HIDDEN_DISCONNECT_MS = 5 * 60 * 1000;
+
+/**
+ * Longest wait between tries. The library's own 2.5 s would have one forgotten
+ * tab use a third of a day's free requests while the server refuses it.
+ */
+const MAX_RETRY_MS = 20_000;
+/** Typing is copied to this browser at most this often while the room is away. */
+const UNSENT_SAVE_MS = 400;
+/**
+ * A dead connection can look alive for 30 s, so edits this recent may not have
+ * arrived when it is finally given up.
+ */
+const MAYBE_UNSENT_MS = 35_000;
+/** The room server writes to disk within 10 s of getting an edit. */
+const UNSENT_KEEP_MS = 15_000;
 
 export type WorkspaceControllerOptions = {
   roomId: string;
@@ -61,8 +79,13 @@ export type WorkspaceControllerOptions = {
 const CLOSE_TOO_LARGE = 1009;
 /** Close code for a room whose team, links or members changed. */
 const CLOSE_ACCESS_CHANGED = 4001;
-/** Longest wait between two tries to get a pass and join. */
-const MAX_PASS_RETRY_MS = 5000;
+/**
+ * The room says goodbye itself when access changes, so the connection was
+ * working: only edits typed as it did so may have been turned away.
+ */
+const MAYBE_REFUSED_MS = 2_000;
+/** A refused edit link is looked into at most this often. */
+const LINK_CHECK_MS = 60_000;
 
 /**
  * Why this tab stopped joining. "read-only": the member may still read, but
@@ -133,7 +156,11 @@ export class WorkspaceController {
   private joins = 0;
   private failedJoins = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
-  private readonly viewToken: string | null;
+  /** What the link gave, as the room API takes it. Empty when there is a pass. */
+  private readonly linkHeaders: Record<string, string>;
+  private linkCheckedAt = 0;
+  /** False once access ended: a removed person's browser keeps no copy. */
+  private mayKeepCopy = true;
   private fullTimer: ReturnType<typeof setTimeout> | null = null;
   private fullChecks = 0;
   private checkingFull = false;
@@ -159,6 +186,8 @@ export class WorkspaceController {
   private pausedWhileHidden = false;
   private readonly onVisibility = () => {
     if (document.visibilityState === "hidden") {
+      // Phones may drop a hidden tab without another word.
+      this.keepUnsent();
       if (this.hiddenTimer) return;
       this.hiddenTimer = setTimeout(() => {
         this.hiddenTimer = null;
@@ -179,16 +208,56 @@ export class WorkspaceController {
   };
   /** Local edits made while not in sync; only this tab has them. */
   private unsynced = false;
+  private lastLocalEditAt = 0;
+  private unsentTimer: ReturnType<typeof setTimeout> | null = null;
+  private clearUnsentTimer: ReturnType<typeof setTimeout> | null = null;
+  /** This browser refused the copy, so closing the tab would lose the text. */
+  unsentSaveFailed = false;
+  /** Text from an earlier visit was put back and has not been sent yet. */
+  restoredUnsent = false;
+  /** This browser holds a copy, so it has to be cleared once sent. */
+  private hasCopy = false;
   private readonly onDocUpdate = (
     _update: Uint8Array,
     _origin: unknown,
     _doc: Y.Doc,
     transaction: Y.Transaction,
   ) => {
-    if (transaction.local && !this.provider.synced) this.unsynced = true;
+    if (!transaction.local) return;
+    this.lastLocalEditAt = Date.now();
+    if (this.provider.synced) return;
+    this.unsynced = true;
+    this.unsentTimer ??= setTimeout(this.keepUnsent, UNSENT_SAVE_MS);
+  };
+  /** Copy edits the server doesn't have to this browser. */
+  private readonly keepUnsent = () => {
+    if (this.unsentTimer) clearTimeout(this.unsentTimer);
+    this.unsentTimer = null;
+    if (this.readOnly || !this.unsynced || !this.mayKeepCopy) return;
+    const failed = !saveUnsent(this.roomId, this.ydoc);
+    if (!failed) this.hasCopy = true;
+    if (failed === this.unsentSaveFailed) return;
+    this.unsentSaveFailed = failed;
+    this.notifyConnection();
   };
   private readonly onSync = (synced: boolean) => {
     if (!synced) return;
+    this.mayKeepCopy = true;
+    if (this.unsentTimer) clearTimeout(this.unsentTimer);
+    this.unsentTimer = null;
+    if (this.hasCopy) {
+      // Sent, but the server may not have written it down yet.
+      saveUnsent(this.roomId, this.ydoc, true);
+      if (this.clearUnsentTimer) clearTimeout(this.clearUnsentTimer);
+      this.clearUnsentTimer = setTimeout(() => {
+        this.clearUnsentTimer = null;
+        if (this.unsynced) return;
+        this.hasCopy = false;
+        clearUnsent(this.roomId);
+      }, UNSENT_KEEP_MS);
+    }
+    this.unsentSaveFailed = false;
+    this.restoredUnsent = false;
     this.unsynced = false;
     this.readersFull = false;
     this.fullChecks = 0;
@@ -202,21 +271,43 @@ export class WorkspaceController {
     if (event?.code === CLOSE_TOO_LARGE) {
       this.tooLargeToSync = true;
       this.unsynced = true;
+      this.keepUnsent();
       return;
     }
+    // Leaving the room on purpose sends what is left before it closes.
+    if (this.destroyed) return;
+    const accessChanged = event?.code === CLOSE_ACCESS_CHANGED;
+    if (accessChanged && !this.pass) {
+      this.refuse("link", { closing: true });
+      return;
+    }
+    const maybeUnsent = accessChanged ? MAYBE_REFUSED_MS : MAYBE_UNSENT_MS;
+    if (Date.now() - this.lastLocalEditAt < maybeUnsent) {
+      this.unsynced = true;
+      this.keepUnsent();
+    }
+    // Already off when this tab let go by itself.
+    if (!this.provider.shouldConnect) return;
+    if (event && this.collabStatus === "connecting") {
+      // y-websocket only reports losing a connection it had. A first try that
+      // fails must be shown too, or people write to a room that isn't there.
+      this.setStatus("disconnected");
+    }
     if (this.pass) {
-      // Already off when this tab let go by itself.
-      if (!this.provider.shouldConnect) return;
       // The next try needs a new pass, so it can't be left to the provider.
       this.provider.shouldConnect = false;
       this.joinLater();
-    } else if (event?.code === CLOSE_ACCESS_CHANGED) {
-      this.provider.shouldConnect = false;
-      this.provider.disconnectBc();
-      this.refused = "link";
-      return;
     }
-    if (this.readOnly && !this.provider.synced) void this.checkReadersFull();
+    if (!this.provider.synced) void this.checkRefused();
+  };
+  /** The network is back, so don't sit out the rest of a long wait. */
+  private readonly onOnline = () => {
+    if (this.provider.wsconnected) return;
+    // A team room waits for its next pass with the provider switched off.
+    const waiting = this.pass
+      ? !this.refused && !this.pausedWhileHidden && !this.readersFull && !this.tooLargeToSync
+      : this.provider.shouldConnect;
+    if (waiting) this.reconnect();
   };
   private readonly textObserve: () => void;
   private readonly onStatus: (event: { status: string }) => void;
@@ -236,10 +327,9 @@ export class WorkspaceController {
     } = options;
     this.roomId = roomId;
     this.collaborationEnabled = collaborationEnabled;
-    this.viewToken = viewToken?.trim() || null;
     this.pass = pass;
     this.onAccessChange = onAccessChange;
-    this.readOnly = pass ? pass.access === "view" : this.viewToken !== null;
+    this.readOnly = pass ? pass.access === "view" : Boolean(viewToken?.trim());
     this.localSeed = options.localSeed?.trim() ?? null;
     this.emptyRoomSeed = options.emptyRoomSeed?.trim() ?? null;
 
@@ -255,10 +345,25 @@ export class WorkspaceController {
     if (trimmedAuth) params.auth = trimmedAuth;
     const trimmedEdit = editSecret?.trim();
     if (trimmedEdit && !trimmedView) params.edit = trimmedEdit;
+    this.linkHeaders = {};
+    if (!pass) {
+      for (const key of ["view", "auth", "edit"] as const) {
+        if (params[key]) this.linkHeaders[ROOM_HEADERS[key]] = params[key];
+      }
+    }
     this.provider = new WebsocketProvider(wsBase, roomId, this.ydoc, {
       connect: collaborationEnabled && !pass,
       params: pass ? {} : params,
+      maxBackoffTime: MAX_RETRY_MS,
     });
+    if (collaborationEnabled && !this.readOnly) {
+      const kept = loadUnsent(roomId);
+      if (kept) {
+        Y.applyUpdate(this.ydoc, kept.update, "unsent");
+        this.hasCopy = true;
+        this.restoredUnsent = !kept.sent;
+      }
+    }
     setAwarenessUser(this.provider, user);
     // Registered before the editor mounts, so it runs before carets are drawn.
     this.provider.awareness.on(
@@ -271,7 +376,11 @@ export class WorkspaceController {
       },
     );
 
-    this.undoManager = new Y.UndoManager(this.ytext);
+    // Without the AI's origin, undo after Accept would skip the AI's edit and
+    // take back what the person typed before it.
+    this.undoManager = new Y.UndoManager(this.ytext, {
+      trackedOrigins: new Set([null, AI_EDIT_ORIGIN]),
+    });
 
     this.textObserve = () => {
       this.callbacks.onTextChange(this.ytext.toString());
@@ -323,6 +432,8 @@ export class WorkspaceController {
       if (typeof document !== "undefined") {
         document.addEventListener("visibilitychange", this.onVisibility);
         window.addEventListener("beforeunload", this.onBeforeUnload);
+        window.addEventListener("pagehide", this.keepUnsent);
+        window.addEventListener("online", this.onOnline);
       }
       // The page got a pass moments ago to find out what may be done here.
       if (pass) void this.join(pass, pass.get());
@@ -388,14 +499,30 @@ export class WorkspaceController {
 
   /**
    * A refused join looks like any lost connection, so ask why. If the reader
-   * places are taken, stop the few-second retries and come back slowly.
+   * places are taken, stop the few-second retries and come back slowly. If the
+   * link no longer works, stop.
    */
-  private async checkReadersFull(): Promise<void> {
+  private async checkRefused(): Promise<void> {
     if (this.checkingFull) return;
+    if (!this.readOnly) {
+      // A pass says by itself whether it still works; a bare room has no link.
+      if (this.pass || !this.linkHeaders[ROOM_HEADERS.edit]) return;
+      if (Date.now() - this.linkCheckedAt < LINK_CHECK_MS) return;
+      this.linkCheckedAt = Date.now();
+    }
     this.checkingFull = true;
     const reason = await this.whyRefused().catch(() => null);
+    const denied = reason === "denied" && !this.pass;
+    const meta = denied ? await fetchRoomMeta(this.roomId).catch(() => null) : null;
     this.checkingFull = false;
-    if (this.destroyed || this.provider.synced) return;
+    if (this.destroyed || this.refused || this.provider.synced) return;
+    if (denied) {
+      // Without a team nobody took access away: the room may just be gone, and
+      // this copy may be all that is left of the text.
+      if (meta) this.refuse("link", { keepCopy: !meta.teamId });
+      else this.linkCheckedAt = 0;
+      return;
+    }
     if (reason !== "full") {
       // A place may have come free; go back to the normal retries.
       if (this.readersFull && !this.provider.shouldConnect) this.connect();
@@ -416,7 +543,7 @@ export class WorkspaceController {
   private async whyRefused(): Promise<"denied" | "full" | null> {
     const headers: Record<string, string> = this.pass
       ? { [PASS_HEADER]: await this.pass.get() }
-      : { [ROOM_HEADERS.view]: this.viewToken ?? "" };
+      : this.linkHeaders;
     return whyReaderRefused(this.roomId, headers);
   }
 
@@ -442,7 +569,7 @@ export class WorkspaceController {
       if (join !== this.joins) return;
       if ((pass.access === "view") !== this.readOnly) {
         // Starting over as a reader would drop text that only this tab has.
-        if (this.unsynced) this.refuse("read-only");
+        if (this.unsynced || this.restoredUnsent) this.refuse("read-only");
         else this.onAccessChange();
         return;
       }
@@ -451,22 +578,52 @@ export class WorkspaceController {
     } catch (error) {
       if (join !== this.joins) return;
       const problem = passProblem(error);
-      if (problem === "unreachable") this.joinLater();
-      else this.refuse(problem);
+      if (problem !== "unreachable") {
+        this.refuse(problem);
+        return;
+      }
+      this.setStatus("disconnected");
+      this.joinLater();
     }
   }
 
   private joinLater(): void {
-    const wait = Math.min(100 * 2 ** this.failedJoins, MAX_PASS_RETRY_MS);
+    const wait = Math.min(100 * 2 ** this.failedJoins, MAX_RETRY_MS);
     this.failedJoins += 1;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => this.connect(), wait);
   }
 
-  private refuse(reason: JoinRefusal): void {
+  /**
+   * Stops joining. Someone whose access ended keeps no copy in this browser;
+   * someone who is only signed out does, and it is sent after they sign in.
+   * `closing`: called while the connection is being closed already.
+   */
+  private refuse(reason: JoinRefusal, { closing = false, keepCopy = false } = {}): void {
     this.refused = reason;
-    this.disconnect();
+    if (this.fullTimer) clearTimeout(this.fullTimer);
+    this.readersFull = false;
+    if ((reason === "no-access" || reason === "link") && !keepCopy) this.dropCopy();
+    else this.keepUnsent();
+    if (closing) {
+      this.provider.shouldConnect = false;
+      this.provider.disconnectBc();
+    } else {
+      this.disconnect();
+    }
     this.setStatus("disconnected");
+    this.notifyConnection();
+  }
+
+  private dropCopy(): void {
+    this.mayKeepCopy = false;
+    this.hasCopy = false;
+    this.restoredUnsent = false;
+    if (this.unsentTimer) clearTimeout(this.unsentTimer);
+    if (this.clearUnsentTimer) clearTimeout(this.clearUnsentTimer);
+    this.unsentTimer = null;
+    this.clearUnsentTimer = null;
+    clearUnsent(this.roomId);
   }
 
   private setStatus(status: CollabStatus): void {
@@ -474,12 +631,29 @@ export class WorkspaceController {
     this.callbacks.onCollabStatus(status);
   }
 
+  private readonly connectionListeners = new Set<() => void>();
+
+  /** Called when what the connection banner should say changes. */
+  subscribeConnection = (listener: () => void): (() => void) => {
+    this.connectionListeners.add(listener);
+    return () => this.connectionListeners.delete(listener);
+  };
+
+  private notifyConnection(): void {
+    for (const listener of this.connectionListeners) listener();
+  }
+
   /** Force the collab transport to re-establish (used by reconnect CTA). */
   reconnect(): void {
     this.tooLargeToSync = false;
     // Asked for by someone who was told their unsent changes will go.
-    if (this.refused === "read-only") this.unsynced = false;
+    if (this.refused === "read-only") {
+      this.unsynced = false;
+      this.dropCopy();
+    }
     this.refused = null;
+    this.linkCheckedAt = 0;
+    this.notifyConnection();
     if (this.fullTimer) clearTimeout(this.fullTimer);
     this.disconnect();
     this.connect();
@@ -530,17 +704,14 @@ export class WorkspaceController {
    * Make the buffer read `content` (syncs to all peers). Only the parts that
    * differ are touched, so peers keep their carets and unsynced typing.
    */
-  replaceAll(content: string, origin = "ai-edit"): void {
+  replaceAll(content: string, origin: string): void {
     if (this.readOnly) return;
     this.transact((ytext) => applyTextDiff(ytext, content), origin);
   }
 
-  /**
-   * Apply an AI edit that was made from `before`. Text typed since then, by
-   * anyone in the room, is kept.
-   */
-  applyAiEdit(after: string, before: string): void {
-    this.replaceAll(mergeTextEdit(before, after, this.getText()));
+  /** Follow the note from now on, for an AI edit made from this text. */
+  trackNote(): NoteTracker {
+    return new NoteTracker(this.ytext);
   }
 
   /** Apply a Version history checkpoint to the live note (syncs to peers). */
@@ -620,9 +791,11 @@ export class WorkspaceController {
   }
 
   destroy(): void {
+    this.keepUnsent();
     this.destroyed = true;
     this.joins += 1;
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (this.clearUnsentTimer) clearTimeout(this.clearUnsentTimer);
     if (this.fullTimer) clearTimeout(this.fullTimer);
     if (this.peersTimer) {
       clearTimeout(this.peersTimer);
@@ -643,6 +816,8 @@ export class WorkspaceController {
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", this.onVisibility);
       window.removeEventListener("beforeunload", this.onBeforeUnload);
+      window.removeEventListener("pagehide", this.keepUnsent);
+      window.removeEventListener("online", this.onOnline);
     }
     this.ytext.unobserve(this.textObserve);
     if (this.collabStatus !== "local") {

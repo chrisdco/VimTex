@@ -113,6 +113,8 @@ function BasicStudioRoomChat({
         editOutcomes={chat.editOutcomes}
         onAcceptEdit={chat.acceptPendingEdit}
         onRejectEdit={chat.rejectPendingEdit}
+        onAskAgain={chat.askAgainForPending}
+        onSkipChange={chat.skipPendingChange}
         readOnly={chat.readOnly}
         streamingText={chat.streamingText}
         messageContexts={chat.messageContexts}

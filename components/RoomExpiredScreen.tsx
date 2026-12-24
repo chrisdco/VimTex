@@ -1,12 +1,15 @@
 "use client";
 
+import { KeptText } from "@/components/KeptText";
+
 type RoomExpiredBannerProps = {
+  roomId?: string | null;
   expiresAt?: number | null;
 };
 
-export function RoomExpiredScreen({ expiresAt }: RoomExpiredBannerProps) {
+export function RoomExpiredScreen({ roomId, expiresAt }: RoomExpiredBannerProps) {
   return (
-    <div className="flex h-dvh flex-col items-center justify-center gap-2 px-4 text-center text-ink">
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-2 px-4 py-8 text-center text-ink">
       <p className="vt-brand">VimTex</p>
       <h1 className="text-lg font-semibold">This room has expired</h1>
       <p className="max-w-sm text-sm text-mute">
@@ -24,6 +27,7 @@ export function RoomExpiredScreen({ expiresAt }: RoomExpiredBannerProps) {
       >
         Start a new room
       </button>
+      <KeptText roomId={roomId} roomGone />
     </div>
   );
 }

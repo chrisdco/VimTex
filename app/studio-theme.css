@@ -1114,6 +1114,53 @@
   word-break: break-word;
 }
 
+.ui-studio .vt-ai-edit-notes {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ui-studio .vt-ai-edit-notes:empty {
+  display: none;
+}
+
+.ui-studio .vt-ai-diff .vt-ai-edit-notes {
+  padding: 6px 8px;
+}
+
+.ui-studio .vt-ai-edit-notes__item {
+  display: grid;
+  gap: 2px;
+  padding-left: 8px;
+  border-left: 2px solid var(--focus);
+}
+
+.ui-studio .vt-ai-edit-notes__label {
+  margin-right: 8px;
+  color: var(--mute);
+}
+
+.ui-studio .vt-ai-edit-notes__choose summary {
+  width: fit-content;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.ui-studio .vt-ai-edit-notes__choose label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.ui-studio .vt-ai-edit-notes code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .ui-studio .vt-focused-diff__actions {
   display: flex;
   flex-wrap: wrap;

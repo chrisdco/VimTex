@@ -8,6 +8,12 @@ import {
   type DiffLine,
   type FocusedDiffRow,
 } from "@/lib/text-diff";
+import {
+  acceptLabel,
+  AiEditNotes,
+  hasReadyChange,
+  needsNewAnswer,
+} from "@/components/chat/AiEditNotes";
 import type { AiDiffProposalProps } from "@/components/chat/AiDiffProposal";
 
 /**
@@ -20,12 +26,17 @@ export function EnhancedAiDiffProposal({
   after,
   onAccept,
   onReject,
+  changes,
+  changedBy,
+  onSkipChange,
+  onAskAgain,
   disabled = false,
   defaultExpanded = true,
 }: AiDiffProposalProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const lines = useMemo(() => diffLines(before, after), [before, after]);
   const { added, removed } = useMemo(() => summarizeDiff(lines), [lines]);
+  const canAccept = hasReadyChange(changes);
   const focused = useMemo(() => focusDiffLines(lines, 1), [lines]);
 
   return (
@@ -64,13 +75,19 @@ export function EnhancedAiDiffProposal({
         </span>
       </button>
 
-      {expanded ? (
+      {expanded && canAccept ? (
         <div className="vt-focused-diff__panel" aria-label="Diff preview">
           {focused.map((row, i) => (
             <FocusedRow key={i} row={row} />
           ))}
         </div>
       ) : null}
+
+      <AiEditNotes
+        changes={changes}
+        changedBy={changedBy}
+        onSkipChange={onSkipChange}
+      />
 
       <div className="vt-focused-diff__actions">
         <button
@@ -79,16 +96,27 @@ export function EnhancedAiDiffProposal({
           disabled={disabled}
           onClick={onReject}
         >
-          Reject
+          {canAccept ? "Reject" : "Dismiss"}
         </button>
-        <button
-          type="button"
-          className="vt-btn text-xs"
-          disabled={disabled}
-          onClick={onAccept}
-        >
-          Accept
-        </button>
+        {canAccept ? (
+          <button
+            type="button"
+            className="vt-btn text-xs"
+            disabled={disabled}
+            onClick={onAccept}
+          >
+            {acceptLabel(changes)}
+          </button>
+        ) : onAskAgain && needsNewAnswer(changes) ? (
+          <button
+            type="button"
+            className="vt-btn text-xs"
+            disabled={disabled}
+            onClick={onAskAgain}
+          >
+            Ask again
+          </button>
+        ) : null}
       </div>
     </div>
   );

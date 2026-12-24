@@ -34,6 +34,10 @@ a team works as it always has.
   remembered for a room only after it has let this browser in once.
 - Text the tab knows it has not sent is not thrown away by a role change. The
   tab keeps it until the person chooses to reload.
+- Text that could not be sent is copied to this browser. If access was taken
+  away or the link stopped, the copy is deleted. If the person is only signed
+  out, it stays and is sent after they sign in. It is never sent while they may
+  only read.
 - After a move the page loads again, so the browser can warn about unsent text.
 - A room can be added to its team only once. Otherwise an old edit link could
   be used to add it again and gain access.
@@ -42,9 +46,9 @@ a team works as it always has.
 
 - New links are shown once. To copy them later, make new ones, which stops the
   old ones.
-- If the network drops without the browser noticing, edits typed before it
-  notices (up to about 30 seconds) are not marked as unsent. If edit access
-  also ends in that time, they are lost.
+- Removing someone from the team also ends their session, so their browser
+  first sees "signed out", not "removed". A copy of unsent text stays there
+  until they sign in again and are refused.
 - A saved version names who saved it, not everyone who edited since the last.
 - Saving again without changing the text returns the version already there,
   with its first author.

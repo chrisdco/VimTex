@@ -167,6 +167,10 @@ export function ForgeShell({
   /** The team the open room is entered through, if any. */
   const [team, setTeam] = useState<{ roomId: string; id: string } | null>(null);
   const [capabilityReady, setCapabilityReady] = useState(false);
+  /** Set while a new room could not be made; tries again. */
+  const [retryNewRoom, setRetryNewRoom] = useState<
+    (() => Promise<void>) | null
+  >(null);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const editorRef = useRef<VimEditorHandle>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -252,6 +256,10 @@ export function ForgeShell({
   }, [updateDerivedTitle]);
 
   const roomId = activeRoomId;
+  const roomIdRef = useRef(roomId);
+  useEffect(() => {
+    roomIdRef.current = roomId;
+  }, [roomId]);
 
   const { recentRooms, clear: clearTrackedRecentRooms } =
     useRecentRoomsTracker(roomId);
@@ -327,17 +335,24 @@ export function ForgeShell({
     if (pendingMintRef.current.has(roomId)) {
       pendingMintRef.current.delete(roomId);
       setCapabilityReady(false);
-      void mintEditCapabilityForNewRoom(roomId)
-        .then(({ edit }) => {
+      const makeRoom = async () => {
+        try {
+          const { edit } = await mintEditCapabilityForNewRoom(roomId);
+          if (roomIdRef.current !== roomId) return;
+          setRetryNewRoom(null);
           setEditSecret(edit);
           setCapabilityReady(true);
-        })
-        .catch(() => {
-          setEditSecret(null);
-          setCapabilityReady(true);
-        });
+        } catch {
+          if (roomIdRef.current !== roomId) return;
+          // No room yet, so no address: reloading would open one that isn't there.
+          window.history.replaceState({}, "", "/");
+          setRetryNewRoom(() => makeRoom);
+        }
+      };
+      void makeRoom();
       return;
     }
+    setRetryNewRoom(null);
     const caps = hydrateRoomCapabilities(roomId);
     setEditSecret(caps.editSecret);
     setTeam(caps.teamId ? { roomId, id: caps.teamId } : null);
@@ -573,7 +588,8 @@ export function ForgeShell({
     !gate.refused &&
     !gate.expired &&
     !gate.needsPassword &&
-    !gate.needsShareLink;
+    !gate.needsShareLink &&
+    !gate.noSuchRoom;
 
   const workspace = useWorkspaceController({
     enabled: ready,
@@ -600,18 +616,20 @@ export function ForgeShell({
     [tabs],
   );
 
+  if (retryNewRoom) return <RoomUnavailableScreen onRetry={retryNewRoom} />;
+
   if (gate.unavailable) {
     return (
       <RoomUnavailableScreen
         roomId={roomId}
         message={gate.unavailableError}
-        onRetry={() => void gate.refreshMeta()}
+        onRetry={gate.refreshMeta}
       />
     );
   }
 
   if (gate.expired) {
-    return <RoomExpiredScreen expiresAt={gate.meta?.expiresAt} />;
+    return <RoomExpiredScreen roomId={roomId} expiresAt={gate.meta?.expiresAt} />;
   }
 
   if (gate.refused && roomId) {
@@ -623,6 +641,10 @@ export function ForgeShell({
         onRetry={() => void gate.refreshMeta()}
       />
     );
+  }
+
+  if (gate.noSuchRoom && roomId) {
+    return <RoomAccessDenied roomId={roomId} noSuchRoom />;
   }
 
   if (gate.needsShareLink && roomId) {
@@ -681,7 +703,7 @@ export function ForgeShell({
         }
       />
 
-      <ReconnectBanner status={collabStatus} localBuffer />
+      <ReconnectBanner status={collabStatus} />
       <LiveFollow />
       <RoomExpiryNotice
         roomId={roomId}

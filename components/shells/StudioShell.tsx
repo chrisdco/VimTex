@@ -159,6 +159,10 @@ export function StudioShell({
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [user, setUser] = useState<CollabUser | null>(null);
+  /** Set while a new room could not be made; tries again. */
+  const [retryNewRoom, setRetryNewRoom] = useState<
+    (() => Promise<void>) | null
+  >(null);
   const [needsName, setNeedsName] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [rightPanelView, setRightPanelView] = useState<
@@ -203,7 +207,8 @@ export function StudioShell({
     const caps = createdHere
       ? { editSecret: null, viewToken: null, teamId: null }
       : hydrateRoomCapabilities(room);
-    setRoomId(room);
+    // A room we failed to make must not get an address: reloading would open it.
+    if (existing) setRoomId(room);
     setViewToken(caps.viewToken);
     setTeamId(caps.teamId);
     // An edit link means the room exists. If its note is empty, someone
@@ -243,12 +248,18 @@ export function StudioShell({
     } else if (createdHere) {
       // Creator path: mint edit into the URL. Do not mint when opening an
       // existing bare ?room= (strip-view must stay denied).
-      void mintEditCapabilityForNewRoom(room)
-        .then(({ edit }) => finish(edit))
-        .catch(() => {
-          writeRoomToLocation(room);
-          finish(null);
-        });
+      const makeRoom = async () => {
+        try {
+          const { edit } = await mintEditCapabilityForNewRoom(room);
+          if (cancelled) return;
+          setRoomId(room);
+          setRetryNewRoom(null);
+          finish(edit);
+        } catch {
+          if (!cancelled) setRetryNewRoom(() => makeRoom);
+        }
+      };
+      void makeRoom();
     } else {
       writeRoomToLocation(room, {
         ...(caps.editSecret
@@ -478,7 +489,8 @@ export function StudioShell({
     !gate.refused &&
     !gate.expired &&
     !gate.needsPassword &&
-    !gate.needsShareLink;
+    !gate.needsShareLink &&
+    !gate.noSuchRoom;
   const namePickerOpen = needsName || editingName;
 
   const workspace = useWorkspaceController({
@@ -522,18 +534,20 @@ export function StudioShell({
     "--studio-preview-mobile-height": `${splitLayout.previewMobileHeight}px`,
   } as CSSProperties;
 
+  if (retryNewRoom) return <RoomUnavailableScreen onRetry={retryNewRoom} />;
+
   if (gate.unavailable) {
     return (
       <RoomUnavailableScreen
         roomId={roomId}
         message={gate.unavailableError}
-        onRetry={() => void gate.refreshMeta()}
+        onRetry={gate.refreshMeta}
       />
     );
   }
 
   if (gate.expired) {
-    return <RoomExpiredScreen expiresAt={gate.meta?.expiresAt} />;
+    return <RoomExpiredScreen roomId={roomId} expiresAt={gate.meta?.expiresAt} />;
   }
 
   if (gate.refused && roomId) {
@@ -545,6 +559,10 @@ export function StudioShell({
         onRetry={() => void gate.refreshMeta()}
       />
     );
+  }
+
+  if (gate.noSuchRoom && roomId) {
+    return <RoomAccessDenied roomId={roomId} noSuchRoom />;
   }
 
   if (gate.needsShareLink && roomId) {
@@ -714,7 +732,7 @@ export function StudioShell({
         </div>
       </header>
 
-      <ReconnectBanner status={collabStatus} localBuffer={false} />
+      <ReconnectBanner status={collabStatus} />
       <LiveFollow />
       <RoomExpiryNotice
         roomId={roomId}

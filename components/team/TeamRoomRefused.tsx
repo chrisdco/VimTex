@@ -7,7 +7,7 @@ import type { TeamRefusal } from "@/lib/use-room-gate";
 const WORDS: Record<TeamRefusal, { title: string; text: string }> = {
   "signed-out": {
     title: "Sign in to your team",
-    text: "This room belongs to a team, and this browser is not signed in to it. Sign in, then open the room again.",
+    text: "This room belongs to a team, and this browser is not signed in to it. Sign in, then open the room again. Text you typed here that was not sent stays in this browser until then.",
   },
   "no-access": {
     title: "This room is not open to you",

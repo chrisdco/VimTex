@@ -13,6 +13,7 @@ import {
   readTeamFromLocation,
   writeRoomToLocation,
 } from "@/lib/collab";
+import { ROOM_REQUEST_TIMEOUT_MS } from "@/lib/room-request";
 import {
   clearRoomAccess,
   loadRoomAccess,
@@ -249,6 +250,7 @@ export async function ensureRoomCapabilities(
         edit: opts?.edit ?? resolveEditSecret(roomId),
         includeViewToken: opts?.includeViewToken ?? false,
       }),
+      signal: AbortSignal.timeout(ROOM_REQUEST_TIMEOUT_MS),
     },
   );
   const body = (await res.json().catch(() => null)) as
