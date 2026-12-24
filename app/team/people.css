@@ -59,6 +59,19 @@
   contain-intrinsic-size: auto 60px;
 }
 
+.vt-handout-people .vt-conn-checks {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.vt-team .vt-handout-row {
+  grid-template-columns: minmax(0, 1fr) 150px 96px;
+}
+
+.vt-handout-row a {
+  font-weight: 500;
+}
+
 /* A long list of people stays inside the room's panel. */
 .vt-access {
   max-height: 380px;
@@ -139,7 +152,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .vt-team .vt-people-row {
+  .vt-team .vt-people-row,
+  .vt-team .vt-handout-row {
     grid-template-columns: minmax(0, 1fr) auto auto;
   }
 

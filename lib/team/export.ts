@@ -28,6 +28,7 @@ function readme(team: string, at: Date, format: NoteFormat, rooms: (ExportedRoom
     "people.json    names and roles",
     "macros.json    the team's shared macros; notes above already include the ones they use",
     "templates.json the team's templates",
+    "handouts.json  what was handed out, to whom, and which room holds each copy",
     "team.json      the team's name and settings",
     "activity.json  the activity log, newest first",
     "",

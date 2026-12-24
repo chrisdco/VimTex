@@ -114,6 +114,22 @@ export function startSession(
 /** A Durable Object may only make so many calls per request; the rest wait for the job. */
 const DROPS_AT_ONCE = 40;
 
+/** Writes down whom the rooms must be told about. Call sendDrops after the transaction. */
+export function noteDrop(ctx: TeamContext, memberId: string, roomId?: string): void {
+  const at = ctx.now();
+  // The next pass is dated after this moment, even within the same millisecond.
+  ctx.sql.run(`UPDATE members SET passes_from = ? WHERE id = ?`, at + 1, memberId);
+  // Only rooms they were given a pass for can have them inside.
+  ctx.sql.run(
+    `INSERT OR REPLACE INTO pending_drops (room_id, member_id, at)
+     SELECT room_id, member_id, ? FROM room_opens WHERE member_id = ? AND (? = '' OR room_id = ?)`,
+    at,
+    memberId,
+    roomId ?? "",
+    roomId ?? "",
+  );
+}
+
 /**
  * Closes the member's open rooms and refuses passes they still hold. Written
  * down first, so a room that can't be reached now is told later.
@@ -123,20 +139,7 @@ export async function dropFromRooms(
   memberId: string,
   roomId?: string,
 ): Promise<void> {
-  const at = ctx.now();
-  ctx.sql.transaction(() => {
-    // The next pass is dated after this moment, even within the same millisecond.
-    ctx.sql.run(`UPDATE members SET passes_from = ? WHERE id = ?`, at + 1, memberId);
-    // Only rooms they were given a pass for can have them inside.
-    ctx.sql.run(
-      `INSERT OR REPLACE INTO pending_drops (room_id, member_id, at)
-       SELECT room_id, member_id, ? FROM room_opens WHERE member_id = ? AND (? = '' OR room_id = ?)`,
-      at,
-      memberId,
-      roomId ?? "",
-      roomId ?? "",
-    );
-  });
+  ctx.sql.transaction(() => noteDrop(ctx, memberId, roomId));
   const next = await sendDrops(ctx);
   if (next !== null) ctx.wakeAt(next);
 }

@@ -1,5 +1,6 @@
 import type { TeamFeature } from "../types.ts";
 import { guests } from "./guests.ts";
+import { handouts } from "./handouts.ts";
 import { linkRules } from "./link-rules.ts";
 import { passkeys } from "./passkeys.ts";
 import { deletion } from "./deletion.ts";
@@ -27,6 +28,7 @@ export const FEATURES: TeamFeature[] = [
   people,
   rooms,
   library,
+  handouts,
   guests,
   linkRules,
   tokens,

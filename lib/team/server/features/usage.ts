@@ -52,14 +52,15 @@ export async function measureRoom(ctx: TeamContext, roomId: string): Promise<{ u
 const LIST_WAIT_MS = 1000;
 
 /** Before the list is shown: asks the rooms people were just in when they last changed. */
-export async function measureJustUsed(ctx: TeamContext): Promise<void> {
+export async function measureJustUsed(ctx: TeamContext, most = 10): Promise<void> {
   const rooms = ctx.sql.all<{ id: string }>(
     `SELECT r.id FROM rooms r LEFT JOIN room_stats s ON s.room_id = r.id
      WHERE r.opened_at > COALESCE(s.checked_at, 0) - ? AND COALESCE(s.checked_at, 0) < ?
-     ORDER BY r.opened_at DESC LIMIT 10`,
+     ORDER BY r.opened_at DESC LIMIT ?`,
     // An open room says so again only when its pass is renewed.
     2 * PASS_TTL_MS,
     ctx.now() - 30_000,
+    most,
   );
   if (rooms.length === 0) return;
   let timer: ReturnType<typeof setTimeout> | undefined;

@@ -37,6 +37,13 @@ export const SECTIONS: TeamSection[] = [
     View: dynamic(() => import("./sections/LibrarySection")),
   },
   {
+    id: "handouts",
+    label: "Handouts",
+    needs: "room.add",
+    group: "work",
+    View: dynamic(() => import("./sections/HandoutsSection")),
+  },
+  {
     id: "people",
     label: "People",
     needs: "member.list",
