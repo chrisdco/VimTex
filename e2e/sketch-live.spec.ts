@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { prepareApp, waitConnected } from "./helpers";
+import { openImportExportMenu, prepareApp, waitConnected } from "./helpers";
 
 
 const inEditor = <T>(page: Page, read: string) =>
@@ -154,4 +154,124 @@ test("Vim moves over a drawn sketch one line at a time, with its number", async 
   await page.keyboard.type("p");
   await page.keyboard.type("gg");
   await expect(paths(page)).toHaveCount(1);
+});
+
+const ids = async (page: Page) =>
+  [...(await source(page)).matchAll(/^\[sketch:([a-z0-9]+)\]$/gm)].map((match) => match[1]!);
+const plain = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
+
+test("a sketch pasted into another room, or the same note, brings its strokes", async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(isMobile, "keys");
+  test.setTimeout(90_000);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const stamp = Date.now().toString(16);
+  await openLive(page, `/?room=copya-${stamp}`);
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("Top");
+  await addSketch(page, [0.3, 0.6]);
+  const [first] = await ids(page);
+
+  // Same note: a copy of its own.
+  await page.locator(".cm-line", { hasText: "Top" }).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(await plain(page)).toBe(await source(page));
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(async () => (await ids(page)).length).toBe(2);
+  const [kept, copy] = await ids(page);
+  expect(kept).toBe(first);
+  expect(copy).not.toBe(first);
+  await expect(paths(page)).toHaveCount(4);
+  await live(page).nth(1).getByRole("button", { name: "Edit" }).focus();
+  await page.keyboard.press("Enter");
+  await draw(page, [[0.2, 0.8], [0.8, 0.8]]);
+  await page.keyboard.press("Escape");
+  await expect(live(page).nth(0).locator("path")).toHaveCount(2);
+  await expect(live(page).nth(1).locator("path")).toHaveCount(3);
+
+  // With nothing selected, copy takes the caret's whole line.
+  await page.locator(".cm-line", { hasText: "Top" }).first().click();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(async () => (await ids(page)).length).toBe(3);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => ids(page)).toEqual([kept, copy]);
+
+  // Cut and put back: the same sketch.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+x");
+  await expect.poll(() => source(page)).toBe("");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(() => ids(page)).toEqual([kept, copy]);
+
+  const other = await page.context().newPage();
+  await openLive(other, `/?room=copyb-${stamp}`);
+  await other.locator(".cm-content").click();
+  await other.keyboard.press("ControlOrMeta+a");
+  await other.keyboard.press("ControlOrMeta+v");
+  await other.keyboard.press("ControlOrMeta+Home");
+  await expect(paths(other)).toHaveCount(5);
+  await shot(other, `pasted-${info.project.name}`);
+
+  // The menu's copy of the whole note carries them too.
+  await page.bringToFront();
+  await page.evaluate(() => navigator.clipboard.writeText("old"));
+  await command(page, "Copy VimTex source");
+  await expect.poll(() => plain(page)).toBe(await source(page));
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.press("Escape");
+  const third = await page.context().newPage();
+  await openLive(third, `/?room=copyc-${stamp}`);
+  await third.locator(".cm-content").click();
+  await third.keyboard.press("ControlOrMeta+a");
+  await third.keyboard.press("ControlOrMeta+v");
+  await third.keyboard.press("ControlOrMeta+Home");
+  await expect(paths(third)).toHaveCount(5);
+  // Saved in that room, not only shown.
+  await third.reload();
+  await expect(paths(third)).toHaveCount(5, { timeout: 30_000 });
+});
+
+test("the menu copies strokes; hostile strokes are refused", async ({ page, isMobile }) => {
+  test.skip(isMobile, "keys");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openLive(page, `/?room=copyd-${Date.now().toString(16)}`);
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("Top");
+  await addSketch(page, [0.4]);
+  const menu = await openImportExportMenu(page);
+  await menu.getByRole("menuitem", { name: /copy/i }).click();
+  await expect.poll(() => plain(page)).toBe(await source(page));
+  await expect(menu).toHaveCount(0);
+  await page.locator(".cm-line", { hasText: "Top" }).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(paths(page)).toHaveCount(1);
+
+  await page.locator(".cm-content").evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "\n[sketch:evil1]\n[sketch:good1]\nlast");
+    data.setData(
+      "application/x-vimtex-sketches+json",
+      JSON.stringify({
+        sketches: {
+          evil1: [{ c: 0, p: ["1\"/><img src=x onerror=alert(1)>", 2] }],
+          good1: [{ c: 1, p: [10, 10, 90, 90] }, { c: 1, p: [1e9, 0] }],
+        },
+      }),
+    );
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(live(page)).toHaveCount(3);
+  await expect(paths(page)).toHaveCount(2);
+  await expect(page.locator(".cm-content .vt-sketch-empty")).toHaveCount(1);
+  await expect(page.locator(".cm-content img[src=x]")).toHaveCount(0);
 });

@@ -83,6 +83,33 @@ export class SketchStore {
     return null;
   }
 
+  /** Checked strokes for the sketches in `pasted`, in their own order. */
+  addAll(sketches: ReadonlyMap<string, readonly Stroke[]>, pasted: string): void {
+    if (this.readOnly || !sketches.size) return;
+    const now = Date.now().toString(36);
+    this.doc.transact(() => {
+      const used = sketchIdsIn(`${this.text.toString()}\n${pasted}`);
+      this.dropSpare(used, sketches.size);
+      for (const [id, strokes] of sketches) {
+        strokes.forEach((stroke, i) => {
+          const place = i.toString(36).padStart(2, "0");
+          this.map.set(`${id}/${now}${place}${newSketchId()}`, stroke);
+        });
+      }
+    });
+  }
+
+  /** Make room for `more` sketches: oldest first, never one the note shows. */
+  private dropSpare(used: readonly string[], more: number): void {
+    const spare = [...this.keys()].filter(([kept]) => !used.includes(kept));
+    const age = (keys: string[]) => keys[0]!.split("/")[1]!;
+    spare.sort((a, b) => (age(a[1]) < age(b[1]) ? -1 : 1));
+    const extra = this.keys().size + more - MAX_KEPT;
+    for (const [, keys] of spare.slice(0, Math.max(0, extra))) {
+      keys.forEach((key) => this.map.delete(key));
+    }
+  }
+
   erase(keys: readonly string[]): void {
     if (this.readOnly || !keys.length) return;
     this.doc.transact(() => keys.forEach((key) => this.map.delete(key)), this.origin);
@@ -114,14 +141,7 @@ export class SketchStore {
     const before = at > 0 && note[at - 1] !== "\n" ? "\n" : "";
     this.doc.transact(() => {
       this.text.insert(at, `${before}${sketchLine(id)}${next < 0 ? "\n" : ""}`);
-      // Oldest first, and never one the note still shows.
-      const spare = [...this.keys()].filter(([kept]) => !used.includes(kept));
-      const age = (keys: string[]) => keys[0]!.split("/")[1]!;
-      spare.sort((a, b) => (age(a[1]) < age(b[1]) ? -1 : 1));
-      const extra = this.keys().size + 1 - MAX_KEPT;
-      for (const [, keys] of spare.slice(0, Math.max(0, extra))) {
-        keys.forEach((key) => this.map.delete(key));
-      }
+      this.dropSpare(used, 1);
     });
     return { id };
   }

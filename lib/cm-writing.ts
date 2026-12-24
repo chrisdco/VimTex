@@ -2,6 +2,7 @@ import { Prec, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import type * as Y from "yjs";
 import { isEditorInsertMode } from "@/lib/cm-editor-slash";
+import { takeSketches } from "@/lib/cm-sketch-clipboard";
 import { markdownDollarsToVimtex } from "@/lib/math-delimiters";
 import { findMathAtCursor } from "@/lib/render-note";
 import { notify } from "@/lib/toasts";
@@ -79,23 +80,39 @@ function writingSpot({ ytext }: Room): Extension {
   );
 }
 
-/** Pasted `$…$` becomes the note's own delimiters, as it does on import. */
-function pasteMath({ undoManager }: Room): Extension {
+/**
+ * Pasted `$…$` becomes the note's own delimiters, as it does on import, and
+ * pasted sketches bring their strokes.
+ */
+function pasteNote({ undoManager }: Room): Extension {
   return Prec.high(
     EditorView.domEventHandlers({
       paste(event, view) {
         if (view.state.readOnly) return false;
-        const text = event.clipboardData
+        const plain = event.clipboardData
           ?.getData("text/plain")
           .replace(/\r\n?/g, "\n");
-        if (!text) return false;
+        if (!plain) return false;
+        const { text, line } = takeSketches(view, event.clipboardData, plain);
         const converted = markdownDollarsToVimtex(text);
         const { from } = view.state.selection.main;
         if (
           converted === text ||
           findMathAtCursor(view.state.doc.toString(), from)
         ) {
-          return false;
+          // Unchanged text is the editor's own paste.
+          if (text === plain) return false;
+          event.preventDefault();
+          const at = view.state.doc.lineAt(from).from;
+          undoManager.stopCapturing();
+          view.dispatch(
+            line
+              ? { changes: { from: at, insert: `${text}\n` } }
+              : view.state.replaceSelection(text),
+            { scrollIntoView: true, userEvent: "input.paste" },
+          );
+          undoManager.stopCapturing();
+          return true;
         }
         event.preventDefault();
         // Two steps, so one undo gives back exactly what was pasted.
@@ -139,5 +156,5 @@ const caretRoom = EditorView.scrollMargins.of((view) => ({
 }));
 
 export function writingExtension(room: Room): Extension {
-  return [writingSpot(room), pasteMath(room), undoByLine(room), caretRoom];
+  return [writingSpot(room), pasteNote(room), undoByLine(room), caretRoom];
 }
