@@ -4,10 +4,10 @@ import { prepareApp } from "./helpers";
 const NOTE = [
   "# Expanding a square",
   "\\[ y = (x+1)^2 - x \\]",
-  "Multiply out the bracket.",
-  "\\[ y = x^2 + 2x + 1 - x \\]",
+  "Expand the bracket.",
+  "\\[ = x^2 + 2x + 1 - x \\]",
   "Collect like terms.",
-  "\\[ y = x^2 + 3x + 1 \\]",
+  "\\[ = x^2 + 3x + 1 \\]",
 ].join("\n");
 
 const SHOTS = process.env.PLAY_STEPS_SHOTS;
@@ -24,8 +24,10 @@ async function open(page: Page, note: string) {
 /** From the command palette, which every layout has. */
 async function play(page: Page) {
   await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await expect(palette.locator("input")).toBeFocused();
   await page.keyboard.insertText("play steps");
-  await page.getByText("Play steps", { exact: true }).last().click();
+  await palette.getByText("Play steps", { exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Play steps" })).toBeVisible();
 }
 
@@ -34,7 +36,7 @@ for (const [name, viewport] of [
   ["phone", { width: 390, height: 844 }],
 ] as const) {
   test.describe(`Play steps on ${name}`, () => {
-    test.use({ viewport });
+    test.use({ viewport, deviceScaleFactor: 2 });
 
     test("shows one line at a time and stays put while the note changes", async ({ page }) => {
       await open(page, NOTE);
@@ -47,7 +49,7 @@ for (const [name, viewport] of [
 
       await page.keyboard.press("ArrowRight");
       await expect(lines).toHaveCount(2);
-      await expect(player.locator(".vt-play__caption")).toHaveText("Multiply out the bracket.");
+      await expect(player.locator(".vt-play__caption")).toHaveText("Expand the bracket.");
       await expect(lines.last().locator('[style*="color:#0a0b0c"]').first()).toBeVisible();
       if (SHOTS) {
         await page.waitForTimeout(700);

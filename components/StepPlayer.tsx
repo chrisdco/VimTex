@@ -8,6 +8,12 @@ import { holdMs, markChange, sayMaths } from "@/lib/play-steps/line";
 import { renderMathToHtml } from "@/lib/render-note";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 
+/** Someone tabbing through the buttons expects Space to press the one they are on. */
+const tabbedTo = (target: EventTarget | null) =>
+  target instanceof HTMLButtonElement &&
+  !target.matches(".vt-play__main") &&
+  target.matches(":focus-visible");
+
 const SPEEDS = [0.5, 1, 1.5, 2];
 
 function freeze(note: string) {
@@ -141,7 +147,7 @@ export function StepPlayer({ note, onClose }: { note: string; onClose: () => voi
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const picking = event.target instanceof HTMLSelectElement;
       if (event.key === "Escape") onClose();
-      else if (picking) return;
+      else if (picking || (event.key === " " && tabbedTo(event.target))) return;
       else if (event.key === " ") toggle();
       else if (event.key === "ArrowLeft") go(at - 1);
       else if (event.key === "ArrowRight") go(at + 1);
@@ -154,7 +160,7 @@ export function StepPlayer({ note, onClose }: { note: string; onClose: () => voi
     const onKey = (event: KeyboardEvent) => keys.current(event);
     // Buttons press on keyup, which Space must not do a second time.
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.key === " ") event.preventDefault();
+      if (event.key === " " && !tabbedTo(event.target)) event.preventDefault();
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("keyup", onKeyUp, true);
