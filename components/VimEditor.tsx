@@ -18,6 +18,7 @@ import { CodeMirror, getCM, vim, Vim } from "@replit/codemirror-vim";
 import * as Y from "yjs";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import { mathInlineWidgets } from "@/lib/cm-math-widgets";
+import { emphasisInEditor } from "@/lib/cm-emphasis";
 import { readingWidthExtension } from "@/lib/cm-reading-width";
 import { editorPlaceholder } from "@/lib/cm-placeholder";
 import { createLatexCompletionExtension } from "@/lib/cm-latex-completion";
@@ -364,7 +365,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
           ...(workspace.readOnly
             ? [EditorState.readOnly.of(true), EditorView.editable.of(false)]
             : []),
-          inlineMathRef.current.of(inlineMath ? [mathInlineWidgets] : []),
+          inlineMathRef.current.of(inlineMath ? [mathInlineWidgets, emphasisInEditor] : []),
           readingWidthRef.current.of(
             readingWidth ? readingWidthExtension() : [],
           ),
@@ -479,7 +480,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       if (!view) return;
       view.dispatch({
         effects: inlineMathRef.current.reconfigure(
-          inlineMath ? [mathInlineWidgets] : [],
+          inlineMath ? [mathInlineWidgets, emphasisInEditor] : [],
         ),
       });
     }, [inlineMath]);

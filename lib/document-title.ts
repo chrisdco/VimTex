@@ -1,8 +1,10 @@
+import { withoutEmphasis } from "./emphasis.ts";
+
 const MAX_TITLE_LENGTH = 40;
 
 /** Strip common TeX markup for display titles. */
 function stripTexMarkup(text: string): string {
-  return text
+  return withoutEmphasis(text)
     .replace(/\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^}]*\})*/g, " ")
     .replace(/[{}$\\]/g, "")
     .replace(/\s+/g, " ")

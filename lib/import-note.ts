@@ -4,6 +4,7 @@
  * Markdown `$` / `$$` math is converted to VimTex `\( \)` / `\[ \]`.
  */
 
+import { escapeStars } from "./emphasis-convert.ts";
 import { markdownDollarsToVimtex, texDollarsToVimtex } from "./math-delimiters.ts";
 
 export const NOTE_IMPORT_ACCEPT = ".tex,.md,.markdown,.txt";
@@ -55,5 +56,8 @@ export function prepareImportedNote(
   const content = looksTex
     ? texDollarsToVimtex(body)
     : markdownDollarsToVimtex(body);
-  return { content, convertedDollarMath: content !== body };
+  return {
+    content: looksTex ? escapeStars(content) : content,
+    convertedDollarMath: content !== body,
+  };
 }

@@ -4601,6 +4601,12 @@ body[data-pane-resizing] * {
   color: var(--ink);
   font-weight: 600;
 }
+.cm-noteStrong {
+  font-weight: 700;
+}
+.cm-noteEm {
+  font-style: italic;
+}
 .cm-latexStructure {
   color: var(--focus);
 }
