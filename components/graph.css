@@ -1,0 +1,150 @@
+/* The graph under an equation in the preview. Nothing in it moves by itself. */
+.vt-graph {
+  max-width: 560px;
+  margin: -8px auto 12px;
+  color: var(--body);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: default;
+}
+/* The ring says "click to copy", which is not true of the graph. */
+.latex-preview .vt-tex-src:has(> .vt-graph):hover {
+  outline: none;
+}
+.vt-graph-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+}
+.vt-graph-read {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vt-graph-head button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--body-mid);
+  font: inherit;
+  cursor: pointer;
+}
+.vt-graph-head button:hover {
+  background: var(--canvas-mid);
+  color: var(--ink);
+}
+.vt-graph :is(button, input, .vt-graph-plot):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.vt-graph-plot {
+  min-height: 210px;
+  border-radius: var(--radius-sm);
+  cursor: crosshair;
+  /* One finger still scrolls the page; two zoom the graph. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.vt-graph-plot svg {
+  display: block;
+}
+.vt-graph-axes path {
+  stroke: var(--hairline);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.vt-graph-axes .grid {
+  opacity: 0.55;
+}
+.vt-graph-axes .axis {
+  stroke: var(--mute);
+}
+.vt-graph-axes text {
+  fill: var(--body-mid);
+  stroke: var(--surface-pane-preview);
+  stroke-width: 3px;
+  paint-order: stroke;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.vt-graph .curve {
+  fill: none;
+  stroke: var(--focus);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.vt-graph .hole {
+  fill: var(--surface-pane-preview);
+  stroke: var(--focus);
+  stroke-width: 1.5;
+}
+.vt-graph-point path {
+  stroke: var(--mute);
+  stroke-dasharray: 2 3;
+}
+.vt-graph-point circle {
+  fill: var(--focus);
+  stroke: var(--surface-pane-preview);
+  stroke-width: 2;
+}
+.vt-graph-sliders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.vt-graph-sliders:not(:empty) {
+  margin-top: 8px;
+}
+.vt-graph-sliders label {
+  display: flex;
+  flex: 1 1 150px;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.vt-graph-sliders output {
+  min-width: 58px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vt-graph-sliders input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--focus);
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.vt-graph-note {
+  margin: 6px 0 0;
+  color: var(--body-mid);
+}
+.vt-graph-note:empty {
+  display: none;
+}
+@media (pointer: coarse) {
+  .vt-graph-head button {
+    min-width: 40px;
+    height: 40px;
+  }
+  .vt-graph-sliders label {
+    min-height: 40px;
+  }
+}
+@media print {
+  .vt-graph {
+    display: none;
+  }
+}

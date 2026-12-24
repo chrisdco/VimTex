@@ -4709,6 +4709,12 @@ body[data-pane-resizing] * {
   background: var(--canvas-mid);
 }
 
+.vt-copy-equation-touch .vt-copy-equation-fmt {
+  min-width: 64px;
+  min-height: 40px;
+  font-size: 13px;
+}
+
 .vt-equation-export-host {
   position: fixed;
   left: -12000px;

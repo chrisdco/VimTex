@@ -5,6 +5,7 @@ import { CheckSteps, CheckStepsButton } from "@/components/CheckSteps";
 import { RecallButton } from "@/components/RecallHost";
 import { SidePanelHeader } from "@/components/SidePanelHeader";
 import { attachEquationCopyBar } from "@/lib/equation-copy-bar";
+import { graphViews, sameEquation, type GraphViews } from "@/lib/graph-views";
 import { findEditor, textOf } from "@/lib/live-panes";
 import { followCaret } from "@/lib/preview-follow";
 import {
@@ -44,10 +45,11 @@ function patchParts(
   container: HTMLElement,
   prev: readonly Block[],
   next: readonly Block[],
-): void {
+): { removed: Element[]; added: Element[] } {
   if (container.children.length !== prev.length) {
+    const all = [...container.children];
     container.innerHTML = next.map((part) => part.html).join("");
-    return;
+    return { removed: all, added: [...container.children] };
   }
   let start = 0;
   const shared = Math.min(prev.length, next.length);
@@ -61,28 +63,19 @@ function patchParts(
   }
 
   const anchor = container.children[prev.length - end] ?? null;
-  for (let i = prev.length - end - 1; i >= start; i -= 1) {
-    container.children[i]!.remove();
-  }
+  const removed = [...container.children].slice(start, prev.length - end);
+  removed.forEach((el) => el.remove());
   const added = next.slice(start, next.length - end);
-  if (added.length === 0) return;
+  if (added.length === 0) return { removed, added: [] };
   const template = document.createElement("template");
   template.innerHTML = added.map((part) => part.html).join("");
+  const fresh = [...template.content.children];
   container.insertBefore(template.content, anchor);
+  return { removed, added: fresh };
 }
 
 type MathSegment = Extract<NoteSegment, { type: "math" }>;
 type Good = { from: number; tex: string; html: string };
-
-/** Same equation a few keystrokes apart, not another one in its place. */
-function sameEquation(a: string, b: string): boolean {
-  const shorter = Math.min(a.length, b.length);
-  let start = 0;
-  while (start < shorter && a[start] === b[start]) start += 1;
-  let end = 0;
-  while (end < shorter - start && a.at(-1 - end) === b.at(-1 - end)) end += 1;
-  return shorter > 0 && (start + end) * 2 >= shorter;
-}
 
 /** Let the letter just typed reach the screen first. */
 function afterPaint(run: () => void): void {
@@ -115,6 +108,7 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
   const latest = useRef(note);
   const good = useRef<Good | null>(null);
   const pane = useRef<ReturnType<typeof followCaret> | null>(null);
+  const graphs = useRef<GraphViews | null>(null);
   const timer = useRef<number | null>(null);
   const last = useRef({ at: 0, cost: 0 });
   const waits = useRef(0);
@@ -136,7 +130,8 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
     }
     waits.current = 0;
     const parts = renderNoteParts(text, holdWith(good.current));
-    patchParts(container, shown.current?.parts ?? [], parts);
+    const change = patchParts(container, shown.current?.parts ?? [], parts);
+    graphs.current?.replaced(change.removed, change.added);
     const edited = shown.current !== null && shown.current.note !== text;
     shown.current = { note: text, parts };
     for (const seg of parseDraft(text)) {
@@ -191,7 +186,15 @@ export function LatexPreview({ note, minGapMs = 60 }: LatexPreviewProps) {
   useEffect(() => {
     const container = scrollRef.current;
     if (!container) return;
-    return attachEquationCopyBar(container);
+    const views = graphViews(container);
+    graphs.current = views;
+    views.restore();
+    const detach = attachEquationCopyBar(container, views);
+    return () => {
+      detach();
+      views.stop();
+      graphs.current = null;
+    };
   }, []);
 
   return (
