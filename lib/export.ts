@@ -55,7 +55,10 @@ function escapeOverleafLine(line: string): string {
     const depth = heading[1]!.length;
     const cmd =
       depth <= 1 ? "section" : depth === 2 ? "subsection" : "subsubsection";
-    return `\\${cmd}*{${escapeOverleafChars(heading[2]!)}}`;
+    // A comment runs to the end of the line, and would take the closing brace.
+    const comment = heading[2]!.search(/(?<!\\)%/);
+    const words = comment === -1 ? heading[2]! : heading[2]!.slice(0, comment).trimEnd();
+    return `\\${cmd}*{${escapeOverleafChars(words)}}${comment === -1 ? "" : heading[2]!.slice(comment)}`;
   }
   return escapeOverleafChars(line);
 }
