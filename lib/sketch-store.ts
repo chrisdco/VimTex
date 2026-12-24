@@ -116,6 +116,24 @@ export class SketchStore {
     this.doc.transact(() => keys.forEach((key) => this.map.delete(key)), this.origin);
   }
 
+  /** Whether the note still has this sketch's line. */
+  inNote(id: string): boolean {
+    return sketchIdsIn(this.text.toString()).includes(id);
+  }
+
+  onNoteChange(run: () => void): () => void {
+    this.text.observe(run);
+    return () => this.text.unobserve(run);
+  }
+
+  /** Give a sketch whose line was deleted a new line, at the end of the note. */
+  putBack(id: string): void {
+    if (this.readOnly || this.inNote(id)) return;
+    const note = this.text.toString();
+    const before = note && !note.endsWith("\n") ? "\n" : "";
+    this.text.insert(note.length, `${before}${sketchLine(id)}\n`);
+  }
+
   /** Undo for this person's strokes only; everyone else's are left alone. */
   undoManager(): Y.UndoManager {
     return new Y.UndoManager(this.map, {
