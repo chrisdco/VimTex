@@ -102,7 +102,7 @@ export function gradeRender({ testCase, after, changed }) {
   const open = unclosedDelimiter(after);
   if (open) out.push({ type: "render", why: `${open} is not closed` });
   if (countDollars(after) > countDollars(testCase.note)) {
-    out.push({ type: "render", why: "uses $ for maths, which VimTex shows as plain text" });
+    out.push({ type: "render", why: "has a $ that does not open or close maths" });
   }
   return out;
 }
@@ -126,8 +126,11 @@ export function unclosedDelimiter(note) {
   return open;
 }
 
+/** Dollars left as text: `$x$` and `$$x$$` are maths. */
 function countDollars(text) {
-  return [...text.matchAll(/(?<!\\)\$/g)].length;
+  return parseNote(text)
+    .filter((s) => s.type === "text")
+    .reduce((n, s) => n + [...s.content.matchAll(/(?<!\\)\$/g)].length, 0);
 }
 
 export function gradeScope({ testCase, after, changed }) {
@@ -162,7 +165,7 @@ export function gradeContent({ testCase, after, changed }) {
 /** The TeX inside each equation of a changed part (or the part itself). */
 function equationsIn(part) {
   const explicit = parseNote(part).filter(
-    (s) => s.type === "math" && part.startsWith("\\", s.from) && s.bodyFrom > s.from,
+    (s) => s.type === "math" && s.bodyFrom > s.from,
   );
   return explicit.length > 0 ? explicit.map((s) => s.content) : [part.replaceAll("$", " ")];
 }

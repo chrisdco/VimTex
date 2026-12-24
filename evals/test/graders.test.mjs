@@ -86,7 +86,8 @@ describe("render grader", () => {
     assert.deepEqual(render(tex`\( \farc{1}{2} \)`), ["render"]);
   });
   it("finds new dollar signs, not old ones", () => {
-    assert.deepEqual(render("$x$"), ["render"]);
+    assert.deepEqual(render("$x$ and $$y$$"), []);
+    assert.deepEqual(render("$ x $"), ["render"]);
     assert.deepEqual(render("$5 now", "$5"), []);
   });
 });
