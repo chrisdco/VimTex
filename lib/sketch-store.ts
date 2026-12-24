@@ -8,6 +8,7 @@ import {
   strokeProblem,
   type Stroke,
 } from "./sketch.ts";
+import { parseDraft } from "./render-note.ts";
 import { SKETCH_MAP } from "./sketch-carry.ts";
 
 /**
@@ -109,7 +110,11 @@ export class SketchStore {
       };
     }
     const id = newSketchId();
-    const next = caret === null ? -1 : note.indexOf("\n", caret);
+    // Inside an equation the line would break it, so go below the equation.
+    const inside = parseDraft(note).find(
+      (seg) => seg.type === "math" && caret !== null && seg.from < caret && caret < seg.to,
+    );
+    const next = caret === null ? -1 : note.indexOf("\n", inside?.to ?? caret);
     const at = next < 0 ? note.length : next;
     const before = at > 0 && note[at - 1] !== "\n" ? "\n" : "";
     this.doc.transact(() => {
