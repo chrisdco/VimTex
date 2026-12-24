@@ -164,6 +164,7 @@ const routes: Route[] = [
       ctx.sql.transaction(() => {
         ctx.sql.run(`DELETE FROM recovery_codes WHERE hash = ?`, hash);
         ctx.sql.run(`DELETE FROM sessions WHERE member_id = ?`, member.id);
+        ctx.sql.run(`DELETE FROM sign_in_links WHERE member_id = ?`, member.id);
       });
       const cookie = signIn(ctx, request, member, "recovery code");
       await dropFromRooms(ctx, member.id);
