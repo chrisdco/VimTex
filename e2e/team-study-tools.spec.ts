@@ -59,6 +59,15 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator(".vt-graph .curve")).toBeVisible();
     await page.screenshot({ path: info.outputPath(`graph-${theme}.png`) });
 
+    if (info.project.name === "desktop") {
+      await page.locator(".vt-graph").getByRole("button", { name: "Close the graph" }).click();
+      await page.locator(".cm-line", { hasText: "- 1" }).click();
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.getByRole("combobox").fill("graph the equation");
+      await page.keyboard.press("Enter");
+      await expect(page.locator(".vt-graph .curve")).toBeVisible();
+    }
+
     await page.evaluate(() => window.dispatchEvent(new Event("vimtex:play-steps")));
     const player = page.getByRole("dialog", { name: "Play steps" });
     await player.getByRole("button", { name: "Pause" }).click();

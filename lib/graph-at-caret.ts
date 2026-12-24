@@ -1,6 +1,7 @@
 import { GRAPH_EVENT } from "./graph-views";
 import { equationsOf, findEditor, findPreview, textOf } from "./live-panes";
 import { findMathAtCursor } from "./render-note";
+import { withSharedMacros } from "./shared-macros";
 import { notify } from "./toasts";
 
 const frame = () => new Promise(requestAnimationFrame);
@@ -40,7 +41,7 @@ export async function graphAtCaret(openPreview: () => void): Promise<void> {
     return say("Put the caret in an equation first.");
   }
   const { readGraph } = await import("./graph");
-  if (!math.display || !readGraph(math.content)) {
+  if (!math.display || !readGraph(withSharedMacros(math.content))) {
     return say("Only a function on its own line, like \\[ y = x^2 \\], has a graph.");
   }
   if (!findPreview()) openPreview();
