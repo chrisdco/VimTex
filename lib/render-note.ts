@@ -7,6 +7,7 @@ import {
   spendMacroTime,
   TOO_LONG,
 } from "./math-limits.ts";
+import { dollarSpanAt, endOfCode } from "./dollar-math.ts";
 import { draftsOf } from "./tex-draft.ts";
 import { plainMathError } from "./tex-errors.ts";
 
@@ -22,9 +23,11 @@ export type NoteSegment =
       bodyTo: number;
       /** Still being written: it has an opener and no closer (parseDraft only). */
       open?: true;
+      /** Written as `$x$` or `$$x$$`. */
+      dollar?: true;
     };
 
-/** Explicit TeX delimiters only — no `$` / `$$`. */
+/** The note's own delimiters. For `$` / `$$`, see dollar-math.ts. */
 const DELIMITERS: Array<{
   open: string;
   close: string;
@@ -340,7 +343,7 @@ function findClosing(text: string, from: number, close: string): number {
 }
 
 /**
- * Walk explicit \( \) / \[ \] first, then auto-detect inline TeX command spans
+ * Walk explicit \( \) / \[ \] and $ $ / $$ $$ first, then auto-detect inline TeX command spans
  * within prose (not whole lines). Use \[ \] for display layout.
  */
 export function parseNote(text: string): readonly NoteSegment[] {
@@ -435,13 +438,63 @@ function parseExplicitDelimiters(text: string, drafts: boolean): NoteSegment[] {
   let i = 0;
   let textStart = 0;
   let escapedUntil = 0;
+  /** Code, or a command's own argument: dollars there are not the note's. */
+  let noDollarsUntil = 0;
+
+  const emit = (seg: Extract<NoteSegment, { type: "math" }>) => {
+    if (seg.from > textStart) {
+      segments.push({
+        type: "text",
+        content: text.slice(textStart, seg.from),
+        from: textStart,
+        to: seg.from,
+      });
+    }
+    segments.push(seg);
+    i = seg.to;
+    textStart = seg.to;
+    escapedUntil = seg.to;
+  };
 
   while (i < text.length) {
     // Same rule as findCommentStart: what a comment holds is not math.
-    if (text[i] === "\\" && i >= escapedUntil) escapedUntil = i + 2;
-    else if (text[i] === "%" && i >= escapedUntil) {
+    const escaped = i < escapedUntil;
+    if (text[i] === "\\" && !escaped) {
+      escapedUntil = i + 2;
+      if (
+        i >= noDollarsUntil &&
+        looksLikeTexCommandAt(text, i) &&
+        !isNonMathTexCommandAt(text, i)
+      ) {
+        const name = readTexCommandName(text, i);
+        noDollarsUntil = consumeTeXSuffix(text, i + 1 + name.length);
+      }
+    } else if (text[i] === "%" && i >= escapedUntil) {
       const lineEnd = text.indexOf("\n", i);
       i = lineEnd === -1 ? text.length : lineEnd;
+      continue;
+    }
+
+    if ((text[i] === "$" || text[i] === "`") && !escaped && i >= noDollarsUntil) {
+      const mark = text[i];
+      const span = mark === "$" ? dollarSpanAt(text, i, drafts) : null;
+      if (span) {
+        const { display, bodyFrom, bodyTo, to, open } = span;
+        emit({
+          type: "math",
+          content: text.slice(bodyFrom, bodyTo),
+          display,
+          from: i,
+          to,
+          bodyFrom,
+          bodyTo,
+          ...(open ? { open } : {}),
+          dollar: true,
+        });
+        continue;
+      }
+      if (mark === "`") noDollarsUntil = endOfCode(text, i);
+      while (text[i] === mark) i += 1;
       continue;
     }
 
@@ -489,18 +542,9 @@ function parseExplicitDelimiters(text: string, drafts: boolean): NoteSegment[] {
       continue;
     }
 
-    if (i > textStart) {
-      segments.push({
-        type: "text",
-        content: text.slice(textStart, i),
-        from: textStart,
-        to: i,
-      });
-    }
-
     const spanEnd = open ? closeAt : closeAt + matched.close.length;
 
-    segments.push({
+    emit({
       type: "math",
       content: body,
       display: matched.display,
@@ -510,10 +554,6 @@ function parseExplicitDelimiters(text: string, drafts: boolean): NoteSegment[] {
       bodyTo: closeAt,
       ...(open ? { open: true as const } : {}),
     });
-
-    i = spanEnd;
-    textStart = spanEnd;
-    escapedUntil = spanEnd;
   }
 
   if (textStart < text.length) {
@@ -574,6 +614,8 @@ function autoMathLines(content: string, baseOffset: number): NoteSegment[] {
   return segments;
 }
 
+const PRICE = /\d[\d,]*(?:\.\d+)?(?:[-–]\d[\d,]*(?:\.\d+)?)?(?![\d^_=*+\\{a-zA-Z])/y;
+
 /** Extract TeX command and bare math spans from a single line of prose + math. */
 function parseInlineAutoMath(line: string, baseOffset: number): NoteSegment[] {
   const segments: NoteSegment[] = [];
@@ -584,6 +626,15 @@ function parseInlineAutoMath(line: string, baseOffset: number): NoteSegment[] {
     if (isNonMathTexCommandAt(line, i)) {
       i = endOfNonMathTexCommand(line, i);
       continue;
+    }
+
+    // `$5-$10` and `$3.50` are prices, not sums.
+    if (line[i - 1] === "$" && /[0-9]/.test(line[i]!)) {
+      PRICE.lastIndex = i;
+      if (PRICE.test(line)) {
+        i = PRICE.lastIndex;
+        continue;
+      }
     }
 
     const fromCommand = looksLikeTexCommandAt(line, i);
@@ -1036,11 +1087,17 @@ export function renderNoteDiagnostics(text: string): MathDiagnostic[] {
   for (const seg of parseDraft(text)) {
     if (seg.type !== "math") continue;
     const problem = renderMathToHtml(seg.content, seg.display).error;
-    const error = seg.open
+    // A lone `$` in prose is never an error, only maths after it that is wrong.
+    const drawable =
+      seg.dollar &&
+      seg.open &&
+      problem &&
+      renderTexDraft(seg.content, seg.display) !== null;
+    const error = seg.open && !seg.dollar
       ? seg.display
         ? "This \\[ has no closing \\]."
         : "This \\( has no closing \\)."
-      : problem && plainMathError(problem);
+      : problem && !drawable && plainMathError(problem);
     if (!error) continue;
     const { line, column } = offsetToLineCol(text, seg.bodyFrom);
     diagnostics.push({

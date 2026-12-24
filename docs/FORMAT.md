@@ -16,8 +16,8 @@ collaboratively.
 The format is deliberately a **lightweight Markdown-flavored prose + TeX math**
 hybrid. The two non-negotiable rules:
 
-1. Math is **KaTeX-friendly TeX written directly** — the `$` / `$$` delimiters
-   from classic Markdown math are **not** used.
+1. Math is **KaTeX-friendly TeX written directly**. `\( \)` / `\[ \]` are the
+   note's own delimiters; typed `$x$` / `$$x$$` mean the same (§3.1).
 2. The buffer is plain text; anything that looks like markup a user did not
    intend is still displayed (never silently dropped from the source).
 
@@ -51,9 +51,36 @@ inline error rather than failing the whole note.
 | Explicit | `\( ... \)` | `\[ ... \]` |
 | Bare (implicit) | see §3.2 | not promoted — use `\[ \]` |
 
-`$ ... $` and `$$ ... $$` are **literal text** (not delimiters). The editor
-highlights escaped specials (`\%`, `\#`, `\&`, `\$`) so stray `$` is visibly
-literal.
+| Dollars | `$...$` | `$$...$$` |
+
+**Dollars.** People coming from Overleaf type `$x$` without thinking, so it is
+maths where it cannot be money (`lib/dollar-math.ts`). Any other `$` is text and
+never an error.
+
+- `$` opens when a non-space follows it and no letter or digit comes before it
+  (`US$5`, `5$`). It closes at the **very next** `$`, if a non-space comes before
+  that one and no digit follows it. If that `$` cannot close it, the first is text.
+- `$$` opens and closes display maths; spaces and line breaks inside are fine.
+  `$$$` is text.
+- Both ends are in one paragraph, with no heading, code or `\(` / `\[` between.
+- Between the dollars there is an equation, not a sentence: two plain words in a
+  row (`$x and the y$`), or an amount and a word (`$5 and x$`, `$20k for z$`),
+  make it text. Words belong in `\text{}`; write `\sin`, not `sin`.
+- `\$`, `%` comments, `` `code` ``, code fences, and dollars inside `\( \)`,
+  `\[ \]` or a command's braces (`\text{if $x$}`) are never the note's delimiters.
+  A code fence counts only once it is closed.
+- Without its closer, `$...` is drawn only while it is clearly maths (a command,
+  `^` or `_`) and only up to where the expression stops. An unfinished `$$` must
+  start its line. Exports ignore both.
+
+*Why read them in place, and not rewrite `$x$` to `\(x\)` as it is typed?*
+Rewriting moves text under the caret, adds undo steps, breaks Vim's `.` and
+macros, and two people typing in one equation would fight over it. Reading is
+done in the one parser that everything else asks, so all views agree. Paste and
+import still convert, since no one is typing there.
+
+*Why stricter than Pandoc?* Pandoc reads `$5 and x$` as maths. In a live note
+a lost price is worse than an equation that needs `\( \)`, which always works.
 
 ### 3.2 Bare-math auto-detection
 
@@ -74,7 +101,7 @@ use `\[ \]` to get display layout.
 ### 3.3 Escaping
 
 Within prose, literal TeX specials must be escaped: `\%`, `\#`, `\&`, `\$`, `\_`,
-`\{`, `\}`. Unescaped `%` is a comment (see §2). Escaped forms are preserved in
+`\{`, `\}`. A `$` needs it only where §3.1 would read maths. Unescaped `%` is a comment (see §2). Escaped forms are preserved in
 the source and render literally.
 
 ## 4. Rendering (preview)
@@ -101,11 +128,11 @@ rewrites delimiters for other apps. **Copy VimTex source** is the lossless path.
 | Action | What you get |
 |--------|----------------|
 | **Copy VimTex source** | Clipboard = live buffer, unchanged |
-| **Export as LaTeX** | Overleaf-ready `.tex`: `\documentclass{article}` + `fontenc` + `amsmath,amssymb` + `\begin{document}…\end{document}`. Skips the wrapper if `\begin{document}` is already present. Delimiters stay `\( \)` / `\[ \]`. Bare math is wrapped. `#` headings become `\section*` / `\subsection*`. |
-| **Export as Markdown** | `.md` with `$` / `$$` instead of `\( \)` / `\[ \]` (Obsidian, GitHub, Jupyter). Bare math is **not** wrapped. |
+| **Export as LaTeX** | Overleaf-ready `.tex`: `\documentclass{article}` + `fontenc` + `amsmath,amssymb` + `\begin{document}…\end{document}`. Skips the wrapper if `\begin{document}` is already present. Delimiters are `\( \)` / `\[ \]`; `$x$` becomes `\(x\)` and a price `\$5`. Bare math is wrapped. `#` headings become `\section*` / `\subsection*`. |
+| **Export as Markdown** | `.md` with `$` / `$$` instead of `\( \)` / `\[ \]` (Obsidian, GitHub, Jupyter). Bare math is **not** wrapped. A price becomes `\$5`, so it cannot pair with an equation's dollar. |
 | **Export as PDF** | Browser print of the **rendered** note (Save as PDF). Light paper; KaTeX as in preview. Not a LaTeX compiler. |
 | **Copy equation TeX / SVG / PNG** | Preview hover bar sits on the equation: TeX source, SVG, or PNG (black on white, KaTeX fonts embedded). |
-| **Import `.tex` / `.md`** | UTF-8, strip BOM, CRLF → LF. Full LaTeX files import **only the document body**. `$` / `$$` math is converted to `\( \)` / `\[ \]` (toast: `converted $ math`). Escaped `\$` is left alone. |
+| **Import `.tex` / `.md`** | UTF-8, strip BOM, CRLF → LF. Full LaTeX files import **only the document body**. `$` / `$$` math is converted to `\( \)` / `\[ \]` (toast: `converted $ math`): in `.md` by the rules of §3.1, in `.tex` every unescaped pair. Escaped `\$` is left alone. |
 
 The imported text replaces the current room buffer and syncs to peers.
 
@@ -122,9 +149,9 @@ the AI system prompt (`lib/ai-chat.ts`) share these conventions.
 | Concern | Rule | Where |
 |---------|------|-------|
 | Source of truth | buffer verbatim | Yjs `Y.Text` |
-| Inline math | `\( \)`, bare commands/expressions | `render-note.ts` |
-| Display math | `\[ \]` only | `render-note.ts` |
-| `$` / `$$` | literal in the live buffer; converted on import / `.md` export | `render-note.ts`, `lib/math-delimiters.ts` |
+| Inline math | `\( \)`, `$x$`, bare commands/expressions | `render-note.ts` |
+| Display math | `\[ \]`, `$$x$$` | `render-note.ts` |
+| `$` / `$$` | maths by the rules of §3.1, else literal; converted on paste, import and export | `lib/dollar-math.ts`, `lib/math-delimiters.ts` |
 | Headings | `# …` or `\section{…}` on its own line | `render-note.ts`, `lib/tex-outline.ts` |
 | `%` comments | stripped in preview, kept in source / Copy / file export | `render-note.ts` |
 | Title | `\title{...}` then first line | `lib/document-title.ts` |
