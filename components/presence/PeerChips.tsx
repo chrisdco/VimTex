@@ -50,6 +50,7 @@ export function PeerChips({
               size={size}
             />
             <span className="vt-peers__name">{peer.name}</span>
+            {peer.guest ? <small className="vt-peers__guest">Guest</small> : null}
           </>
         );
         const followed = live.following?.id === peer.clientId;
@@ -60,7 +61,7 @@ export function PeerChips({
                 type="button"
                 className="vt-peers__chip vt-peers__chip--button"
                 aria-pressed={followed}
-                aria-label={`Follow ${peer.name}`}
+                aria-label={`Follow ${peer.name}${peer.guest ? ", guest" : ""}`}
                 title={
                   followed
                     ? `Stop following ${peer.name}`

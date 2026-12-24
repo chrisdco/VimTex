@@ -351,7 +351,8 @@ const routes: Route[] = [
         countFirstToday(ctx, "rooms_opened", row.opened_at);
         ctx.sql.run(`UPDATE rooms SET opened_at = ? WHERE id = ?`, now, row.id);
       }
-      return { body: { pass, access, expiresAt: now + PASS_TTL_MS } satisfies RoomPass };
+      const guest = actor.role === "guest";
+      return { body: { pass, access, expiresAt: now + PASS_TTL_MS, guest } satisfies RoomPass };
     },
   },
   {

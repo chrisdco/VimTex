@@ -87,11 +87,12 @@ export function LivePeople({
               <ul>
                 {others.map((peer) => {
                   const isFollowed = live.following?.id === peer.clientId;
-                  const note = live.presenters.includes(peer.clientId)
+                  const doing = live.presenters.includes(peer.clientId)
                     ? "Presenting"
                     : live.followers.includes(peer.clientId)
                       ? "Following you"
                       : null;
+                  const note = [peer.guest && "Guest", doing].filter(Boolean).join(" · ");
                   return (
                     <li key={peer.clientId}>
                       <Avatar
@@ -133,7 +134,7 @@ export function LivePeople({
                     />
                     <span className="vt-live-people__name">
                       <span>{self.name}</span>
-                      <small>You</small>
+                      <small>{self.guest ? "You · Guest" : "You"}</small>
                     </span>
                   </li>
                 ) : null}

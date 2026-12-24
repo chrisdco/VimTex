@@ -889,6 +889,11 @@ body[data-pane-resizing] * {
   color: var(--body);
 }
 
+.vt-peers__guest {
+  font-size: 11px;
+  color: var(--mute);
+}
+
 .vt-peers__more {
   flex: none;
   padding: 1px 7px;
@@ -996,7 +1001,8 @@ body[data-pane-resizing] * {
 }
 
 @media (max-width: 767px) {
-  .vt-peers__name {
+  .vt-peers__name,
+  .vt-peers__guest {
     display: none;
   }
 

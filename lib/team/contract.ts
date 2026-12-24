@@ -123,7 +123,7 @@ export type AuditEntry = {
   detail: Record<string, unknown>;
 };
 
-export type RoomPass = { pass: string; access: "view" | "edit"; expiresAt: number };
+export type RoomPass = { pass: string; access: "view" | "edit"; expiresAt: number; guest: boolean };
 
 export function teamPath(teamId: string, suffix = ""): string {
   return `${TEAM_API}/${encodeURIComponent(teamId)}${suffix}`;
