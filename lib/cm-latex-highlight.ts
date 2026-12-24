@@ -6,7 +6,8 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { RangeSetBuilder } from "@codemirror/state";
-import { findCommentStart } from "./render-note";
+import { textOf } from "./live-panes";
+import { findCommentStart, parseDraft } from "./render-note";
 
 type MarkKind =
   | "comment"
@@ -202,8 +203,8 @@ function resolveSpans(spans: Span[]): Span[] {
   return result.sort((a, b) => a.from - b.from);
 }
 
-function lineSpans(line: string, base: number): Span[] {
-  const spans: Span[] = [];
+function lineSpans(line: string, base: number, dollars: readonly Span[]): Span[] {
+  const spans: Span[] = [...dollars];
   const commentIdx = findCommentStart(line);
   const active = commentIdx === -1 ? line : line.slice(0, commentIdx);
 
@@ -228,11 +229,29 @@ function lineSpans(line: string, base: number): Span[] {
   return resolveSpans(spans);
 }
 
+/** The dollars that are maths, by the same rules as the preview. */
+export function dollarDelims(text: string): Span[] {
+  const spans: Span[] = [];
+  for (const seg of parseDraft(text)) {
+    if (seg.type !== "math" || !seg.dollar) continue;
+    spans.push({ from: seg.from, to: seg.bodyFrom, kind: "mathDelim" });
+    if (!seg.open) spans.push({ from: seg.bodyTo, to: seg.to, kind: "mathDelim" });
+  }
+  return spans;
+}
+
 /** Only the lines on screen: cost stays flat however long the note gets. */
 function buildHighlightDecorations(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const { doc } = view.state;
   let nextLine = 1;
+  // Read the whole note only if a dollar is on screen.
+  const dollars = view.visibleRanges.some(({ from, to }) =>
+    doc.sliceString(from, to).includes("$"),
+  )
+    ? dollarDelims(textOf(view))
+    : [];
+  let d = 0;
 
   for (const range of view.visibleRanges) {
     const last = doc.lineAt(range.to).number;
@@ -243,8 +262,11 @@ function buildHighlightDecorations(view: EditorView): DecorationSet {
       if (HEADING_RE.test(line.text)) {
         builder.add(line.from, line.from, HEADING_LINE);
       }
+      while (d < dollars.length && dollars[d]!.from < line.from) d += 1;
+      const start = d;
+      while (d < dollars.length && dollars[d]!.from < line.to) d += 1;
       let lastTo = line.from;
-      for (const span of lineSpans(line.text, line.from)) {
+      for (const span of lineSpans(line.text, line.from, dollars.slice(start, d))) {
         if (span.from >= span.to || span.from < lastTo) continue;
         builder.add(
           span.from,

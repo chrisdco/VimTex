@@ -2,7 +2,7 @@ import { Prec, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import type * as Y from "yjs";
 import { isEditorInsertMode } from "@/lib/cm-editor-slash";
-import { pastedDollarsToVimtex } from "@/lib/math-delimiters";
+import { markdownDollarsToVimtex } from "@/lib/math-delimiters";
 import { findMathAtCursor } from "@/lib/render-note";
 import { notify } from "@/lib/toasts";
 import { caretMoved, doneWriting, noteWritten } from "@/lib/writing-spot";
@@ -89,7 +89,7 @@ function pasteMath({ undoManager }: Room): Extension {
           ?.getData("text/plain")
           .replace(/\r\n?/g, "\n");
         if (!text) return false;
-        const converted = pastedDollarsToVimtex(text);
+        const converted = markdownDollarsToVimtex(text);
         const { from } = view.state.selection.main;
         if (
           converted === text ||

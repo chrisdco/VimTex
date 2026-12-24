@@ -77,6 +77,24 @@ test.describe("Writing maths live", () => {
     expect(await stop()).toEqual({ errorFrames: 0, heights: 1 });
   });
 
+  test("$x^2$ draws an equation and prices stay text", async ({ page }) => {
+    await openNote(page);
+    const stop = await watch(page);
+    await type(page, "costs $5 and $10");
+    const preview = page.locator(".latex-preview");
+    await expect(preview).toHaveText("costs $5 and $10");
+    await expect(preview.locator(".katex")).toHaveCount(0);
+    await expect(page.locator(".cm-latexMathDelim")).toHaveCount(0);
+
+    await type(page, "\nso $x^2$ and\n$$\\frac{1}{2}$$\n");
+    await expect(preview.locator('[data-tex="x^2"] .katex')).toHaveCount(1);
+    await expect(preview.locator(".katex-display .mfrac")).toBeVisible();
+    await expect(preview).not.toContainText("$x");
+    await expect(page.locator(".cm-latexMathDelim")).toHaveText(["$", "$", "$$", "$$"]);
+    expect((await stop()).errorFrames).toBe(0);
+    await expect.poll(() => editorDocText(page)).toContain("so $x^2$ and");
+  });
+
   test("a real mistake is named in plain words once you move on", async ({
     page,
   }) => {

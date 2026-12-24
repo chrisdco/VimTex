@@ -14,8 +14,8 @@ export type EquationComment = {
   to: number;
 };
 
-/** A lone `\[ … \]`, then a comment with some text in it. */
-const EQUATION_THEN_COMMENT = /^(\s*)(\\\[(?:\\(?!\])[\s\S]|[^\\%])*\\\])\s*%\s*\S/;
+/** A lone `\[ … \]` or `$$ … $$`, then a comment with some text in it. */
+const EQUATION_THEN_COMMENT = /^(\s*)(\\\[(?:\\(?!\])[\s\S]|[^\\%])*\\\]|\$\$(?:\\[\s\S]|[^\\%$])+\$\$)\s*%\s*\S/;
 
 export function equationCommentAt(
   line: string,
