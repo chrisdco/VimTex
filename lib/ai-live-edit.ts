@@ -142,15 +142,14 @@ export class LiveAiEdit {
   }
 
   resolve(): ResolvedAiEdit {
-    this.cached ??= {
-      ...resolveBlocks(
-        this.blocks,
-        this.tracker.before,
-        this.tracker.changes,
-        this.tracker.getText(),
-        this.skipped,
-      ),
-      changedBy: this.tracker.changedBy,
+    if (this.cached) return this.cached;
+    const { before, changes, changedBy } = this.tracker;
+    const live = this.tracker.getText();
+    // Changed and changed back, for example by undo: as if nothing happened.
+    const since = live === before ? ChangeSet.empty(before.length).desc : changes;
+    this.cached = {
+      ...resolveBlocks(this.blocks, before, since, live, this.skipped),
+      changedBy,
     };
     return this.cached;
   }
@@ -328,8 +327,8 @@ function placeBlock(
       });
     }
   }
-  if (gone) return result("gone");
-  return result(old ? "changed" : failed);
+  if (!old) return result(failed);
+  return result(gone ? "gone" : "changed");
 }
 
 function withOneLineBreak(live: string, from: number, to: number): TextOp {
@@ -369,14 +368,14 @@ function placeOp(
     if (region.trim() && region.trim() === op.insert.trim()) return "done";
     if (neighboursGone(op.from, before, desc, live)) return "gone";
     // New whole lines go next to what others typed there, never inside it.
-    if (op.insert.endsWith("\n")) {
-      const at = outerFrom + region.lastIndexOf("\n") + 1;
-      if (at > 0 && live[at - 1] !== "\n") return "changed";
-      return { from: at, to: at, insert: op.insert };
-    }
     if (op.insert.startsWith("\n") && op.from === before.length) {
       const newline = region.indexOf("\n");
       const at = newline === -1 ? outerTo : outerFrom + newline;
+      return { from: at, to: at, insert: op.insert };
+    }
+    if (op.insert.endsWith("\n")) {
+      const at = outerFrom + region.lastIndexOf("\n") + 1;
+      if (at > 0 && live[at - 1] !== "\n") return "changed";
       return { from: at, to: at, insert: op.insert };
     }
     if (region || desc.mapPos(op.from, 1, MapMode.TrackDel) === null) return "changed";

@@ -234,6 +234,31 @@ describe("while the review is open", () => {
     everyoneHas(room, NOTE.replace("cat", "dog"));
   });
 
+  it("still knows where to add text after an undo and a redo around it", () => {
+    const [room, ana, ben] = open("one\ntwo");
+    ana.propose("one\nnew\ntwo");
+    ben.edit((t) => t.delete(0, t.length));
+    room.sync();
+    assert.deepEqual(ana.states, ["gone"]);
+    ben.undo();
+    room.sync();
+    assert.deepEqual(ana.states, ["ready"]);
+    ana.accept();
+    everyoneHas(room, "one\nnew\ntwo");
+  });
+
+  it("adds at the very end of the note, after what others typed there", () => {
+    for (const added of ["\n", "\nmore", "\nmore\n"]) {
+      const [room, ana, ben] = open(NOTE);
+      ana.propose(NOTE + added);
+      assert.deepEqual(ana.states, ["ready"]);
+      ben.typeAfter("End", " (Ben)");
+      room.sync();
+      ana.accept();
+      everyoneHas(room, `${NOTE} (Ben)${added}`);
+    }
+  });
+
   it("applies the parts that still fit and leaves the rest", () => {
     const [room, ana, ben] = open(NOTE);
     ana.propose(NOTE.replace("x = 1", "x = 3").replace("cat", "dog"));
