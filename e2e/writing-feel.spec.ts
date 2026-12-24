@@ -23,12 +23,14 @@ async function openNote(
   } else {
     await page.keyboard.press("Delete");
   }
+  await expect(page.locator(".latex-preview")).toHaveText("");
   if (opts.text) {
     await page.evaluate((text) => navigator.clipboard.writeText(text), opts.text);
     await page.keyboard.press("ControlOrMeta+v");
-    await expect(page.locator(".latex-preview .vt-tex-src").first()).toBeVisible();
+    // The caret is at the end, so the last words are on screen.
+    await expect(content).toContainText(opts.text.trim().slice(-12));
+    await expect(page.locator(".latex-preview")).not.toHaveText("");
   }
-  if (!opts.text) await expect(page.locator(".latex-preview")).toHaveText("");
 }
 
 const type = (page: Page, text: string) => page.keyboard.type(text, { delay: 45 });
