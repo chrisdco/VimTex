@@ -508,6 +508,18 @@ test.describe("Inline scratchpad contract", () => {
     await expect(display.first()).toBeAttached({ timeout: 5_000 });
   });
 
+  test("typed dollars become widgets in Live, prices do not", async ({ page }) => {
+    await openSheet(page);
+    await insertMode(page);
+    await page.keyboard.type("costs $5 and $10, so $x^2$ or $$y$$ ok");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("o");
+
+    await expect(page.locator(".cm-math-widget")).toHaveCount(2);
+    await expect(page.locator(".cm-math-widget.cm-math-display")).toHaveCount(1);
+    await expect.poll(async () => editorText(page)).toContain("costs $5 and $10, so");
+  });
+
   test("multi-line display math renders in Live", async ({ page }) => {
     await openSheet(page);
     await insertMode(page);
