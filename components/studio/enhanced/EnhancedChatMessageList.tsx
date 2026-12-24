@@ -18,7 +18,7 @@ import { EnhancedStreamingReply } from "@/components/studio/enhanced/EnhancedStr
 import { EnhancedThinking } from "@/components/studio/enhanced/EnhancedThinking";
 
 const EMPTY_SUGGESTIONS = [
-  "@vimothy fix the equation in section 2",
+  "/practice",
   "@vimothy tighten the introduction",
 ];
 
@@ -50,6 +50,7 @@ type ChatMessageListProps = {
   onSkipChange?: (changeId: string, skip: boolean) => void;
   readOnly?: boolean;
   streamingText?: string | null;
+  waitingText?: string | null;
   messageContexts?: Record<string, SelectionContextPreview>;
 };
 
@@ -80,6 +81,7 @@ export function EnhancedChatMessageList({
   onSkipChange,
   readOnly = false,
   streamingText = null,
+  waitingText = null,
   messageContexts = {},
 }: ChatMessageListProps) {
   const blocks = groupChatMessages(messages, currentClientId, currentUserName);
@@ -288,7 +290,7 @@ export function EnhancedChatMessageList({
                   {DEFAULT_AI_AGENT.name}
                 </span>
               </span>
-              <span className="vt-chat-block__time">streaming</span>
+              <span className="vt-chat-block__time">{streamingText?.trim() ? "writing" : "thinking"}</span>
             </div>
             {streamingText?.trim() ? (
               <div className="vt-chat-msg__bubble">
@@ -299,7 +301,7 @@ export function EnhancedChatMessageList({
                 />
               </div>
             ) : (
-              <EnhancedThinking busy />
+              <EnhancedThinking label={waitingText} />
             )}
           </div>
         ) : null}

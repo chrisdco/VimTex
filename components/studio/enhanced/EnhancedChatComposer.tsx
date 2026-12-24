@@ -468,7 +468,7 @@ export function EnhancedChatComposer({
           Vimothy is responding… type to queue a follow-up
         </p>
       ) : slashCommandsEnabled && !input.trim() && !replyTarget ? (
-        <p className="vt-chat-composer__hint">
+        <p className="vt-chat-composer__hint max-md:hidden">
           {chatMode === "ask" ? (
             <>Ask mode — answers only · switch to Edit to change the note</>
           ) : chatMode === "plan" ? (
