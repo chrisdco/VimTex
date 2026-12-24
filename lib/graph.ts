@@ -36,6 +36,7 @@ const bare = (name: string) => name.replace(/^\\/, "");
 
 /** The function an equation states, or null when it is not a plain one. */
 export function readGraph(tex: string): Graph | null {
+  tex = tex.replace(/\\(?:tag\*?|label)\{[^{}]*\}|\\(?:notag|nonumber)(?![a-zA-Z])/g, " ");
   if (tex.length > MAX_TEX || /\\begin|\\\\|&|[<>]/.test(tex)) return null;
   const sides = tex.split("=");
   if (sides.length !== 2) return null;
@@ -58,7 +59,7 @@ export function readGraph(tex: string): Graph | null {
     const params = vars.filter((v) => v !== x);
     if (params.length > MAX_PARAMS) return null;
     const graph = {
-      node,
+      node: oddRoots(node),
       x,
       y: `${y}${named[2]}${input ? `(${input})` : ""}`,
       params,
@@ -70,20 +71,57 @@ export function readGraph(tex: string): Graph | null {
   }
 }
 
+/** `x^{1/3}` is the cube root here, as `\\sqrt[3]{x}` is: defined below 0 too. */
+function oddRoots(n: Node): Node {
+  if (n.k === "num" || n.k === "var") return n;
+  const a = oddRoots(n.a);
+  if (!("b" in n)) return { ...n, a };
+  if (n.k === "pow") {
+    const minus = n.b.k === "neg";
+    const by = n.b.k === "neg" ? n.b.a : n.b;
+    if (by.k === "div" && by.b.k === "num" && by.b.v % 2 === 1 && by.b.v > 1) {
+      const top = by.a.k === "neg" ? by.a.a : by.a;
+      if (top.k === "num" && Number.isInteger(top.v)) {
+        const v = minus !== (by.a.k === "neg") ? -top.v : top.v;
+        return { k: "pow", a: { k: "root", a, n: by.b.v }, b: { k: "num", v } };
+      }
+    }
+  }
+  return { ...n, a, b: oddRoots(n.b) };
+}
+
+/** Everything the formula divides by. */
+function bottomsOf(n: Node): Node[] {
+  if (n.k === "num" || n.k === "var") return [];
+  const own = n.k === "div" ? [n.b]
+    : n.k === "pow" && (n.b.k === "neg" || (n.b.k === "num" && n.b.v < 0)) ? [n.a] : [];
+  return [...own, ...bottomsOf(n.a), ...("b" in n ? bottomsOf(n.b) : [])];
+}
+
+export type Curve = ((x: number) => number) & {
+  /** What it divides by: a hole may hide where one of these is 0. */
+  bottoms?: ((x: number) => number)[];
+};
+
 /** A curve for this one set of values. NaN where it is undefined. */
-export function curve(graph: Graph, params: Params = {}): (x: number) => number {
+export function curve(graph: Graph, params: Params = {}): Curve {
   const at: Params = {};
   for (const p of graph.params) at[p] = params[p] ?? 1;
-  return (x) => {
+  const of = (node: Node) => (x: number) => {
     at[graph.x] = x;
-    return evaluate(graph.node, at).v;
+    return evaluate(node, at).v;
   };
+  return Object.assign(of(graph.node), { bottoms: bottomsOf(graph.node).map(of) });
 }
+
+/** Defined at this one point only, as (-2)^x is at each whole number. */
+const alone = (f: Curve, x: number, by: number) =>
+  !Number.isFinite(f(x - by)) && !Number.isFinite(f(x + by));
 
 function hasPoints(graph: Graph): boolean {
   const f = curve(graph);
   for (let i = -200; i <= 200; i += 1) {
-    if (Number.isFinite(f(i / 2)) || Number.isFinite(f(i / 200))) return true;
+    for (const x of [i / 2, i / 200]) if (Number.isFinite(f(x)) && !alone(f, x, 1e-6)) return true;
   }
   return false;
 }
@@ -121,7 +159,7 @@ function jumpIn(f: (x: number) => number, a: number, b: number): number | null {
 const SCAN = 500;
 
 /** Roots, turning points, holes, gaps and ends of the curve in ±reach. */
-export function features(f: (x: number) => number, reach: number): Feature[] {
+export function features(f: Curve, reach: number): Feature[] {
   const out: Feature[] = [];
   const step = reach / SCAN;
   const xs: number[] = [];
@@ -147,6 +185,7 @@ export function features(f: (x: number) => number, reach: number): Feature[] {
         : { kind: "gap", x, y: NaN });
       continue;
     }
+    if (!ok(i - 1) && !ok(i + 1) && alone(f, x, smooth)) continue;
     for (const j of [i - 1, i + 1]) {
       // An end counts only where the curve is of ordinary size, not where a
       // number got too big or too small to hold.
@@ -203,6 +242,24 @@ export function features(f: (x: number) => number, reach: number): Feature[] {
       }
     }
   }
+  // Holes that fall between two of the points looked at, such as x = 1/3.
+  for (const g of f.bottoms ?? []) {
+    for (let i = 1; i < xs.length - 2; i += 1) {
+      let [a, b] = [xs[i]!, xs[i + 1]!];
+      const from = g(a);
+      if (!(from * g(b) < 0)) continue;
+      for (let n = 0; n < 50; n += 1) {
+        const mid = (a + b) / 2;
+        if (g(mid) * from > 0) a = mid;
+        else b = mid;
+      }
+      const [l, r] = [f(a - smooth), f(a + smooth)];
+      const flat = (p: number, q: number) => Math.abs(p - q) < 0.01 * (1 + Math.abs(p));
+      if (Math.abs(g(a)) < 1e-6 && flat(l, r) && flat(l, f(a - smooth * 2)) && Math.abs(l) < HUGE) {
+        out.push({ kind: "hole", x: a, y: (l + r) / 2 });
+      }
+    }
+  }
   return out.filter(
     (p, i) => !out.slice(0, i).some((q) => q.kind === p.kind && Math.abs(q.x - p.x) < step / 2),
   );
@@ -216,7 +273,7 @@ function tidy(v: number, scale: number): number {
 }
 
 /** The first window: what happens to the curve is in it, blow-ups are not. */
-export function chooseView(f: (x: number) => number): { view: View; marks: Feature[] } {
+export function chooseView(f: Curve): { view: View; marks: Feature[] } {
   let marks = features(f, 10);
   if (marks.length <= 8) {
     const wide = features(f, 100);
@@ -227,7 +284,9 @@ export function chooseView(f: (x: number) => number): { view: View; marks: Featu
   let x0 = -5;
   let x1 = 5;
   if (marks.length > 10) {
-    const half = Math.max(0.2, 100 / marks.length);
+    // Waves that get closer together, as in sin(x^2), still show a few.
+    const near = marks.map((p) => Math.abs(p.x)).sort((a, b) => a - b)[8]!;
+    const half = Math.max(0.2, 100 / marks.length, near);
     x0 = -half;
     x1 = half;
   } else if (marks.length) {

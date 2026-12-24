@@ -120,11 +120,12 @@ export function CommandPalette({
   }
 
   useEffect(() => {
-    if (!open) return;
+    // Opened as it loads, the first frame can come before there is a box.
+    if (!open || !mounted) return;
     const frame = requestAnimationFrame(() => inputRef.current?.focus());
     // Closed before the frame came: do not pull focus into a hidden box.
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [open, mounted]);
 
   useEffect(() => {
     if (!open) return;

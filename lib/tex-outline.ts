@@ -3,6 +3,8 @@
  * Pure buffer parse — no AI. Works offline for the common case.
  */
 
+import { withoutEmphasis } from "./emphasis.ts";
+
 export type OutlineLevel =
   | "part"
   | "chapter"
@@ -135,7 +137,7 @@ function findSectionAt(
   if (atx) {
     return {
       level: ATX_LEVELS[Math.min(atx[1]!.length, ATX_LEVELS.length) - 1]!,
-      title: truncate(atx[2]!, MAX_TITLE),
+      title: truncate(withoutEmphasis(atx[2]!), MAX_TITLE),
     };
   }
   const m = SECTION_RE.exec(trimmed);
@@ -148,7 +150,7 @@ function findSectionAt(
   }
   const braced = readBracedArg(trimmed, i);
   if (!braced) return { level, title: "(untitled)" };
-  const title = truncate(braced.text, MAX_TITLE) || "(untitled)";
+  const title = truncate(withoutEmphasis(braced.text), MAX_TITLE) || "(untitled)";
   return { level, title };
 }
 

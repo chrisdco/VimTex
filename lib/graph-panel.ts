@@ -1,7 +1,7 @@
 import "../components/graph.css";
 import {
   chooseView, curve, describeGraph, readGraph, sampleCurve, show, ticks, zoom,
-  type Feature, type Graph, type Params, type View,
+  type Curve, type Feature, type Graph, type Params, type View,
 } from "./graph.ts";
 import { withSharedMacros } from "./shared-macros.ts";
 
@@ -40,7 +40,7 @@ const pretty = (name: string) =>
 
 export function createGraphPanel(onClose: () => void): GraphPanel {
   let graph: Graph | null = null;
-  let f: (x: number) => number = () => NaN;
+  let f: Curve = () => NaN;
   let view: View = { x0: -5, x1: 5, y0: -5, y1: 5 };
   let marks: Feature[] = [];
   let params: Params = {};

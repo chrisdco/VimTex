@@ -1,4 +1,5 @@
 import { deriveDocumentTitle } from "./document-title.ts";
+import { commandsToStars } from "./emphasis-convert.ts";
 import { vimtexToMarkdownDollars } from "./math-delimiters.ts";
 import {
   definitionOf,
@@ -9,7 +10,14 @@ import {
   type Macro,
   type MacroSet,
 } from "./macros.ts";
-import { equationsOf, isBuiltInCommand, parseNote, renderNoteToHtml } from "./render-note.ts";
+import {
+  emphasisIn,
+  equationsOf,
+  isBuiltInCommand,
+  listItemsIn,
+  parseNote,
+  renderNoteToHtml,
+} from "./render-note.ts";
 import { sharedMacros } from "./shared-macros.ts";
 import { sketchesToMarkdown, sketchesToTex } from "./sketch.ts";
 import { SKETCH_MIME, sketchClipFor } from "./sketch-clipboard.ts";
@@ -70,6 +78,9 @@ function escapeOverleafChars(line: string): string {
           i += 1;
         }
         i -= 1;
+      } else if (line[i] === "*") {
+        // TeX has its own `\*`, which prints nothing.
+        out = `${out.slice(0, -1)}*`;
       } else {
         out += line[i]!;
       }
@@ -91,30 +102,85 @@ function escapeOverleafChars(line: string): string {
   return out;
 }
 
+// Stand-ins no note holds: Unicode keeps these code points for internal use.
+const MATHS = "\uFDD0";
+const BOLD = "\uFDD1";
+const ITALIC = "\uFDD2";
+const END = "\uFDD3";
+const BULLET = "\uFDD4";
+const NUMBER = "\uFDD5";
+const STAND_INS = /[\uFDD0-\uFDD5]/g;
+
 /**
  * Rebuild a compilable fragment: wrap bare math, keep `\( \)` / `\[ \]`,
- * turn `#` headings into sections, escape leftover specials in prose.
+ * turn `#` headings into sections and stars into `\textbf{}` / `\emph{}`,
+ * escape leftover specials in prose.
  */
-export function noteToOverleafBody(note: string): string {
-  const segments = parseNote(note);
-  let out = "";
-  let cursor = 0;
-  for (const seg of segments) {
-    if (seg.from > cursor) {
-      out += escapeOverleafText(note.slice(cursor, seg.from));
-    }
-    if (seg.type === "math") {
-      const inner = seg.content;
-      out += seg.display ? `\\[${inner}\\]` : `\\(${inner}\\)`;
-    } else {
-      out += escapeOverleafText(seg.content);
-    }
-    cursor = seg.to;
+export function noteToOverleafBody(raw: string): string {
+  const note = raw.replace(STAND_INS, "");
+  const maths: string[] = [];
+  const swaps: Array<{ from: number; to: number; text: string }> = [];
+  for (const seg of parseNote(note)) {
+    if (seg.type !== "math") continue;
+    maths.push(seg.display ? `\\[${seg.content}\\]` : `\\(${seg.content}\\)`);
+    swaps.push({ from: seg.from, to: seg.to, text: MATHS });
   }
-  if (cursor < note.length) {
-    out += escapeOverleafText(note.slice(cursor));
+  for (const { kind, from, bodyFrom, bodyTo, to, tex } of emphasisIn(note)) {
+    if (tex) continue;
+    swaps.push({ from, to: bodyFrom, text: kind === "strong" ? BOLD : ITALIC });
+    swaps.push({ from: bodyTo, to, text: END });
   }
-  return out;
+  const numbers: number[] = [];
+  for (const [from, { marker, number }] of listItemsIn(note)) {
+    if (number !== null) numbers.push(number);
+    const text = number === null ? BULLET : NUMBER;
+    swaps.push({ from, to: from + marker.length, text });
+  }
+  let text = "";
+  let at = 0;
+  for (const swap of swaps.sort((a, b) => a.from - b.from)) {
+    text += note.slice(at, swap.from) + swap.text;
+    at = swap.to;
+  }
+  // Whole lines at once, so a heading keeps the maths and bold words in it.
+  let used = 0;
+  const lines = asTexLists(escapeOverleafText(text + note.slice(at)), numbers);
+  return lines.replace(STAND_INS, (mark) => {
+    if (mark === MATHS) return maths[used++]!;
+    return mark === BOLD ? "\\textbf{" : mark === ITALIC ? "\\emph{" : "}";
+  });
+}
+
+/** Lines that start with a list stand-in, as `itemize` and `enumerate`. */
+function asTexLists(text: string, numbers: number[]): string {
+  if (!/[\uFDD4\uFDD5]/.test(text)) return text;
+  const out: string[] = [];
+  let open = "";
+  let used = 0;
+  const close = () => {
+    if (open) out.push(`\\end{${open}}`);
+    open = "";
+  };
+  for (const line of text.split("\n")) {
+    const kind = line[0] === BULLET ? "itemize" : line[0] === NUMBER ? "enumerate" : "";
+    if (!kind) {
+      if (!/^ {2,}\S/.test(line)) close();
+      out.push(line);
+      continue;
+    }
+    if (open !== kind) {
+      close();
+      open = kind;
+      out.push(`\\begin{${kind}}`);
+      const first = kind === "enumerate" ? numbers[used]! : 1;
+      if (first !== 1) out.push(`\\setcounter{enumi}{${first - 1}}`);
+    }
+    if (kind === "enumerate") used += 1;
+    // `\item [a]` would take the bracket for a label.
+    out.push(`\\item ${line.slice(1).replace(/^\[/, "{[}")}`);
+  }
+  close();
+  return out.join("\n");
 }
 
 /** Works whether or not LaTeX, or a package, already has a command of that name. */
@@ -172,7 +238,7 @@ export function toMarkdownMathFile(
   sketches = readSketch,
 ): string {
   const converted = sketchesToMarkdown(
-    vimtexToMarkdownDollars(withMacrosWrittenOut(note, macros)),
+    vimtexToMarkdownDollars(commandsToStars(withMacrosWrittenOut(note, macros))),
     sketches,
   );
   return converted.endsWith("\n") ? converted : `${converted}\n`;

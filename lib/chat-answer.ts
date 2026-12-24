@@ -26,6 +26,8 @@ const FENCE = /^\s*```\s*([\w+-]*)\s*$/;
 const HEADING = /^\s{0,3}#{1,6}\s+(.+?)\s*#*$/;
 const ITEM = /^(\s*)(?:([-*+•])|(\d{1,3})[.)])\s+(\S.*)$/;
 const RULE = /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/;
+const MATHS_ENV =
+  /^(?:align(?:ed|at)?|gather(?:ed)?|equation|split|cases|array|[bBpvV]?(?:small)?matrix)\*?$/;
 /** A last line that is only the start of a marker: `-`, `2`, `##`, "```la". */
 const HALF_MARKER = /^\s*(?:[-*+•_]+|\d{1,3}[.)]?|#{1,6}|`{1,3}[\w+-]*)\s*$/;
 /** `@@@PATCH` on its way: the note edit itself is never part of the answer. */
@@ -153,7 +155,10 @@ function closerOf(text: string, from: number, close: string): number {
 /** Where `**` closes, past any formula or code in between. */
 function strongEnd(text: string, from: number, mark: string): number {
   for (let i = from; i < text.length; i += 1) {
-    if (text.startsWith(mark, i)) return i;
+    if (text.startsWith(mark, i)) {
+      // `***both***` is bold around italic: the last two stars close the bold.
+      return text[from] === "*" && text[i + 2] === "*" ? i + 1 : i;
+    }
     const two = text.slice(i, i + 2);
     if (two === "\\(" || two === "\\[") {
       const end = closerOf(text, i + 2, two === "\\(" ? "\\)" : "\\]");
@@ -199,6 +204,28 @@ export function parseInline(text: string, live = false): Inline[] {
       const display = two === "\\[";
       i = math(i + 2, display ? "\\]" : "\\)", display);
       continue;
+    }
+    const command = ch === "\\" && rest.match(/^\\(textbf|textit|emph)\{([^{}\n]+)\}/);
+    if (command) {
+      const kind = command[1] === "textbf" ? "strong" : "em";
+      push({ kind, children: parseInline(command[2]!) });
+      i += command[0].length;
+      continue;
+    }
+    // A whole environment written without \[ and \] around it.
+    const env = /^\\begin\{([a-z]+\*?)\}/.exec(rest)?.[1];
+    if (env && MATHS_ENV.test(env)) {
+      const close = `\\end{${env}}`;
+      const end = text.indexOf(close, i);
+      if (end !== -1) {
+        push({ kind: "math", tex: text.slice(i, end + close.length), display: true });
+        i = end + close.length;
+        continue;
+      }
+      if (live) {
+        push({ kind: "math", tex: rest, display: true, open: true });
+        break;
+      }
     }
     if (ch === "\\") {
       if (live && rest.length === 1) break;
@@ -265,6 +292,14 @@ export function parseInline(text: string, live = false): Inline[] {
         const children = parseInline(rest.slice(1), true);
         if (children.length > 0) push({ kind: "em", children });
         break;
+      }
+    }
+    if (ch === "_" && !/\w/.test(text[i - 1] ?? "")) {
+      const em = rest.match(/^_([^_\s](?:[^_\n]*[^_\s])?)_(?!\w)/);
+      if (em) {
+        push({ kind: "em", children: parseInline(em[1]!) });
+        i += em[0].length;
+        continue;
       }
     }
     buf += ch;

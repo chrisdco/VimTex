@@ -24,7 +24,7 @@ const SENTENCE = /(?<![\\a-zA-Z{])[a-zA-Z]{2,}[,.;:]?\s+[a-zA-Z]{2,}/;
  * amount and what is said about it.
  */
 const MONEY =
-  /^\d[\d.,]{0,15}(?:\s*[-–—]\s*\d[\d.,]{0,15})?(?:\\%|[kKmMbB](?![a-zA-Z])|\/[a-z]+)?(?:\s*[-–—/]$|[,.;:!?)]*\s+["'“(]*(?:[a-zA-Z]{3,}|(?:is|or|to|in|of|on|at|as|by|if|an|it|we|so|a\s+[a-z]{2,})(?![a-zA-Z])))/;
+  /^\d[\d.,]{0,15}(?:\s*[-–—]\s*\d[\d.,]{0,15})?(?:\\%|[kKmMbB](?![a-zA-Z])|\/[a-z]+)?(?:\s*[-–—/]$|[,.;:!?)*]*\s+["'“(]*(?:[a-zA-Z]{3,}|(?:is|or|to|in|of|on|at|as|by|if|an|it|we|so|a\s+[a-z]{2,})(?![a-zA-Z])))/;
 const ENDS_IN_CURRENCY = /^\d[\s\S]*\b(?:US|CA|AU|NZ|HK|SG)$/;
 const WORD = /(?<![\\a-zA-Z{])[a-zA-Z]{3}/;
 /** What tells half-typed maths from a price or a shell variable. */

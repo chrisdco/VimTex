@@ -1,11 +1,10 @@
 import { generateText } from "ai";
 import { appUrl, createModel } from "@/lib/ai-backend";
-import { formatAiError } from "@/lib/ai-errors";
-import { AI_KEYS } from "@/lib/ai-providers";
+import { aiErrorDetail, formatAiError } from "@/lib/ai-errors";
+import { AI_KEYS, BAD_AI_KEY, isUsableAiKey } from "@/lib/ai-providers";
 
 export const runtime = "nodejs";
 
-const MAX_KEY_CHARS = 500;
 const TIMEOUT_MS = 20_000;
 
 /**
@@ -21,8 +20,11 @@ export async function POST(req: Request) {
   }
   const service = AI_KEYS.find((k) => k.backend === body.backend);
   const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
-  if (!service || !apiKey || apiKey.length > MAX_KEY_CHARS) {
+  if (!service || !apiKey) {
     return Response.json({ error: "Add a key first." }, { status: 400 });
+  }
+  if (!isUsableAiKey(apiKey)) {
+    return Response.json({ error: BAD_AI_KEY }, { status: 400 });
   }
   const app = { appName: "VimTex", appUrl: appUrl() };
   try {
@@ -36,7 +38,7 @@ export async function POST(req: Request) {
   } catch (err) {
     const late = err instanceof Error && err.name === "TimeoutError";
     return Response.json(
-      { error: late ? `${service.name} took too long to answer.` : formatAiError(err instanceof Error ? err.message : String(err), {
+      { error: late ? `${service.name} took too long to answer.` : formatAiError(aiErrorDetail(err), {
               modelLabel: service.name,
             }) },
       { status: 502 },

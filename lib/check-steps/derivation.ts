@@ -254,6 +254,7 @@ function judgeEqual(a: Side, b: Side, ctx: Context): Verdict {
 }
 
 type Equation = { l: Side; r: Side };
+const CIRCULAR = /\\(?:sin|cos|tan|sec|csc|cot)(?![a-zA-Z])/;
 const constantSolution = (e: Equation) =>
   Boolean(e.l.expr?.lone && e.r.expr && e.r.expr.vars.length === 0);
 
@@ -398,6 +399,9 @@ function judgeValue(
   const all = [now, ...above].flatMap((e) => [e.l.expr!, e.r.expr!]);
   const doubt = all.flatMap((x) => x.doubts)[0];
   if (doubt) return unknown(doubt);
+  if (Math.abs(value) >= 10 && above.some((e) => CIRCULAR.test(e.l.tex + e.r.tex))) {
+    return unknown("the angle may be in degrees");
+  }
   if (all.some((x) => x.decimal)) return unknown("a number may have been rounded");
   if (all.some((x) => x.branchy)) return unknown("roots and powers can add or lose solutions");
   if (ctx.otherRules) return unknown(RULES_WHY);

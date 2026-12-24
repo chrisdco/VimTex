@@ -13,13 +13,16 @@ export type PracticeProblem = {
 export type PracticeReply = { intro: string; problems: PracticeProblem[] };
 
 const LABEL =
-  /^[\s>#*_-]*(problem|hint|answer|solution)(?:\s+(\d{1,2}))?(?:\s*\([^)\n]*\))?[\s*_]*(?:([:.])[*_]*(?:\s+|$)|$)(.*)$/i;
+  /^[\s>#*_-]*(?:\d{1,2}[.)][\s*_]+)?(problem|hint|answer|solution)(?:\s+(\d{1,2}))?(?:[\s*_]*\([^)\n]*\))?[\s*_]*(?:([:.])[*_]*(?:\s+|$)|$)(.*)$/i;
 const LABELS = ["problem 1:", "hint:", "answer:", "solution:"];
 
 /** `**Hint: look at \(x\)**` leaves a lone `**` once its label is taken. */
 function tidy(text: string): string {
   const stars = text.match(/\*\*/g)?.length ?? 0;
-  return (stars % 2 ? text.replace(/\*\*\s*$/, "") : text).trim();
+  return (stars % 2 ? text.replace(/\*\*\s*$/, "") : text)
+    // The line drawn between two problems belongs to neither.
+    .replace(/\n\s*(?:-{3,}|\*{3,})\s*$/, "")
+    .trim();
 }
 
 /** The last line may be a label that is still arriving: `**Ans`. */
@@ -56,9 +59,10 @@ export function parsePracticeReply(raw: string, live = false): PracticeReply | n
       add = (more) => void (next.problem += `${more}\n`);
     } else {
       // Answers may also come together at the end, by number.
-      const to = number
-        ? problems.find((problem) => problem.number === number)
-        : problems.at(-1);
+      const named = number && problems.find((problem) => problem.number === number);
+      // "Hint 2" is the second hint of this problem, unless problem 2 lacks one.
+      const own = kind !== "hint" || (named && !named.hint) || named === problems.at(-1);
+      const to = number && own ? named : problems.at(-1);
       if (!to) return null;
       const field = kind === "hint" ? "hint" : "answer";
       add = (more) => void (to[field] += `${more}\n`);

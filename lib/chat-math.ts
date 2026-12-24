@@ -3,6 +3,7 @@
  * Delimiter conversion is shared with import via `math-delimiters.ts`.
  */
 
+import { commandsToStars } from "./emphasis-convert.ts";
 import { markdownDollarsToVimtex } from "./math-delimiters.ts";
 
 /** True when a snippet is almost certainly TeX, not prose code. */
@@ -86,7 +87,7 @@ function promoteTexInner(inner: string): string {
 /** Full display-side prep before parseNote. */
 export function prepareChatMathText(text: string): string {
   return normalizeChatMathDelimiters(
-    unwrapTexBackticks(unwrapTexEmphasis(text)),
+    unwrapTexBackticks(unwrapTexEmphasis(commandsToStars(text))),
   );
 }
 

@@ -20,6 +20,7 @@ import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import { mathInlineWidgets } from "@/lib/cm-math-widgets";
 import { copySketches } from "@/lib/cm-sketch-clipboard";
 import { liveSketches } from "@/lib/cm-sketches";
+import { emphasisInEditor } from "@/lib/cm-emphasis";
 import { readingWidthExtension } from "@/lib/cm-reading-width";
 import { editorPlaceholder } from "@/lib/cm-placeholder";
 import { createLatexCompletionExtension } from "@/lib/cm-latex-completion";
@@ -391,7 +392,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
           ...(workspace.readOnly
             ? [EditorState.readOnly.of(true), EditorView.editable.of(false)]
             : []),
-          inlineMathRef.current.of(inlineMath ? [mathInlineWidgets, liveSketches] : []),
+          inlineMathRef.current.of(inlineMath ? [mathInlineWidgets, emphasisInEditor, liveSketches] : []),
           readingWidthRef.current.of(
             readingWidth ? readingWidthExtension() : [],
           ),
@@ -506,7 +507,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       if (!view) return;
       view.dispatch({
         effects: inlineMathRef.current.reconfigure(
-          inlineMath ? [mathInlineWidgets, liveSketches] : [],
+          inlineMath ? [mathInlineWidgets, emphasisInEditor, liveSketches] : [],
         ),
       });
     }, [inlineMath]);
