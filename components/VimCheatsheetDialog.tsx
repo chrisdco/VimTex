@@ -35,6 +35,14 @@ function appRows(): Array<{ keys: string; action: string }> {
       keys: formatShortcut({ mod: true, shift: true, key: "D" }),
       action: "Light / dark theme",
     },
+    {
+      keys: formatShortcut({ mod: true, alt: true, key: "M" }),
+      action: "Comment on the selection",
+    },
+    {
+      keys: formatShortcut({ mod: true, alt: true, key: "N / P" }),
+      action: "Next / previous comment",
+    },
     { keys: "/", action: "Slash commands in chat" },
     { keys: "Alt+Click", action: "Point at an equation for everyone" },
   ];
@@ -49,6 +57,8 @@ function vimRows(): Array<{ keys: string; action: string }> {
     { keys: "dd / yy / p", action: "Delete / yank / paste" },
     { keys: "u / Ctrl-r", action: "Undo / redo" },
     { keys: "v", action: "Visual select" },
+    { keys: "gc", action: "Comment on selection or line" },
+    { keys: "]c / [c", action: "Next / previous comment" },
   ];
 }
 

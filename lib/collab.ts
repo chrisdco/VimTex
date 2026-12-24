@@ -1,4 +1,5 @@
 import { avatarUrlFor } from "./avatars";
+import { TEAM_ID_PATTERN } from "./team/contract";
 import type { CollabUser } from "./types";
 
 const NAMES = [
@@ -161,6 +162,18 @@ export function readRoomFromLocation(): string | null {
   return room || null;
 }
 
+/** The team in `/?room=ID&team=TEAMID`. */
+export function readTeamFromLocation(): string | null {
+  if (typeof window === "undefined") return null;
+  const team = new URLSearchParams(window.location.search).get("team")?.trim();
+  return team && TEAM_ID_PATTERN.test(team) ? team : null;
+}
+
+/** Address of a room on this site. It never holds a key or a pass. */
+export function roomHref(room: string, teamId?: string | null): string {
+  return `/?${new URLSearchParams({ room, ...(teamId ? { team: teamId } : {}) })}`;
+}
+
 export function writeRoomToLocation(
   room: string,
   opts?: {
@@ -168,11 +181,15 @@ export function writeRoomToLocation(
     clearEditSecret?: boolean;
     editSecret?: string | null;
     viewToken?: string | null;
+    /** The team this room is opened through, if any. */
+    teamId?: string | null;
   },
 ): void {
   if (typeof window === "undefined") return;
   const url = new URL(window.location.href);
   url.searchParams.set("room", room);
+  if (opts?.teamId) url.searchParams.set("team", opts.teamId);
+  else url.searchParams.delete("team");
   url.searchParams.delete("view");
   url.searchParams.delete("edit");
   const hash = new URLSearchParams(

@@ -6,6 +6,9 @@ tell you. This folder asks the same 50 questions every time and checks the answe
 **No model has been scored yet.** The answers that come with this folder were written by hand to prove that the checks
 work. Passing 50 of 50 means "the checks accept correct answers", nothing more.
 
+Whether an edit is safe for the other people in the note has nothing to do with the model. That is checked in
+[`edit-safety/`](../edit-safety/README.md).
+
 ## How it works
 
 1. A **case** is a small note, a request, the mode (Ask, Edit or Plan) and what must be true afterwards.

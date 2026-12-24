@@ -3,6 +3,7 @@ import Script from "next/script";
 import { Geist, Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import { STRIP_EXTENSION_HYDRATION_ATTRS_SCRIPT } from "@/lib/strip-extension-hydration-attrs";
+import { siteUrl } from "@/lib/launch-config";
 import "./globals.css";
 
 const geist = Geist({
@@ -35,9 +36,7 @@ const jetbrainsMono = localFont({
   preload: false,
 });
 
-const appUrl =
-  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ??
-  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://127.0.0.1:3001");
+const appUrl = siteUrl(process.env);
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),

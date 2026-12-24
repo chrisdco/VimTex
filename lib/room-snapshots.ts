@@ -7,6 +7,7 @@ import {
   loadEditSecret,
   readViewTokenFromLocation,
 } from "./room-auth";
+import { passHeaders } from "./team/room-pass";
 
 export type SnapshotKind =
   | "manual"
@@ -25,7 +26,8 @@ export type RoomSnapshotMeta = {
   kind?: SnapshotKind;
   contentHash?: string;
   charLength?: number;
-  createdBy?: { name?: string; clientId?: number };
+  /** `memberId` means a team pass proved the name; otherwise someone typed it. */
+  createdBy?: { name?: string; clientId?: number; memberId?: string };
   pinned?: boolean;
 };
 
@@ -41,11 +43,26 @@ export type SnapshotDiffSummary = {
   truncated?: boolean;
 };
 
-function snapshotHeaders(auth?: SnapshotAuth): HeadersInit {
+export class SnapshotRequestError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** A room opened through a team uses its pass; any other room uses its link. */
+async function snapshotHeaders(
+  roomId: string,
+  opts?: SnapshotAuth,
+): Promise<Record<string, string>> {
+  const byPass = await passHeaders(roomId);
+  if (byPass) return byPass;
+  const auth = resolveSnapshotAuth(roomId, opts);
   const headers: Record<string, string> = {};
-  const edit = auth?.editSecret?.trim();
-  const view = auth?.viewToken?.trim();
-  const sessionAuth = auth?.authToken?.trim();
+  const edit = auth.editSecret?.trim();
+  const view = auth.viewToken?.trim();
+  const sessionAuth = auth.authToken?.trim();
   if (edit) headers["x-vimtex-edit"] = edit;
   if (view) headers["x-vimtex-view"] = view;
   if (sessionAuth) headers["x-vimtex-auth"] = sessionAuth;
@@ -76,11 +93,14 @@ export async function listRoomSnapshots(
   const qs = params.toString();
   const res = await fetch(
     `/api/rooms/${encodeURIComponent(roomId)}/snapshots${qs ? `?${qs}` : ""}`,
-    { headers: snapshotHeaders(resolveSnapshotAuth(roomId, auth)) },
+    { headers: await snapshotHeaders(roomId, auth) },
   );
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(body?.error || `Failed to list snapshots (${res.status})`);
+    throw new SnapshotRequestError(
+      res.status,
+      body?.error || `Failed to list snapshots (${res.status})`,
+    );
   }
   const data = (await res.json()) as { snapshots?: RoomSnapshotMeta[] };
   return data.snapshots ?? [];
@@ -106,7 +126,7 @@ export async function forkRoomSnapshot(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        ...snapshotHeaders(resolveSnapshotAuth(roomId, opts?.auth)),
+        ...(await snapshotHeaders(roomId, opts?.auth)),
       },
       body: JSON.stringify({
         ...(opts?.createdBy ? { createdBy: opts.createdBy } : {}),
@@ -155,7 +175,7 @@ export async function createRoomSnapshot(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        ...snapshotHeaders(resolveSnapshotAuth(roomId, opts?.auth)),
+        ...(await snapshotHeaders(roomId, opts?.auth)),
       },
       body: JSON.stringify({
         label: label ?? "",
@@ -182,7 +202,7 @@ export async function fetchSnapshotPreview(
 ): Promise<{ text: string; meta: RoomSnapshotMeta }> {
   const res = await fetch(
     `/api/rooms/${encodeURIComponent(roomId)}/snapshots/${encodeURIComponent(snapId)}`,
-    { headers: snapshotHeaders(resolveSnapshotAuth(roomId, auth)) },
+    { headers: await snapshotHeaders(roomId, auth) },
   );
   const body = (await res.json().catch(() => null)) as {
     text?: string;
@@ -208,7 +228,7 @@ export async function fetchSnapshotDiff(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        ...snapshotHeaders(resolveSnapshotAuth(roomId, auth)),
+        ...(await snapshotHeaders(roomId, auth)),
       },
       body: JSON.stringify({ liveText }),
     },
@@ -240,7 +260,7 @@ export async function restoreRoomSnapshot(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        ...snapshotHeaders(resolveSnapshotAuth(roomId, opts?.auth)),
+        ...(await snapshotHeaders(roomId, opts?.auth)),
       },
       body: JSON.stringify({
         checkpointCurrent: Boolean(opts?.checkpointCurrent),
@@ -276,7 +296,7 @@ export async function patchRoomSnapshot(
       method: "PATCH",
       headers: {
         "content-type": "application/json",
-        ...snapshotHeaders(resolveSnapshotAuth(roomId, auth)),
+        ...(await snapshotHeaders(roomId, auth)),
       },
       body: JSON.stringify(patch),
     },
@@ -300,7 +320,7 @@ export async function deleteRoomSnapshot(
     `/api/rooms/${encodeURIComponent(roomId)}/snapshots/${encodeURIComponent(snapId)}`,
     {
       method: "DELETE",
-      headers: snapshotHeaders(resolveSnapshotAuth(roomId, auth)),
+      headers: await snapshotHeaders(roomId, auth),
     },
   );
   if (!res.ok) {

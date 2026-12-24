@@ -1,0 +1,168 @@
+/* Sketches: the block in the preview and the drawing window. */
+.vt-sketch {
+  position: relative;
+  max-width: 560px;
+  margin: 14px auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  break-inside: avoid;
+}
+/* In Live view. The editor leaves an empty line's room above and below. */
+.cm-sketch-widget {
+  display: block;
+  white-space: normal;
+}
+.cm-sketch-widget .vt-sketch {
+  margin: 0 auto;
+  font-family: var(--font-geist), system-ui, sans-serif;
+}
+.vt-sketch svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.vt-sketch-empty {
+  display: block;
+  padding: 22px 16px;
+  color: var(--mute);
+  font-size: 13px;
+  text-align: center;
+}
+.vt-sketch-edit,
+.vt-sketch-put-back,
+.vt-sketch-tools button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: var(--canvas-elevated);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.vt-sketch-edit {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+@media (hover: hover) {
+  .vt-sketch-edit {
+    opacity: 0;
+  }
+  .vt-sketch:hover .vt-sketch-edit,
+  .vt-sketch-edit:focus-visible {
+    opacity: 1;
+  }
+}
+.vt-sketch-add {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--body-mid);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vt-sketch-add:hover {
+  color: var(--ink);
+}
+.vt-sketch-dialog {
+  width: min(880px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md, 10px);
+  background: var(--canvas-elevated);
+  color: var(--ink);
+}
+.vt-sketch-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.vt-sketch-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.vt-sketch-tools button[aria-pressed="true"] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.vt-sketch-tools button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.vt-sketch-tools .vt-sketch-pen {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  padding: 0;
+}
+.vt-sketch-pen span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.vt-sketch-tools .vt-sketch-done {
+  margin-left: auto;
+}
+.vt-sketch-canvas {
+  display: block;
+  width: 100%;
+  /* Whole sketch stays on screen on a phone held sideways. */
+  max-width: calc((100dvh - 130px) * 16 / 9);
+  margin: 0 auto;
+  height: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  cursor: crosshair;
+  touch-action: none;
+}
+.vt-sketch-canvas[data-eraser] {
+  cursor: cell;
+}
+.vt-sketch-note {
+  min-height: 20px;
+  margin: 8px 0 0;
+  color: var(--mute);
+  font-size: 13px;
+}
+.vt-sketch-put-back {
+  margin-top: 8px;
+}
+.vt-sketch-problem {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 80;
+  transform: translateX(-50%);
+  padding: 10px 14px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: var(--canvas-elevated);
+  color: var(--ink);
+  font-size: 13px;
+}
+.vt-sketch-edit:focus-visible,
+.vt-sketch-put-back:focus-visible,
+.vt-sketch-add:focus-visible,
+.vt-sketch-tools button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .vt-sketch-add {
+    height: 36px;
+  }
+  .vt-sketch-edit,
+  .vt-sketch-put-back,
+  .vt-sketch-tools button {
+    min-height: var(--touch-min);
+  }
+}

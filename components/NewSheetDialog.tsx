@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { TeamTemplatePicker } from "@/components/team/library/TeamTemplatePicker";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import {
   getAllTemplates,
@@ -117,6 +118,7 @@ export function NewSheetDialog({
             );
           })}
         </div>
+        <TeamTemplatePicker />
         <div className="mt-5 flex justify-end">
           <button
             type="button"

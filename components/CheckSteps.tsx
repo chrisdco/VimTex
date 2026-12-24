@@ -2,12 +2,14 @@
 
 import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import "./check-steps.css";
+import { ToolLabel } from "@/components/SidePanelHeader";
 import { clearStepMarks, drawStepMarks } from "@/lib/check-steps/marks";
 import {
   loadCheckSteps,
   subscribeCheckSteps,
   toggleCheckSteps,
 } from "@/lib/check-steps/prefs";
+import { useSharedMacros } from "@/lib/use-shared-macros";
 
 /** Longer than the preview's own delay, so the equations are there to mark. */
 const CHECK_DELAY_MS = 400;
@@ -22,10 +24,11 @@ export function CheckStepsButton() {
       type="button"
       className="vt-check-steps"
       aria-pressed={on}
+      aria-label="Check steps"
       title="Try numbers in each line of a derivation, to see if it follows from the one before"
       onClick={() => toggleCheckSteps()}
     >
-      Check steps
+      <ToolLabel full="Check steps" short="Check" />
     </button>
   );
 }
@@ -40,6 +43,7 @@ export function CheckSteps({
   preview: RefObject<HTMLElement | null>;
 }) {
   const on = useCheckSteps();
+  const macros = useSharedMacros();
   const [tip, setTip] = useState<Tip | null>(null);
   const [summary, setSummary] = useState("");
 
@@ -62,19 +66,20 @@ export function CheckSteps({
       stopped = true;
       window.clearTimeout(id);
     };
-  }, [on, note, preview]);
+    // `macros`: the same note says something else once a shared macro changes.
+  }, [on, note, preview, macros]);
 
   useEffect(() => {
     const box = preview.current;
     if (!on || !box) return;
     const markOf = (event: Event) =>
       (event.target as Element | null)?.closest?.<HTMLElement>(".vt-step-mark") ?? null;
-    const hide = () => setTip(null);
-    const show = (event: Event) => {
-      const mark = markOf(event);
-      if (!mark) return;
-      // The equation behind it copies its TeX on hover and click.
-      event.stopPropagation();
+    let tipOpen = false;
+    const hide = () => {
+      tipOpen = false;
+      setTip(null);
+    };
+    const place = (mark: HTMLElement) => {
       const r = mark.getBoundingClientRect();
       const right = Math.max(12, window.innerWidth - r.right);
       setTip({
@@ -84,6 +89,21 @@ export function CheckSteps({
           ? { bottom: window.innerHeight - r.top + 6 }
           : { top: r.bottom + 6 }),
       });
+    };
+    const show = (event: Event) => {
+      const mark = markOf(event);
+      if (!mark) return;
+      // The equation behind it copies its TeX on hover and click.
+      event.stopPropagation();
+      place(mark);
+      tipOpen = true;
+    };
+    // Tabbing to a mark out of view scrolls to it: its tip must come along.
+    const scrolled = () => {
+      const mark = document.activeElement;
+      if (tipOpen && mark instanceof HTMLElement && mark.matches(".vt-step-mark")) {
+        place(mark);
+      } else hide();
     };
     const leave = (event: Event) => {
       if (markOf(event)) hide();
@@ -97,7 +117,7 @@ export function CheckSteps({
     box.addEventListener("focusin", show);
     box.addEventListener("pointerout", leave);
     box.addEventListener("focusout", leave);
-    box.addEventListener("scroll", hide, { passive: true });
+    box.addEventListener("scroll", scrolled, { passive: true });
     window.addEventListener("keydown", key);
     return () => {
       box.removeEventListener("pointerover", show, true);
@@ -105,7 +125,7 @@ export function CheckSteps({
       box.removeEventListener("focusin", show);
       box.removeEventListener("pointerout", leave);
       box.removeEventListener("focusout", leave);
-      box.removeEventListener("scroll", hide);
+      box.removeEventListener("scroll", scrolled);
       window.removeEventListener("keydown", key);
       hide();
       clearStepMarks(box);

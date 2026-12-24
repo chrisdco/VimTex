@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { themeHost } from "@/lib/theme-host";
 import { EASE_OUT } from "@/components/beui/lib/ease";
 import { cn } from "@/components/beui/lib/utils";
 
@@ -110,13 +111,21 @@ export function CommandPalette({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, shortcut, setOpen]);
 
+  // Emptied in the same render that opens it. In an effect, the last search
+  // showed first and the clearing wiped whatever had been typed by then.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) updateQuery("");
+  }
+
   useEffect(() => {
-    if (open) {
-      updateQuery("");
-      setActive(0);
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
-  }, [open, updateQuery]);
+    // Opened as it loads, the first frame can come before there is a box.
+    if (!open || !mounted) return;
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    // Closed before the frame came: do not pull focus into a hidden box.
+    return () => cancelAnimationFrame(frame);
+  }, [open, mounted]);
 
   useEffect(() => {
     if (!open) return;
@@ -184,7 +193,7 @@ export function CommandPalette({
   if (!mounted) return null;
 
   // Always-mounted container; pointer events fully disabled when closed so clicks
-  // pass through to the page. Portaled to <body> so ancestors with transforms,
+  // pass through to the page. Portaled to the shell so ancestors with transforms,
   // filters, or fixed positioning can't trap the overlay in their stacking context.
   return createPortal(
     <div
@@ -285,7 +294,11 @@ export function CommandPalette({
                         role="option"
                         aria-selected={isActive}
                         data-index={idx}
-                        onMouseEnter={() => setActive(idx)}
+                        onPointerMove={(e) => {
+                          // Only a pointer that moves picks: a list opening or
+                          // filtering under a resting one must not.
+                          if (e.movementX || e.movementY) setActive(idx);
+                        }}
                         onClick={() => {
                           it.onSelect();
                           setOpen(false);
@@ -343,6 +356,6 @@ export function CommandPalette({
         </motion.div>
       </div>
     </div>,
-    document.body,
+    themeHost(),
   );
 }

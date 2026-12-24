@@ -9,11 +9,17 @@ import {
   type LucideIcon,
   Settings2,
   SquarePen,
+  Users,
 } from "lucide-react";
 import { DockItem } from "@/components/beui/motion/dock";
 import { MorphingModal } from "@/components/beui/motion/morphing-modal";
 import { EmbedPanel } from "@/components/connect/EmbedPanel";
 import { RoomSettingsPanel } from "@/components/RoomSettingsDialog";
+import {
+  hasTeams,
+  MoveToTeamPanel,
+  TeamSharePanel,
+} from "@/components/team/RoomTeamPanel";
 import {
   buildRoomUrl,
   ensureRoomCapabilities,
@@ -24,10 +30,13 @@ import type { RoomMetaPublic } from "@/lib/room-meta";
 import { notify } from "@/lib/toasts";
 import { subscribeOpenShare } from "@/lib/ui-events";
 
-type ShareView = "options" | "link" | "embed" | "settings" | null;
+type ShareView = "options" | "link" | "embed" | "settings" | "move" | null;
 
 type EnhancedShareRoomProps = {
   roomId: string;
+  /** The team the room is opened through, if any. */
+  teamId?: string | null;
+  note: string;
   disabled?: boolean;
   onEditSecret?: (edit: string) => void;
   onSavedSettings?: (meta: RoomMetaPublic) => void;
@@ -39,6 +48,8 @@ type EnhancedShareRoomProps = {
  */
 export function EnhancedShareRoom({
   roomId,
+  teamId = null,
+  note,
   disabled = false,
   onEditSecret,
   onSavedSettings,
@@ -163,7 +174,16 @@ export function EnhancedShareRoom({
         placement="bottom"
         ariaLabel={view === "settings" ? "Room settings" : "Share room"}
       >
-        {view === "options" ? (
+        {view === "options" && teamId ? (
+          <TeamSharePanel roomId={roomId} teamId={teamId} onClose={close} />
+        ) : view === "move" ? (
+          <MoveToTeamPanel
+            roomId={roomId}
+            note={note}
+            onBack={() => setView("options")}
+            onClose={close}
+          />
+        ) : view === "options" ? (
           <ShareOptions
             busy={busy}
             onClose={close}
@@ -171,6 +191,7 @@ export function EnhancedShareRoom({
             onCopyView={() => void openViewLink()}
             onEmbed={() => void openEmbed()}
             onOpenSettings={() => setView("settings")}
+            onMove={hasTeams() ? () => setView("move") : undefined}
           />
         ) : view === "link" && linkHref ? (
           <ShareLinkReady
@@ -220,6 +241,7 @@ function ShareOptions({
   onCopyView,
   onEmbed,
   onOpenSettings,
+  onMove,
 }: {
   busy: boolean;
   onClose: () => void;
@@ -227,6 +249,8 @@ function ShareOptions({
   onCopyView: () => void;
   onEmbed: () => void;
   onOpenSettings: () => void;
+  /** Only when this browser knows a team. */
+  onMove?: () => void;
 }) {
   return (
     <div>
@@ -251,6 +275,14 @@ function ShareOptions({
           disabled={busy}
           onClick={onEmbed}
         />
+        {onMove ? (
+          <ShareRow
+            icon={Users}
+            label="Move to a team…"
+            disabled={busy}
+            onClick={onMove}
+          />
+        ) : null}
         <ShareRow
           icon={Settings2}
           label="Room settings…"

@@ -37,6 +37,10 @@ For local development (same custom server + Yjs WebSocket):
 npm run dev
 ```
 
+### Put it online
+
+Vercel for the site and a free Cloudflare Worker for the rooms: follow **[LAUNCH.md](LAUNCH.md)**.
+
 ### Share outside localhost
 
 **Option A — automatic (one command):**
@@ -73,9 +77,17 @@ Quick tunnels get a **new URL every restart**. For a stable hostname you need a 
 | **Studio layouts** | Split (source + preview) or Live (inline math) |
 | **Export** | `.tex` / `.md` / PDF; Studio Enhanced uses topbar **Import & Export** |
 
-Type TeX directly — no `$` required for bare commands. Use `\(...\)` for inline and `\[...\]` for display when you want them.
+Maths in a sentence goes between dollars, `$x^2$`; `$$...$$`, `\(...\)` and `\[...\]` work too. A line of TeX commands, or a whole `\begin{aligned}...\end{aligned}`, needs nothing around it.
+
+New people start with ordinary typing. Vim keys are one switch away, in Preferences or the palette.
 
 ---
+
+## Teams (optional)
+
+A group can keep its rooms together at `/team`: roles, invites, passkeys or a company sign-in, an activity
+log, shared macros, API tokens, webhooks, export and a trash. Rooms without a team work as before, by link.
+How it is built: [`docs/TEAMS.md`](docs/TEAMS.md).
 
 ## Room lifetime
 
@@ -85,6 +97,7 @@ Type TeX directly — no `$` required for bare commands. Use `\(...\)` for inlin
 - **Without** `YPERSISTENCE`, a Node server restart clears all rooms (in-memory only).
 - **With** `YPERSISTENCE=/path/to/dir`, Node docs are stored in LevelDB (`y-leveldb`) and survive restarts. See `docs/RFC-collab-persistence.md`.
 - Forge also keeps a **browser localStorage** copy per room as a solo refresh cache (not authoritative after sync).
+- If the room server can’t be reached, what you type is kept in **this browser** and merged back into the room when it answers. The copy is deleted once the room has it.
 - **Share → Copy edit / view-only link** upgrades the room to guest ACL. Edit links carry `#edit=`; view-only links carry `#view=` only (legacy `?edit=` / `?view=` still work once, then are stripped). Stripping a view capability does **not** grant edit. Before the first Share, bare `?room=` still edits (legacy). Recent Rooms store access locally so they reopen after a browser restart; clearing site data still loses guest ownership.
 - **Share → Room settings** can set an optional PIN and absolute TTL. Password rooms require unlock once per browser session; expired rooms refuse WS joins.
 - **History icon** (dock / toolbar / Forge rail) opens version checkpoints of the note. Restore replaces the live `codemirror` buffer for everyone in the room (server-applied).

@@ -14,6 +14,9 @@ import {
   type EmbedSnapshot,
 } from "@/lib/embed-viewer";
 import { renderNoteBlocks } from "@/lib/render-note";
+import { subscribeSketches } from "@/lib/sketch-store";
+import "@/components/sketch/sketch.css";
+import { readNoteMacros } from "@/lib/shared-macros";
 
 type Problem = { title: string; detail: string };
 
@@ -143,11 +146,14 @@ export function EmbedView() {
 export function NoteBody({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const shown = useRef<string[]>([]);
+  const [drawn, setDrawn] = useState(0);
+  useEffect(() => subscribeSketches(() => setDrawn((n) => n + 1)), []);
 
   useEffect(() => {
     const id = window.setTimeout(
       () => {
         if (!ref.current) return;
+        readNoteMacros(text);
         const next = renderNoteBlocks(text);
         patchBlocks(ref.current, shown.current, next);
         shown.current = next;
@@ -155,7 +161,7 @@ export function NoteBody({ text }: { text: string }) {
       shown.current.length === 0 ? 0 : 75,
     );
     return () => window.clearTimeout(id);
-  }, [text]);
+  }, [text, drawn]);
 
   return <div ref={ref} className="latex-preview" />;
 }

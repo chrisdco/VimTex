@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { themeHost } from "@/lib/theme-host";
 import { SafeSvg } from "@/components/SafeSvg";
 import type { EditorMode } from "@/lib/editor-mode";
 import { exportAsMd, exportAsPdf, exportAsTex } from "@/lib/export";
@@ -190,7 +191,7 @@ export function StudioMenu({
             <MenuTemplateIcon />
             <span className="vt-header-menu__label">Templates…</span>
           </span>
-          <span className="vt-header-menu__hint">Choose a template</span>
+          <span className="vt-header-menu__hint">Ready-made</span>
         </button>
         <div className="vt-header-menu__divider" role="separator" />
         {!compactTransfer ? (
@@ -350,7 +351,7 @@ export function StudioMenu({
         <MenuIcon />
         <span className="hidden sm:inline">Menu</span>
       </button>
-      {menu && mounted ? createPortal(menu, document.body) : null}
+      {menu && mounted ? createPortal(menu, themeHost()) : null}
       {isEnhanced ? (
         <EnhancedPreferencesDrawer
           open={prefsOpen}

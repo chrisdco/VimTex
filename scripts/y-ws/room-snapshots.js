@@ -84,7 +84,7 @@ function snapshotsDir (roomId) {
  *   kind?: SnapshotKind,
  *   contentHash?: string,
  *   charLength?: number,
- *   createdBy?: { name?: string, clientId?: number },
+ *   createdBy?: { name?: string, clientId?: number, memberId?: string },
  *   pinned?: boolean,
  * }} SnapshotMeta
  */
@@ -109,6 +109,25 @@ function decodeSnapshotText (update) {
  */
 function hashText (text) {
   return createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 16)
+}
+
+/**
+ * What a version holds, for spotting repeats. Text alone hashes as it always has.
+ * @param {Uint8Array} update
+ * @param {string} text
+ * @returns {string}
+ */
+function hashContent (update, text) {
+  const doc = new Y.Doc()
+  try {
+    Y.applyUpdate(doc, update)
+    const sketches = Object.entries(doc.getMap('sketches').toJSON())
+    if (!sketches.length) return hashText(text)
+    sketches.sort(([a], [b]) => (a < b ? -1 : 1))
+    return hashText(`${text}\n${JSON.stringify(sketches)}`)
+  } finally {
+    doc.destroy()
+  }
 }
 
 /**
@@ -222,7 +241,7 @@ function enforceRetention (roomId) {
  * @param {string} [label]
  * @param {{
  *   kind?: SnapshotKind,
- *   createdBy?: { name?: string, clientId?: number },
+ *   createdBy?: { name?: string, clientId?: number, memberId?: string },
  *   skipDedupe?: boolean,
  * }} [opts]
  * @returns {SnapshotMeta}
@@ -231,7 +250,7 @@ function createSnapshot (roomId, update, label = '', opts = {}) {
   const dir = snapshotsDir(roomId)
   fs.mkdirSync(dir, { recursive: true })
   const text = decodeSnapshotText(update)
-  const contentHash = hashText(text)
+  const contentHash = hashContent(update, text)
   const kind = opts.kind || inferKindFromLabel(label)
 
   if (!opts.skipDedupe) {
@@ -384,7 +403,10 @@ function deleteAllSnapshots (roomId) {
  *
  * @param {string} sourceRoomId
  * @param {string} snapshotId
- * @param {{ createdBy?: { name?: string, clientId?: number } }} [opts]
+ * @param {{
+ *   createdBy?: { name?: string, clientId?: number, memberId?: string },
+ *   carry?: (from: import('yjs').Doc, to: import('yjs').Doc, text: string) => void,
+ * }} [opts] `carry` copies what the text refers to, such as sketches
  * @returns {{
  *   roomId: string,
  *   edit: string,
@@ -403,14 +425,20 @@ function forkSnapshot (sourceRoomId, snapshotId, opts = {}) {
   upsertRoomMeta(newRoomId, { editSecret: edit })
 
   const snapDoc = new Y.Doc()
+  const sourceDoc = new Y.Doc()
   let update
   try {
     if (text.length > 0) {
       snapDoc.getText('codemirror').insert(0, text)
     }
+    if (opts.carry) {
+      Y.applyUpdate(sourceDoc, readSnapshotUpdate(sourceRoomId, snapshotId))
+      opts.carry(sourceDoc, snapDoc, text)
+    }
     update = Y.encodeStateAsUpdate(snapDoc)
   } finally {
     snapDoc.destroy()
+    sourceDoc.destroy()
   }
 
   const label = `Forked from ${sourceMeta.label}`.slice(0, 80)
@@ -458,9 +486,10 @@ function seedLiveYDoc (roomId, update) {
  * Broadcasts to connected peers through the doc update handler.
  * @param {string} roomId
  * @param {string} text
+ * @param {(doc: import('yjs').Doc) => void} [also] more to restore in the same edit
  * @returns {string}
  */
-function restoreLiveCodemirror (roomId, text) {
+function restoreLiveCodemirror (roomId, text, also) {
   const { getYDoc } = require('./utils.js')
   const doc = getYDoc(roomId)
   const ytext = doc.getText('codemirror')
@@ -468,6 +497,7 @@ function restoreLiveCodemirror (roomId, text) {
     const len = ytext.length
     if (len > 0) ytext.delete(0, len)
     if (text.length > 0) ytext.insert(0, text)
+    if (also) also(doc)
   }, 'snapshot-restore')
   return ytext.toString()
 }

@@ -1,0 +1,198 @@
+/* The Connections page. Shared pieces are in team.css. */
+
+.vt-team-block > :is(.vt-team-btn, .vt-team-field, .vt-conn-new, .vt-conn-switch) {
+  margin-top: 16px;
+}
+
+.vt-conn-new {
+  display: grid;
+  gap: 18px;
+  max-width: 560px;
+}
+
+.vt-conn-new > .vt-team-btn {
+  justify-self: start;
+}
+
+.vt-conn-short {
+  max-width: 220px;
+}
+
+.vt-conn-checks {
+  display: grid;
+  gap: 10px;
+}
+
+.vt-conn-checks legend {
+  margin-bottom: 10px;
+  font-weight: 500;
+}
+
+.vt-conn-checks label,
+.vt-conn-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: fit-content;
+  cursor: pointer;
+}
+
+.vt-conn-checks input,
+.vt-conn-switch input {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  accent-color: var(--primary);
+}
+
+.vt-conn-checks small {
+  display: block;
+  color: var(--mute);
+  font-size: 13px;
+}
+
+.vt-conn-list {
+  margin-top: 16px;
+}
+
+.vt-conn-list > li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.vt-conn-list strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.vt-conn-list p {
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+
+.vt-conn-list p.vt-team-error {
+  margin: 4px 0 0;
+  color: var(--error);
+}
+
+.vt-conn-list > li.vt-conn-hook {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.vt-conn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vt-conn-sent table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.vt-conn-sent caption {
+  padding-bottom: 8px;
+  color: var(--mute);
+  text-align: left;
+}
+
+.vt-conn-sent :is(th, td) {
+  padding: 6px 16px 6px 0;
+  border-top: 1px solid var(--hairline);
+  vertical-align: middle;
+}
+
+.vt-conn-sent th {
+  font-weight: 500;
+}
+
+.vt-conn-sent td:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+/* A button without a border lines up by its words. */
+.vt-conn-sent > .vt-team-btn--quiet {
+  margin-left: -14px;
+}
+
+.vt-conn-config {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  max-width: 640px;
+  margin-top: 16px;
+}
+
+.vt-conn-config p {
+  color: var(--body);
+}
+
+.vt-conn-config pre {
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--canvas-soft);
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+
+.vt-conn-config pre:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .vt-conn-list > li {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .vt-conn-list > li > .vt-team-btn--quiet {
+    margin-left: -14px;
+  }
+
+  .vt-conn-checks label,
+  .vt-conn-switch {
+    min-height: 44px;
+  }
+
+  /* Each message becomes a short block, so nothing scrolls sideways. */
+  .vt-conn-sent thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .vt-conn-sent :is(table, tbody, tr, td, caption) {
+    display: block;
+  }
+
+  .vt-conn-sent tr {
+    padding: 10px 0;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .vt-conn-sent :is(td, td:last-child) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .vt-conn-sent td .vt-team-btn {
+    padding: 0;
+  }
+}

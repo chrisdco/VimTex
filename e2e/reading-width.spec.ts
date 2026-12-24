@@ -91,8 +91,10 @@ test("Vim motions and edits work on a comment beside its equation", async ({
   await page.keyboard.type("$");
   await expect(comments).toHaveCount(2);
   const box = (await comments.first().boundingBox())!;
-  const caret = (await page.locator(".cm-fat-cursor").boundingBox())!;
-  expect(caret.x).toBeGreaterThanOrEqual(box.x - 2);
+  // The caret is drawn a frame after the comment moves.
+  const cursor = page.locator(".cm-fat-cursor");
+  await expect.poll(async () => (await cursor.boundingBox())?.x).toBeGreaterThanOrEqual(box.x - 2);
+  const caret = (await cursor.boundingBox())!;
   expect(caret.x).toBeLessThanOrEqual(box.x + box.width + 2);
   expect(caret.y).toBeGreaterThanOrEqual(box.y - 4);
   expect(caret.y).toBeLessThanOrEqual(box.y + box.height + 4);

@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { NextResponse } from "next/server";
+import { TEAM_KEEPS_SETTINGS } from "@/lib/team/contract";
 
 export const runtime = "nodejs";
 
@@ -31,10 +32,11 @@ const {
     edit?: string;
     view?: string;
     auth?: string;
+    pass?: string;
   };
   authorizeSnapshotWrite: (
     roomId: string,
-    creds: { edit?: string; view?: string; auth?: string },
+    creds: { edit?: string; view?: string; auth?: string; pass?: string },
   ) => { ok: true } | { ok: false; status: number; error: string };
 };
 
@@ -45,6 +47,7 @@ type RoomMeta = {
   expiresAt: number | null;
   passwordHash: string | null;
   editSecret: string | null;
+  teamId?: string | null;
 };
 
 const ROOM_ID_PATTERN = /^[a-zA-Z0-9_-]{4,64}$/;
@@ -81,6 +84,7 @@ export async function GET(_req: Request, context: RouteContext) {
     expired: isRoomExpired(meta),
     createdAt: meta?.createdAt ?? null,
     ttlNeverAllowed,
+    teamId: meta?.teamId ?? null,
   });
 }
 
@@ -101,6 +105,9 @@ export async function PATCH(req: Request, context: RouteContext) {
   const auth = authorizeSnapshotWrite(roomId, creds);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  if (readRoomMeta(roomId)?.teamId) {
+    return NextResponse.json({ error: TEAM_KEEPS_SETTINGS }, { status: 403 });
   }
 
   let body: MetaBody;

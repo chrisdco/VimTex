@@ -4,6 +4,8 @@ import type { CSSProperties } from "react";
 import { groupChatMessages } from "@/lib/chat-message-blocks";
 import { formatChatMessageBody } from "@/lib/chat-message-body";
 import type { SelectionContextPreview } from "@/lib/ai-chat-context";
+import type { AiEditOutcome, PendingAiEdit } from "@/lib/ai-review-store";
+import { useSharedMacros } from "@/lib/use-shared-macros";
 import { formatRelativeTime, type RoomChatMessage } from "@/lib/room-chat";
 import { AiAgentMark } from "@/components/chat/AiAgentMark";
 import { AiReplyMeta } from "@/components/chat/AiReplyMeta";
@@ -17,7 +19,7 @@ import { EnhancedStreamingReply } from "@/components/studio/enhanced/EnhancedStr
 import { EnhancedThinking } from "@/components/studio/enhanced/EnhancedThinking";
 
 const EMPTY_SUGGESTIONS = [
-  "@vimothy fix the equation in section 2",
+  "/practice",
   "@vimothy tighten the introduction",
 ];
 
@@ -40,16 +42,16 @@ type ChatMessageListProps = {
   peerCount?: number;
   canMutateViaAi?: boolean;
   emptySubtitle?: string;
-  pendingEdit?: {
-    messageId: string;
-    before: string;
-    after: string;
-  } | null;
-  editOutcomes?: Record<string, "accepted" | "rejected" | "auto">;
+  pendingEdit?: PendingAiEdit | null;
+  editOutcomes?: Record<string, AiEditOutcome>;
   onAcceptEdit?: () => void;
   onRejectEdit?: () => void;
+  /** Ask the same thing again, about the note as it is now. */
+  onAskAgain?: () => void;
+  onSkipChange?: (changeId: string, skip: boolean) => void;
   readOnly?: boolean;
   streamingText?: string | null;
+  waitingText?: string | null;
   messageContexts?: Record<string, SelectionContextPreview>;
 };
 
@@ -76,10 +78,14 @@ export function EnhancedChatMessageList({
   editOutcomes = {},
   onAcceptEdit,
   onRejectEdit,
+  onAskAgain,
+  onSkipChange,
   readOnly = false,
   streamingText = null,
+  waitingText = null,
   messageContexts = {},
 }: ChatMessageListProps) {
+  useSharedMacros();
   const blocks = groupChatMessages(messages, currentClientId, currentUserName);
 
   return (
@@ -213,6 +219,10 @@ export function EnhancedChatMessageList({
                           <EnhancedAiDiffProposal
                             before={pendingEdit.before}
                             after={pendingEdit.after}
+                            changes={pendingEdit.changes}
+                            changedBy={pendingEdit.changedBy}
+                            onSkipChange={onSkipChange}
+                            onAskAgain={onAskAgain}
                             onAccept={onAcceptEdit}
                             onReject={onRejectEdit}
                             disabled={busy || readOnly}
@@ -229,6 +239,8 @@ export function EnhancedChatMessageList({
                               </>
                             ) : editOutcomes[message.id] === "rejected" ? (
                               <>Rejected — note unchanged</>
+                            ) : editOutcomes[message.id] === "unused" ? (
+                              <>Not applied: the text was changed meanwhile</>
                             ) : canMutateViaAi ? (
                               <>Proposed edit</>
                             ) : (
@@ -280,7 +292,7 @@ export function EnhancedChatMessageList({
                   {DEFAULT_AI_AGENT.name}
                 </span>
               </span>
-              <span className="vt-chat-block__time">streaming</span>
+              <span className="vt-chat-block__time">{streamingText?.trim() ? "writing" : "thinking"}</span>
             </div>
             {streamingText?.trim() ? (
               <div className="vt-chat-msg__bubble">
@@ -291,7 +303,7 @@ export function EnhancedChatMessageList({
                 />
               </div>
             ) : (
-              <EnhancedThinking busy />
+              <EnhancedThinking label={waitingText} />
             )}
           </div>
         ) : null}

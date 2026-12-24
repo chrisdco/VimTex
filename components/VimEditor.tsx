@@ -18,12 +18,19 @@ import { CodeMirror, getCM, vim, Vim } from "@replit/codemirror-vim";
 import * as Y from "yjs";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import { mathInlineWidgets } from "@/lib/cm-math-widgets";
+import { copySketches } from "@/lib/cm-sketch-clipboard";
+import { liveSketches } from "@/lib/cm-sketches";
+import { emphasisInEditor } from "@/lib/cm-emphasis";
 import { readingWidthExtension } from "@/lib/cm-reading-width";
 import { editorPlaceholder } from "@/lib/cm-placeholder";
 import { createLatexCompletionExtension } from "@/lib/cm-latex-completion";
 import { latexHighlightExtension } from "@/lib/cm-latex-highlight";
 import { ghostTextExtension } from "@/lib/cm-ghost-text";
+import { writingExtension } from "@/lib/cm-writing";
+import { isWriting } from "@/lib/writing-spot";
+import { textOf } from "@/lib/live-panes";
 import { aiDiffExtension, setAiDiffLines } from "@/lib/cm-ai-diff";
+import { commentMarksExtension } from "@/lib/cm-comments";
 import {
   createLineNumberCompartment,
   lineNumberExtensions,
@@ -34,6 +41,7 @@ import {
   SNIPPET_SEL_CLOSE,
   SNIPPET_SEL_OPEN,
 } from "@/lib/snippets";
+import { runCommentAction } from "@/lib/ui-events";
 import { EDITOR_PLACEHOLDER } from "@/lib/starter-content";
 import type { VimMode } from "@/lib/types";
 import {
@@ -148,6 +156,26 @@ const remoteSelectionTheme = EditorView.theme({
 
 /** Active Y.UndoManager for the live editor — used by Vim chord maps. */
 let activeUndoManager: Y.UndoManager | null = null;
+
+let vimCommentsWired = false;
+/** `gc` comments on the selection, equation or line; `]c` and `[c` move. */
+function wireVimComments(): void {
+  if (vimCommentsWired) return;
+  vimCommentsWired = true;
+  Vim.defineAction("vtComment", (cm) => {
+    // The range is read before this returns, so visual mode can end.
+    runCommentAction({ type: "add" });
+    if (cm.state.vim?.visualMode) Vim.exitVisualMode(cm);
+  });
+  Vim.defineAction("vtNextComment", () => runCommentAction({ type: "next" }));
+  Vim.defineAction("vtPreviousComment", () =>
+    runCommentAction({ type: "previous" }),
+  );
+  Vim.mapCommand("gc", "action", "vtComment", {}, { context: "normal" });
+  Vim.mapCommand("gc", "action", "vtComment", {}, { context: "visual" });
+  Vim.mapCommand("]c", "action", "vtNextComment", {}, { context: "normal" });
+  Vim.mapCommand("[c", "action", "vtPreviousComment", {}, { context: "normal" });
+}
 
 let vimUndoWired = false;
 function wireVimUndoRedo(): void {
@@ -292,6 +320,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       const { ytext, provider, undoManager: um } = workspace;
 
       wireVimUndoRedo();
+      wireVimComments();
       activeUndoManager = um;
 
       const prevUndo = CodeMirror.commands.undo;
@@ -350,15 +379,20 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
           ...latexHighlightExtension,
           ...(ghostText ? ghostTextExtension() : []),
           ...(aiDiff ? aiDiffExtension() : []),
+          commentMarksExtension,
           keymap.of(defaultKeymap),
           vimTexTheme,
           remoteSelectionTheme,
           EditorView.lineWrapping,
+          copySketches,
           yCollab(ytext, provider.awareness, { undoManager: um }),
+          ...(workspace.readOnly
+            ? []
+            : [writingExtension({ ytext, undoManager: um })]),
           ...(workspace.readOnly
             ? [EditorState.readOnly.of(true), EditorView.editable.of(false)]
             : []),
-          inlineMathRef.current.of(inlineMath ? [mathInlineWidgets] : []),
+          inlineMathRef.current.of(inlineMath ? [mathInlineWidgets, emphasisInEditor, liveSketches] : []),
           readingWidthRef.current.of(
             readingWidth ? readingWidthExtension() : [],
           ),
@@ -385,11 +419,12 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       /** Viewport coords under the lowest selected line, past gutters. */
       function publishSelectionAnchor(v: EditorView) {
         const sel = v.state.selection.main;
-        const text = v.state.doc.toString();
         const hasRange = sel.from !== sel.to;
-        const hasEquation = Boolean(
-          findEquationScope(text, sel.from, sel.to),
-        );
+        // Not while writing: the bar would cover the next line, and jump along
+        // with every equation. It is there once the caret comes back to one.
+        const hasEquation =
+          (hasRange || !isWriting()) &&
+          Boolean(findEquationScope(textOf(v), sel.from, sel.to));
         if (!hasRange && !hasEquation) {
           // Nothing to anchor. React bails out on unchanged values, so plain
           // caret moves and scrolling don't re-render the shell.
@@ -424,8 +459,13 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       const onScroll = () => publishSelectionAnchor(view);
       view.scrollDOM.addEventListener("scroll", onScroll, { passive: true });
 
+      const groupMs = um.captureTimeout;
       const onMode = (e: { mode?: string }) => {
         if (e?.mode) {
+          // Vim undoes an insert as one step, however long the pauses in it.
+          const inserting = /^(ins|rep)/.test(e.mode);
+          um.captureTimeout = inserting ? Infinity : groupMs;
+          if (!inserting) um.stopCapturing();
           onVimModeChangeRef.current(e.mode);
         }
       };
@@ -451,6 +491,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
         }
         CodeMirror.commands.undo = prevUndo;
         CodeMirror.commands.redo = prevRedo;
+        um.captureTimeout = groupMs;
         if (activeUndoManager === um) activeUndoManager = null;
         view.destroy();
         viewRef.current = null;
@@ -466,7 +507,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       if (!view) return;
       view.dispatch({
         effects: inlineMathRef.current.reconfigure(
-          inlineMath ? [mathInlineWidgets] : [],
+          inlineMath ? [mathInlineWidgets, emphasisInEditor, liveSketches] : [],
         ),
       });
     }, [inlineMath]);

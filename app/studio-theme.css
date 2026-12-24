@@ -1114,6 +1114,53 @@
   word-break: break-word;
 }
 
+.ui-studio .vt-ai-edit-notes {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ui-studio .vt-ai-edit-notes:empty {
+  display: none;
+}
+
+.ui-studio .vt-ai-diff .vt-ai-edit-notes {
+  padding: 6px 8px;
+}
+
+.ui-studio .vt-ai-edit-notes__item {
+  display: grid;
+  gap: 2px;
+  padding-left: 8px;
+  border-left: 2px solid var(--focus);
+}
+
+.ui-studio .vt-ai-edit-notes__label {
+  margin-right: 8px;
+  color: var(--mute);
+}
+
+.ui-studio .vt-ai-edit-notes__choose summary {
+  width: fit-content;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.ui-studio .vt-ai-edit-notes__choose label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.ui-studio .vt-ai-edit-notes code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .ui-studio .vt-focused-diff__actions {
   display: flex;
   flex-wrap: wrap;
@@ -1124,11 +1171,27 @@
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
 
-/* The dock floats over the editor and preview: let their last lines scroll
-   clear of it instead of staying hidden underneath. */
-.ui-studio [data-studio-dock] .cm-content,
-.ui-studio [data-studio-dock] .latex-preview {
-  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+/* The dock floats over the editor and preview: let their last lines, and the
+   error strip's Explain and Fix, stay clear of it. */
+@media (min-width: 768px) {
+  .ui-studio [data-studio-dock] .cm-content,
+  .ui-studio [data-studio-dock] .latex-preview {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+  .ui-studio [data-studio-dock] .vt-studio-diag {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Phones: a floating dock would cover a quarter of the short preview, so it
+   takes its own row below the panes. */
+@media (max-width: 767px) {
+  .ui-studio .vt-studio-dock {
+    position: relative;
+    bottom: auto;
+    flex: none;
+    padding-block: 4px;
+  }
 }
 
 /* Phones: an open chat / history panel takes the preview's place, so the
@@ -1137,13 +1200,6 @@
   .ui-studio [data-side-open] .vt-studio-preview-pane,
   .ui-studio [data-side-open] .vt-studio-preview-handle {
     display: none;
-  }
-}
-
-/* On phones chat / history stack under the editor, right where the dock sits. */
-@media (max-width: 767px) {
-  .ui-studio [data-studio-dock] .vt-right-panel-content {
-    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -1222,4 +1278,24 @@
 
 .ui-studio .text-muted-foreground {
   color: var(--mute);
+}
+
+/* An answer gets the whole width, and on phones the height the composer
+   does not need until something is typed. */
+.ui-studio .vt-chat-block--ai {
+  max-width: 100%;
+}
+
+@media (max-width: 767px) {
+  .ui-studio .vt-chat-composer__field:placeholder-shown {
+    height: 26px;
+    min-height: 26px;
+  }
+
+  .ui-studio .vt-chat-scroll-bottom {
+    right: 8px;
+    bottom: 4px;
+    left: auto;
+    transform: none;
+  }
 }

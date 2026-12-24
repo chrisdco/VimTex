@@ -9,14 +9,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import * as Y from "yjs";
+import * as encoding from "lib0/encoding";
+import * as syncProtocol from "y-protocols/sync";
 import { WebsocketProvider } from "y-websocket";
+import { smokeConnect } from "./smoke-connect.mjs";
 import { MAX_READERS } from "../workers/collab/src/constants.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vimtex-smoke-"));
 const APP_ORIGIN = "https://vimtex.example";
-const CONFIGURED_PORT = 8797;
-const UNCONFIGURED_PORT = 8798;
+const CONFIGURED_PORT = Number(process.env.SMOKE_PORT ?? 8797);
+const UNCONFIGURED_PORT = CONFIGURED_PORT + 1;
 const SECRETS = "ROOM_SECRET=smoke-room-secret\nAI_ADMISSION_SECRET=smoke-admit\n";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -151,7 +154,8 @@ async function waitFor(read, expected, label) {
 }
 
 async function run() {
-  startWorker(CONFIGURED_PORT, "configured", `${SECRETS}ALLOWED_ORIGINS=${APP_ORIGIN}\n`);
+  // With the slash the address bar adds: people paste it like that.
+  startWorker(CONFIGURED_PORT, "configured", `${SECRETS}ALLOWED_ORIGINS=${APP_ORIGIN}/\nTEAM_WEBHOOKS_ALLOW_LOCAL=1\n`);
   startWorker(UNCONFIGURED_PORT, "unconfigured", SECRETS);
 
   const configured = await health(CONFIGURED_PORT);
@@ -305,9 +309,82 @@ async function run() {
   );
 }
 
+/** A room inside a team: passes instead of links, ended when someone is removed. */
+async function runTeam() {
+  while (procs.length === 0) await sleep(50);
+  await health(CONFIGURED_PORT);
+  const api = async (cookie, method, url, body) => {
+    const res = await fetch(`http://127.0.0.1:${CONFIGURED_PORT}/api/teams${url}`, {
+      method,
+      headers: { "x-vimtex-team": "1", origin: APP_ORIGIN, ...(cookie ? { cookie } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const set = res.headers.get("set-cookie");
+    return { status: res.status, cookie: set?.split(";")[0], ...(await res.json()) };
+  };
+  assert.equal((await api(null, "GET", `/t${"0".repeat(20)}`)).status, 404, "a made-up team is not made");
+  const team = await api(null, "POST", "", { name: "Lab", myName: "Ada" });
+  assert.equal(team.status, 201, "a team is created");
+  const ada = (method, url, body) => api(team.cookie, method, `/${team.id}${url}`, body);
+  const invite = await ada("POST", "/invites", { role: "member" });
+  const bo = await api(null, "POST", `/${team.id}/join`, { token: invite.token, name: "Bo" });
+  assert.equal(bo.status, 201, "an invite lets someone join");
+
+  const room = `team${Date.now().toString(16)}`;
+  const { edit } = await mint(CONFIGURED_PORT, room);
+  const added = await ada("POST", "/rooms", { roomId: room, edit, title: "Proof" });
+  assert.equal(added.status, 201, "a room moves into the team");
+  assert.notEqual(await upgrade(CONFIGURED_PORT, room, { edit }, APP_ORIGIN), 101, "its old link stops");
+
+  const pass = async (cookie) => (await api(cookie, "POST", `/${team.id}/rooms/${room}/pass`)).pass;
+  const a = connect(room, { pass: await pass(team.cookie) });
+  const b = connect(room, { pass: await pass(bo.cookie) });
+  await Promise.all([a.synced(), b.synced()]);
+  a.text.insert(0, "team note");
+  await waitFor(() => b.text.toString(), "team note", "members edit together");
+
+  // A program that never answers the close frame, so its socket stays open.
+  const stubborn = new WebSocket(
+    `ws://127.0.0.1:${CONFIGURED_PORT}/${room}?pass=${encodeURIComponent(await pass(bo.cookie))}`,
+    { origin: APP_ORIGIN },
+  );
+  await once(stubborn, "open");
+  stubborn._receiver.removeAllListeners("conclude");
+
+  const expire = await fetch(`http://127.0.0.1:${CONFIGURED_PORT}/api/rooms/${room}/meta`, {
+    method: "PATCH",
+    headers: { "x-vimtex-pass": await pass(bo.cookie), origin: APP_ORIGIN },
+    body: JSON.stringify({ expiresAt: Date.now() + 1000 }),
+  });
+  assert.equal(expire.status, 403, "someone who may edit can't let a team's room expire");
+
+  assert.equal((await ada("DELETE", `/members/${bo.member.id}`)).status, 200);
+  await waitFor(() => b.provider.wsconnected, false, "a removed member is disconnected");
+  await sleep(2500);
+  assert.equal(b.provider.wsconnected, false, "and their pass no longer lets them in");
+  assert.equal(a.provider.wsconnected, true, "others stay");
+  const late = new Y.Doc();
+  late.getText("codemirror").insert(0, "too late ");
+  const update = encoding.createEncoder();
+  encoding.writeVarUint(update, 0);
+  syncProtocol.writeUpdate(update, Y.encodeStateAsUpdate(late));
+  stubborn.send(encoding.toUint8Array(update));
+  await sleep(500);
+  assert.equal(a.text.toString(), "team note", "nothing they still send counts");
+  stubborn.terminate();
+  a.close();
+  b.close();
+}
+
+async function runConnect() {
+  while (procs.length === 0) await sleep(50);
+  await health(CONFIGURED_PORT);
+  await smokeConnect(`http://127.0.0.1:${CONFIGURED_PORT}`);
+}
+
 let exitCode = 0;
 try {
-  await run();
+  await Promise.all([run(), runTeam(), runConnect()]);
   console.log("smoke:cf passed");
 } catch (error) {
   exitCode = 1;

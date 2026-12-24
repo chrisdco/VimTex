@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { themeHost } from "@/lib/theme-host";
 import { SafeSvg } from "@/components/SafeSvg";
 import { PreferencesDialog } from "@/components/lazy-dialogs";
 import { openNoteImport, openRoomsPage, subscribeOpenPreferences } from "@/lib/ui-events";
@@ -201,7 +202,7 @@ export function SheetMenu({
             <MenuTemplateIcon />
             <span className="vt-header-menu__label">Templates…</span>
           </span>
-          <span className="vt-header-menu__hint">Choose a template</span>
+          <span className="vt-header-menu__hint">Ready-made</span>
         </button>
         <div className="vt-header-menu__divider" role="separator" />
         <div className="vt-caption px-2 py-1 text-mute">Import</div>
@@ -373,7 +374,7 @@ export function SheetMenu({
         <ChevronIcon className={`vt-header-btn__chevron${open ? " rotate-180" : ""}`} />
       </button>
 
-      {menu && mounted ? createPortal(menu, document.body) : null}
+      {menu && mounted ? createPortal(menu, themeHost()) : null}
       {showPreferences ? (
         <PreferencesDialog
           open={prefsOpen}

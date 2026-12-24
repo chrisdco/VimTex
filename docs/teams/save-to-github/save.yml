@@ -1,0 +1,32 @@
+name: Save notes
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: save-notes
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the notes
+        id: read
+        continue-on-error: true
+        run: node save.mjs
+        env:
+          VIMTEX_TEAM: ${{ vars.VIMTEX_TEAM }}
+          VIMTEX_TOKEN: ${{ secrets.VIMTEX_TOKEN }}
+      - name: Commit what changed
+        run: |
+          mkdir -p notes
+          git add -A notes
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Save notes from VimTex"
+          git push
+      - name: Say so if a note could not be read
+        if: steps.read.outcome == 'failure'
+        run: exit 1

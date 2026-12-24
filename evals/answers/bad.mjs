@@ -53,9 +53,9 @@ export const bad = [
   },
   {
     caseId: "rewrite-expand",
-    mistake: "Uses dollar signs, which VimTex shows as text",
+    mistake: "Spaces inside the dollars, which VimTex shows as text",
     failsAs: ["render"],
-    reply: patch("Expanded.", [tex`\[ y = (x + 1)^2 \]`, "$$ y = x^2 + 2x + 1 $$"]),
+    reply: patch("Expanded.", [tex`\[ y = (x + 1)^2 \]`, "$ y = x^2 + 2x + 1 $"]),
   },
   // scope
   {

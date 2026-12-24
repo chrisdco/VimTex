@@ -386,7 +386,7 @@ export async function equationToSvgMarkup(wrapper: HTMLElement): Promise<string>
   return pngToSvg(dataUrl, pixelWidth, pixelHeight);
 }
 
-function downloadBlob(blob: Blob, filename: string): void {
+export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

@@ -10,7 +10,7 @@ const debounce = require('lodash.debounce')
 
 const callbackHandler = require('./callback.js').callbackHandler
 const isCallbackSet = require('./callback.js').isCallbackSet
-const { verifyViewToken, verifyAuthToken, verifyEditSecret } = require('./room-auth.js')
+const { verifyViewToken, verifyAuthToken, verifyEditSecret, teamPassAccess, linkPolicyOf } = require('./room-auth.js')
 const { readRoomMeta, isRoomExpired, hasEditAcl } = require('./room-meta.js')
 
 const CALLBACK_DEBOUNCE_WAIT = parseInt(process.env.CALLBACK_DEBOUNCE_WAIT) || 2000
@@ -39,8 +39,10 @@ const idleGcTimers = new Map()
 /**
  * @type {{bindState: function(string,WSSharedDoc):void, writeState:function(string,WSSharedDoc):Promise<any>, provider: any}|null}
  */
-let persistence = null
-if (typeof persistenceDir === 'string' && persistenceDir.length > 0) {
+let persistence = globalThis.__vimtexYjsPersistence ?? null
+// The database can be open once, so the copies of this file that Next.js bundles
+// use the one server.mjs opened.
+if (!persistence && typeof persistenceDir === 'string' && persistenceDir.length > 0) {
   let LeveldbPersistence
   try {
     // Optional durable store — package is declared; fail clearly if install skipped.
@@ -68,6 +70,7 @@ if (typeof persistenceDir === 'string' && persistenceDir.length > 0) {
     },
     writeState: async (docName, ydoc) => {}
   }
+  globalThis.__vimtexYjsPersistence = persistence
 }
 
 /**
@@ -98,6 +101,9 @@ const docs = (() => {
 // exporting docs so that others can use it
 exports.docs = docs
 
+/** Room for a whole long note with its history in one message. */
+exports.MAX_WS_MESSAGE_BYTES = 8 * 1024 * 1024
+
 const messageSync = 0
 const messageAwareness = 1
 // const messageAuth = 2
@@ -122,6 +128,8 @@ class WSSharedDoc extends Y.Doc {
   constructor (name) {
     super({ gc: gcEnabled })
     this.name = name
+    /** @type {Promise<void> | null} Null once the saved text is in. */
+    this.whenLoaded = null
     /**
      * Maps from conn to set of controlled user ids. Delete all user ids from awareness when this conn is closed
      * @type {Map<Object, Set<number>>}
@@ -183,7 +191,8 @@ const cancelIdleGc = docname => {
 
 const destroyDoc = doc => {
   if (persistence !== null) {
-    persistence.writeState(doc.name, doc).then(() => {
+    // Waiting for a load that is still going on lets what was just typed be saved.
+    Promise.all([doc.whenLoaded, persistence.writeState(doc.name, doc)]).catch(() => {}).then(() => {
       doc.destroy()
     })
   } else {
@@ -212,7 +221,13 @@ const getYDoc = (docname, gc = true) => map.setIfUndefined(docs, docname, () => 
   const doc = new WSSharedDoc(docname)
   doc.gc = gc
   if (persistence !== null) {
-    persistence.bindState(docname, doc)
+    doc.whenLoaded = Promise.resolve(persistence.bindState(docname, doc)).then(() => {
+      doc.whenLoaded = null
+    })
+    doc.whenLoaded.catch(err => {
+      console.error('[vimtex] Could not load a saved room', err)
+      docs.delete(docname)
+    })
   }
   docs.set(docname, doc)
   return doc
@@ -220,12 +235,60 @@ const getYDoc = (docname, gc = true) => map.setIfUndefined(docs, docname, () => 
 
 exports.getYDoc = getYDoc
 
+/** More people than a room seats, since a browser repeats what it heard of the others. */
+const MAX_ANNOUNCED = 100
+/** Many times what a cursor, a name and a followed place take. */
+const MAX_PRESENCE_CHARS = 8000
+const MAX_REMEMBERED = 2000
+
+/**
+ * Whether to take a presence message; the same check as in
+ * workers/collab/src/yjs-protocol.ts, which says why.
+ * @param {any} awareness
+ * @param {Uint8Array} update
+ * @param {number} owned
+ */
+const presenceFits = (awareness, update, owned) => {
+  if (awareness.meta.size > MAX_REMEMBERED) {
+    for (const id of awareness.meta.keys()) {
+      if (!awareness.states.has(id)) awareness.meta.delete(id)
+    }
+  }
+  const decoder = decoding.createDecoder(update)
+  const count = decoding.readVarUint(decoder)
+  if (count > MAX_ANNOUNCED) return false
+  let fresh = 0
+  for (let i = 0; i < count; i++) {
+    const id = decoding.readVarUint(decoder)
+    decoding.readVarUint(decoder)
+    if (decoding.readVarString(decoder).length > MAX_PRESENCE_CHARS) return false
+    if (!awareness.states.has(id)) fresh++
+  }
+  return owned + fresh <= MAX_ANNOUNCED
+}
+
+exports.presenceFits = presenceFits
+
+/**
+ * The live note once its saved text is in it. Changing it earlier would put
+ * the change next to the saved text instead of in place of it.
+ * @param {string} docname
+ * @return {Promise<WSSharedDoc>}
+ */
+exports.loadYDoc = async docname => {
+  const doc = getYDoc(docname)
+  if (doc.whenLoaded) await doc.whenLoaded
+  return doc
+}
+
 /**
  * @param {any} conn
  * @param {WSSharedDoc} doc
  * @param {Uint8Array} message
  */
 const messageListener = (conn, doc, message) => {
+  // Closing needs the other side's answer. Until then nothing it sends may count.
+  if (conn.__vimtexRevoked) return
   try {
     const encoder = encoding.createEncoder()
     const decoder = decoding.createDecoder(message)
@@ -258,7 +321,9 @@ const messageListener = (conn, doc, message) => {
       }
       case messageAwareness: {
         // Presence (name/caret) is allowed for view-only peers.
-        awarenessProtocol.applyAwarenessUpdate(doc.awareness, decoding.readVarUint8Array(decoder), conn)
+        const update = decoding.readVarUint8Array(decoder)
+        if (!presenceFits(doc.awareness, update, doc.conns.get(conn)?.size ?? 0)) break
+        awarenessProtocol.applyAwarenessUpdate(doc.awareness, update, conn)
         break
       }
     }
@@ -308,6 +373,60 @@ const send = (doc, conn, m) => {
   }
 }
 
+/**
+ * Closes this room's sockets that match, telling them access changed.
+ * @param {string} roomId
+ * @param {(socket: { memberId?: string, readOnly: boolean }) => boolean} match
+ */
+exports.closeRoomSockets = (roomId, match) => {
+  const doc = docs.get(roomId)
+  if (!doc) return
+  for (const conn of [...doc.conns.keys()]) {
+    if (match({ memberId: conn.__vimtexMemberId, readOnly: Boolean(conn.__vimtexReadOnly) })) {
+      conn.__vimtexRevoked = true
+      conn.close(4001, 'access changed')
+    }
+  }
+}
+
+/**
+ * The note as it is now: from memory, else from disk. Null when neither has it.
+ * @param {string} roomId
+ * @param {(doc: import('yjs').Doc, text: string) => void} [also] reads more from the same copy
+ * @returns {Promise<string | null>}
+ */
+exports.readRoomText = async (roomId, also) => {
+  const open = docs.get(roomId)
+  const live = open?.getText('codemirror').toString()
+  if (live && also) also(open, live)
+  // A room that was just opened may still be loading, so empty is checked on disk too.
+  if (live || !persistence?.provider) return live ?? null
+  const saved = await persistence.provider.getYDoc(roomId)
+  const text = saved.getText('codemirror').toString()
+  const known = saved.store.clients.size > 0
+  if (text && also) also(saved, text)
+  saved.destroy()
+  return known ? text : (live ?? null)
+}
+
+/**
+ * Forgets the note in memory and on disk, for good.
+ * @param {string} roomId
+ */
+exports.eraseRoomText = async (roomId) => {
+  exports.closeRoomSockets(roomId, () => true)
+  cancelIdleGc(roomId)
+  const doc = docs.get(roomId)
+  docs.delete(roomId)
+  // Destroying first also stops late edits from being written after the clear.
+  doc?.destroy()
+  if (!persistence?.provider) return
+  // The disk works in order. Waiting for a read lets a room that was just loading
+  // write first, so the clear is the last thing that happens to it.
+  await persistence.provider.getYDoc(roomId)
+  await persistence.provider.clearDocument(roomId)
+}
+
 const pingTimeout = 30000
 
 /**
@@ -317,6 +436,9 @@ const pingTimeout = 30000
  */
 exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
   conn.binaryType = 'arraybuffer'
+  // `ws` closes the socket itself after a broken or oversized frame. Without a
+  // listener the error would reach the whole process.
+  conn.on('error', () => {})
   const rawUrl = typeof req.url === 'string' ? req.url : '/'
   let resolvedDocName = docName
   /** @type {URLSearchParams} */
@@ -340,7 +462,13 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
     conn.close()
     return
   }
-  if (meta?.passwordHash) {
+  const pass = searchParams.get('pass')
+  const member = meta?.teamId && pass ? teamPassAccess(resolvedDocName, meta, pass) : null
+  if (meta?.teamId && pass && !member) {
+    conn.close(4001, 'team pass no longer valid')
+    return
+  }
+  if (!member && meta?.passwordHash) {
     const auth = searchParams.get('auth')
     if (!verifyAuthToken(resolvedDocName, auth)) {
       console.warn('[vimtex] Rejected WS join — missing/invalid auth for room', resolvedDocName)
@@ -352,8 +480,13 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
   const viewToken = searchParams.get('view')
   const editParam = searchParams.get('edit')
 
-  if (viewToken) {
-    if (!verifyViewToken(resolvedDocName, viewToken)) {
+  const links = linkPolicyOf(meta)
+
+  if (member) {
+    conn.__vimtexReadOnly = member.role === 'view'
+    conn.__vimtexMemberId = member.memberId
+  } else if (viewToken) {
+    if (links === 'off' || !verifyViewToken(resolvedDocName, viewToken, undefined, meta?.linkEpoch)) {
       console.warn('[vimtex] Rejected WS join with invalid view token for room', resolvedDocName)
       conn.close()
       return
@@ -361,7 +494,7 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
     conn.__vimtexReadOnly = true
   } else if (hasEditAcl(meta)) {
     // Guest ACL: writes require the opaque edit secret; bare room id is not enough.
-    if (!verifyEditSecret(editParam, meta.editSecret)) {
+    if (links !== 'edit' || !verifyEditSecret(editParam, meta.editSecret)) {
       console.warn('[vimtex] Rejected WS join — missing/invalid edit capability for room', resolvedDocName)
       conn.close()
       return
@@ -377,7 +510,15 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
   cancelIdleGc(resolvedDocName)
   doc.conns.set(conn, new Set())
   // listen and reply to events
-  conn.on('message', /** @param {ArrayBuffer} message */ message => messageListener(conn, doc, new Uint8Array(message)))
+  // An empty answer before the saved text is in would make the browser fill in a starter note.
+  /** @param {() => void} run */
+  const onceLoaded = run => {
+    if (doc.whenLoaded) doc.whenLoaded.then(run, () => conn.close())
+    else run()
+  }
+  conn.on('message', /** @param {ArrayBuffer} message */ message => {
+    onceLoaded(() => messageListener(conn, doc, new Uint8Array(message)))
+  })
 
   // Check if connection is still alive
   let pongReceived = true
@@ -405,9 +546,8 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
   conn.on('pong', () => {
     pongReceived = true
   })
-  // put the following in a variables in a block so the interval handlers don't keep in in
-  // scope
-  {
+  onceLoaded(() => {
+    if (!doc.conns.has(conn)) return
     // send sync step 1
     const encoder = encoding.createEncoder()
     encoding.writeVarUint(encoder, messageSync)
@@ -420,5 +560,5 @@ exports.setupWSConnection = (conn, req, { docName = null, gc = true } = {}) => {
       encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(doc.awareness, Array.from(awarenessStates.keys())))
       send(doc, conn, encoding.toUint8Array(encoder))
     }
-  }
+  })
 }

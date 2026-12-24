@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { SaveForTeam } from "@/components/team/library/SaveForTeam";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import {
   loadCustomTemplates,
@@ -135,6 +136,7 @@ export function SaveTemplateDialog({
           >
             Save template
           </button>
+          <SaveForTeam title={trimmed} onDone={onClose} />
           <button
             type="button"
             onClick={onClose}

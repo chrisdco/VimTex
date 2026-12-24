@@ -8,13 +8,15 @@ const {
   createEditSecret,
   verifyEditSecret,
   createViewToken,
+  linkPolicyOf,
 } = require("../../../../../scripts/y-ws/room-auth.js") as {
   createEditSecret: () => string;
   verifyEditSecret: (
     presented: string | null | undefined,
     stored: string | null | undefined,
   ) => boolean;
-  createViewToken: (roomId: string) => string;
+  createViewToken: (roomId: string, secret?: string, epoch?: number) => string;
+  linkPolicyOf: (meta: { teamId?: string | null } | null) => string;
 };
 const {
   readRoomMeta,
@@ -25,6 +27,8 @@ const {
     editSecret: string | null;
     expiresAt: number | null;
     passwordHash: string | null;
+    teamId?: string | null;
+    linkEpoch?: number;
   } | null;
   upsertRoomMeta: (
     roomId: string,
@@ -82,7 +86,10 @@ export async function POST(req: Request, context: RouteContext) {
     editSecret = createEditSecret();
     upsertRoomMeta(roomId, { editSecret });
     upgraded = true;
-  } else if (!verifyEditSecret(presented, editSecret)) {
+  } else if (
+    linkPolicyOf(meta) !== "edit" ||
+    !verifyEditSecret(presented, editSecret)
+  ) {
     return NextResponse.json(
       {
         error:
@@ -107,7 +114,7 @@ export async function POST(req: Request, context: RouteContext) {
   };
 
   if (body.includeViewToken) {
-    payload.viewToken = createViewToken(roomId);
+    payload.viewToken = createViewToken(roomId, undefined, meta?.linkEpoch);
   }
 
   return NextResponse.json(payload);

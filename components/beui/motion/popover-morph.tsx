@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { themeHost } from "@/lib/theme-host";
 import { usePopoverPortalPosition } from "@/components/beui/motion/popover-position";
 import { EASE_OUT, SPRING_PANEL } from "@/components/beui/lib/ease";
 import { cn } from "@/components/beui/lib/utils";
@@ -294,6 +295,6 @@ export function MorphPopoverContent({
         </motion.div>
       ) : null}
     </AnimatePresence>,
-    document.body,
+    themeHost(),
   );
 }

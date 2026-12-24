@@ -1,10 +1,19 @@
+import type { AiBackendId } from "@/lib/ai-providers";
+
 const OPENROUTER_KEY = "vimtex:ai:openrouterKey";
 const OPENCODE_KEY = "vimtex:ai:opencodeKey";
+const GEMINI_KEY = "vimtex:ai:geminiKey";
+const GROQ_KEY = "vimtex:ai:groqKey";
 
-export type AiKeyBackend = "openrouter" | "opencode";
+export type AiKeyBackend = AiBackendId;
 
 function storageKey(backend: AiKeyBackend): string {
-  return backend === "opencode" ? OPENCODE_KEY : OPENROUTER_KEY;
+  return {
+    openrouter: OPENROUTER_KEY,
+    opencode: OPENCODE_KEY,
+    gemini: GEMINI_KEY,
+    groq: GROQ_KEY,
+  }[backend];
 }
 
 export function loadUserAiKey(backend: AiKeyBackend = "openrouter"): string {

@@ -1,12 +1,13 @@
 import { createRequire } from "node:module";
 import { NextResponse } from "next/server";
 import * as Y from "yjs";
+import { carrySketches } from "@/lib/sketch-carry";
 
 export const runtime = "nodejs";
 
 const require = createRequire(import.meta.url);
-const { getYDoc } = require("../../../../../scripts/y-ws/utils.js") as {
-  getYDoc: (name: string, gc?: boolean) => Y.Doc;
+const { loadYDoc } = require("../../../../../scripts/y-ws/utils.js") as {
+  loadYDoc: (name: string) => Promise<Y.Doc>;
 };
 const {
   listSnapshots,
@@ -30,7 +31,7 @@ const {
     label?: string,
     opts?: {
       kind?: string;
-      createdBy?: { name?: string; clientId?: number };
+      createdBy?: SnapshotAuthor;
     },
   ) => SnapshotMeta;
 };
@@ -38,6 +39,7 @@ const {
   parseSnapshotCredentials,
   authorizeSnapshotRead,
   authorizeSnapshotWrite,
+  snapshotAuthor,
 } = require("../../../../../scripts/y-ws/snapshot-access.js") as {
   parseSnapshotCredentials: (req: Request) => SnapshotCredentials;
   authorizeSnapshotRead: (
@@ -48,6 +50,7 @@ const {
     roomId: string,
     creds: SnapshotCredentials,
   ) => AuthResult;
+  snapshotAuthor: (auth: AuthResult, typed?: unknown) => SnapshotAuthor | undefined;
 };
 
 type SnapshotKind =
@@ -58,6 +61,9 @@ type SnapshotKind =
   | "auto_interval"
   | "named";
 
+/** `memberId` is there only when a team pass proved who it was. */
+type SnapshotAuthor = { name?: string; clientId?: number; memberId?: string };
+
 type SnapshotMeta = {
   id: string;
   roomId: string;
@@ -67,7 +73,7 @@ type SnapshotMeta = {
   kind?: SnapshotKind;
   contentHash?: string;
   charLength?: number;
-  createdBy?: { name?: string; clientId?: number };
+  createdBy?: SnapshotAuthor;
   pinned?: boolean;
 };
 
@@ -78,7 +84,7 @@ type SnapshotCredentials = {
 };
 
 type AuthResult =
-  | { ok: true }
+  | { ok: true; member?: { id: string; name: string } }
   | { ok: false; status: number; error: string };
 
 const ROOM_ID_PATTERN = /^[a-zA-Z0-9_-]{4,64}$/;
@@ -136,20 +142,18 @@ export async function POST(req: Request, context: RouteContext) {
   let label = "";
   let text: string | undefined;
   let kind: SnapshotKind | undefined;
-  let createdBy: { name?: string; clientId?: number } | undefined;
+  let typed: unknown;
   try {
     const body = (await req.json()) as {
       label?: string;
       text?: string;
       kind?: SnapshotKind;
-      createdBy?: { name?: string; clientId?: number };
+      createdBy?: unknown;
     };
     if (typeof body.label === "string") label = body.label;
     if (typeof body.text === "string") text = body.text;
     if (typeof body.kind === "string") kind = body.kind;
-    if (body.createdBy && typeof body.createdBy === "object") {
-      createdBy = body.createdBy;
-    }
+    typed = body.createdBy;
   } catch {
     // empty body ok
   }
@@ -160,18 +164,22 @@ export async function POST(req: Request, context: RouteContext) {
     try {
       if (text.length > 0) {
         snapDoc.getText("codemirror").insert(0, text);
+        carrySketches(await loadYDoc(roomId), snapDoc, text);
       }
       update = Y.encodeStateAsUpdate(snapDoc);
     } finally {
       snapDoc.destroy();
     }
   } else {
-    const doc = getYDoc(roomId);
+    const doc = await loadYDoc(roomId);
     update = Y.encodeStateAsUpdate(doc);
   }
   let meta;
   try {
-    meta = createSnapshot(roomId, update, label, { kind, createdBy });
+    meta = createSnapshot(roomId, update, label, {
+      kind,
+      createdBy: snapshotAuthor(auth, typed),
+    });
   } catch (err) {
     const code =
       err && typeof err === "object" && "code" in err

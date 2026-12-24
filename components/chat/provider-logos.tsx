@@ -114,6 +114,7 @@ export function DeepSeekLogo({ colored, ...props }: LogoProps) {
 
 export function providerLogo(id: AiProviderId, props?: LogoProps) {
   if (id === "opencode") return <OpenCodeLogo {...props} />;
+  if (id === "byok-gemini" || id === "byok-groq") return null;
   if (id === "byok-openrouter") return <OpenRouterLogo {...props} />;
   return <OpenRouterLogo {...props} />;
 }

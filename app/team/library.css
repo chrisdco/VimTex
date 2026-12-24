@@ -1,0 +1,347 @@
+/* /team library: two lists where the maths is the largest thing on the page. */
+
+.vt-lib-switch {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.vt-lib-switch button {
+  min-height: 44px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--body);
+  cursor: pointer;
+}
+
+.vt-lib-switch button[aria-pressed="true"] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.vt-lib-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.vt-lib-bar .vt-team-input {
+  flex: 1 1 220px;
+  width: auto;
+}
+
+.vt-lib-quiet {
+  color: var(--mute);
+}
+
+.vt-lib-empty {
+  max-width: 52ch;
+  padding: 32px 0;
+  color: var(--body);
+}
+
+.vt-lib-broken {
+  color: var(--error);
+  font-size: 13px;
+}
+
+.vt-team code {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* Macros */
+
+.vt-lib-macros > li {
+  border-top: 1px solid var(--hairline);
+}
+
+.vt-lib-macros > li:last-child {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.vt-lib-macro {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 8fr) minmax(0, 11fr);
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 10px;
+  text-align: left;
+}
+
+button.vt-lib-macro {
+  cursor: pointer;
+}
+
+button.vt-lib-macro:hover {
+  background: var(--canvas-soft);
+}
+
+.vt-team button.vt-lib-macro:focus-visible {
+  outline-offset: -2px;
+}
+
+.vt-lib-macro__maths {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 19px;
+}
+
+.vt-lib-macro code {
+  color: var(--body);
+}
+
+.vt-lib-macro__note {
+  overflow: hidden;
+  color: var(--mute);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Forms open in the list, where the macro or template is. */
+
+.vt-lib-form {
+  display: grid;
+  gap: 16px;
+  padding: 20px 0 24px;
+}
+
+.vt-lib-form__preview {
+  display: grid;
+  place-items: center;
+  min-height: 104px;
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  background: var(--canvas-soft);
+  font-size: 26px;
+}
+
+.vt-lib-form__preview .vt-lib-quiet {
+  font-size: 14px;
+}
+
+.vt-lib-form__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px;
+  gap: 16px;
+}
+
+.vt-lib-form__wide {
+  grid-column: 1 / -1;
+}
+
+.vt-lib-name {
+  position: relative;
+  display: block;
+}
+
+.vt-lib-name > span {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--mute);
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 13px;
+  transform: translateY(-50%);
+}
+
+.vt-lib-name > input {
+  padding-left: 21px;
+}
+
+.vt-lib-name > input:read-only {
+  border-color: transparent;
+  background: transparent;
+}
+
+.vt-lib-textarea {
+  padding: 10px 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.vt-lib-warnings {
+  display: grid;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 2px solid var(--warning);
+  color: var(--ink);
+}
+
+.vt-lib-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vt-lib-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 16px;
+  color: var(--mute);
+}
+
+/* Lists inside "Paste many" and "Earlier versions" */
+
+.vt-team h3 {
+  font-weight: 500;
+}
+
+.vt-lib-found li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--body);
+}
+
+.vt-lib-found li > :first-child {
+  color: var(--ink);
+  font-size: 17px;
+}
+
+.vt-lib-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.vt-lib-change small {
+  flex-basis: 100%;
+  padding-bottom: 6px;
+  color: var(--mute);
+  font-size: 13px;
+}
+
+.vt-lib-more summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--body);
+  cursor: pointer;
+}
+
+.vt-lib-more summary::before {
+  content: "+";
+  width: 16px;
+}
+
+.vt-lib-more[open] summary::before {
+  content: "\2212";
+}
+
+.vt-lib-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.vt-lib-skipped li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--body);
+}
+
+.vt-lib-versions > li {
+  padding: 16px 0 24px;
+  border-top: 1px solid var(--hairline);
+}
+
+.vt-lib-versions__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  color: var(--body);
+}
+
+.vt-lib-versions strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.vt-lib-versions .vt-lib-found li:last-child {
+  border-bottom: 0;
+}
+
+/* Templates */
+
+.vt-lib-templates > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 14px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.vt-lib-templates > li:last-child {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.vt-lib-templates p {
+  color: var(--body);
+}
+
+.vt-lib-templates p.vt-lib-quiet {
+  color: var(--mute);
+  font-size: 13px;
+}
+
+.vt-lib-templates .vt-lib-form {
+  width: 100%;
+  padding: 6px 0 10px;
+}
+
+@media (max-width: 760px) {
+  .vt-lib-macro {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2px 16px;
+    padding: 10px 4px;
+  }
+
+  .vt-lib-macro code {
+    text-align: right;
+  }
+
+  .vt-lib-macro__note:empty {
+    display: none;
+  }
+
+  .vt-lib-macro__note {
+    grid-column: 1 / -1;
+  }
+
+  .vt-lib-form__fields {
+    grid-template-columns: minmax(0, 1fr) 104px;
+  }
+
+  .vt-lib-skipped li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .vt-lib-bar .vt-team-input {
+    flex-basis: 100%;
+  }
+}

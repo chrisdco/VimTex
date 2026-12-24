@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { PlaySteps } from "@/components/PlaySteps";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { BottomPanelTabs } from "@/components/BottomPanelTabs";
@@ -16,6 +17,7 @@ import { SnippetMenu } from "@/components/SnippetMenu";
 import { VtToaster } from "@/components/VtToaster";
 import {
   CommandPalette,
+  CommentsPanel,
   NewSheetDialog,
   RoomChatSidebar,
   RoomHistoryPanel,
@@ -24,16 +26,24 @@ import {
   TemplateVariablesDialog,
   VimCheatsheetDialog,
 } from "@/components/lazy-dialogs";
+import { SketchHost } from "@/components/sketch/SketchHost";
+import { CommentsHost } from "@/components/comments/CommentsHost";
+import { useHasComments } from "@/components/comments/use-has-comments";
+import { CommentSelectionButton } from "@/components/comments/CommentSelectionButton";
 import { NoteImportHost } from "@/components/NoteImportHost";
+import { RecallHost } from "@/components/RecallHost";
 import { RoomPasswordDialog } from "@/components/RoomPasswordDialog";
 import { RoomAutosnapHost } from "@/components/RoomAutosnapHost";
+import { TeamLibraryHost } from "@/components/team/TeamLibraryHost";
 import { RoomExpiredScreen } from "@/components/RoomExpiredScreen";
 import { RoomAccessDenied } from "@/components/RoomAccessDenied";
+import { TeamRoomRefused } from "@/components/team/TeamRoomRefused";
 import { RoomUnavailableScreen } from "@/components/RoomUnavailableScreen";
 import { SidePanel } from "@/components/SidePanel";
 import { openPreferences } from "@/lib/ui-events";
 import {
   ChatIcon,
+  CommentsIcon,
   HistoryIcon,
   PreviewIcon,
   ReferenceIcon,
@@ -78,6 +88,7 @@ import {
   type SessionTemplate,
 } from "@/lib/templates";
 import {
+  DEFAULT_EDITOR_MODE,
   loadEditorMode,
   saveEditorMode,
   type EditorMode,
@@ -128,7 +139,7 @@ export function ForgeShell({
 }: ForgeShellProps) {
   const [note, setNote] = useState("");
   const [vimMode, setVimMode] = useState<VimMode>("normal");
-  const [editorMode, setEditorMode] = useState<EditorMode>("vim");
+  const [editorMode, setEditorMode] = useState<EditorMode>(DEFAULT_EDITOR_MODE);
   const [localSeed, setLocalSeed] = useState<string | null>(null);
   const [collabStatus, setCollabStatus] =
     useState<CollabStatus>("connecting");
@@ -150,10 +161,20 @@ export function ForgeShell({
   const [relativeLineNumbers, setRelativeLineNumbers] = useState(true);
   const [rightPanelView, setRightPanelView] =
     useState<RightPanelView | null>(null);
+  const [selectionAnchor, setSelectionAnchor] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
   const [viewToken, setViewToken] = useState<string | null>(null);
   const [viewRoomId, setViewRoomId] = useState<string | null>(null);
   const [editSecret, setEditSecret] = useState<string | null>(null);
+  /** The team the open room is entered through, if any. */
+  const [team, setTeam] = useState<{ roomId: string; id: string } | null>(null);
   const [capabilityReady, setCapabilityReady] = useState(false);
+  /** Set while a new room could not be made; tries again. */
+  const [retryNewRoom, setRetryNewRoom] = useState<
+    (() => Promise<void>) | null
+  >(null);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const editorRef = useRef<VimEditorHandle>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -165,6 +186,7 @@ export function ForgeShell({
   const previewOpen = rightPanelView === "preview";
   const chatOpen = rightPanelView === "chat";
   const historyOpen = rightPanelView === "history";
+  const commentsOpen = rightPanelView === "comments";
   const rightPanelOpen = rightPanelView !== null;
 
   const { layout, resizePane, resizeMobileBottom, resetPane } = usePaneLayout({
@@ -238,6 +260,10 @@ export function ForgeShell({
   }, [updateDerivedTitle]);
 
   const roomId = activeRoomId;
+  const roomIdRef = useRef(roomId);
+  useEffect(() => {
+    roomIdRef.current = roomId;
+  }, [roomId]);
 
   const { recentRooms, clear: clearTrackedRecentRooms } =
     useRecentRoomsTracker(roomId);
@@ -249,9 +275,14 @@ export function ForgeShell({
       setUrlRoomId(roomFromUrl);
       const caps = roomFromUrl
         ? hydrateRoomCapabilities(roomFromUrl)
-        : { editSecret: null, viewToken: null };
+        : { editSecret: null, viewToken: null, teamId: null };
       setViewToken(caps.viewToken);
       setViewRoomId(caps.viewToken ? roomFromUrl : null);
+      setTeam(
+        roomFromUrl && caps.teamId
+          ? { roomId: roomFromUrl, id: caps.teamId }
+          : null,
+      );
       setRightPanelView(loadRightPanelView());
       setEditorMode(loadEditorMode());
       setRelativeLineNumbers(loadRelativeLineNumbers());
@@ -308,18 +339,27 @@ export function ForgeShell({
     if (pendingMintRef.current.has(roomId)) {
       pendingMintRef.current.delete(roomId);
       setCapabilityReady(false);
-      void mintEditCapabilityForNewRoom(roomId)
-        .then(({ edit }) => {
+      const makeRoom = async () => {
+        try {
+          const { edit } = await mintEditCapabilityForNewRoom(roomId);
+          if (roomIdRef.current !== roomId) return;
+          setRetryNewRoom(null);
           setEditSecret(edit);
           setCapabilityReady(true);
-        })
-        .catch(() => {
-          setEditSecret(null);
-          setCapabilityReady(true);
-        });
+        } catch {
+          if (roomIdRef.current !== roomId) return;
+          // No room yet, so no address: reloading would open one that isn't there.
+          window.history.replaceState({}, "", "/");
+          setRetryNewRoom(() => makeRoom);
+        }
+      };
+      void makeRoom();
       return;
     }
-    setEditSecret(hydrateRoomCapabilities(roomId).editSecret);
+    setRetryNewRoom(null);
+    const caps = hydrateRoomCapabilities(roomId);
+    setEditSecret(caps.editSecret);
+    setTeam(caps.teamId ? { roomId, id: caps.teamId } : null);
     setCapabilityReady(true);
   }, [roomId, viewToken]);
 
@@ -418,6 +458,20 @@ export function ForgeShell({
       return "history";
     });
   }, [focusEditor]);
+
+  const toggleComments = useCallback(() => {
+    setRightPanelView((view) => {
+      if (view === "comments") {
+        focusEditor();
+        return null;
+      }
+      return "comments";
+    });
+  }, [focusEditor]);
+
+  const openCommentsPanel = useCallback(() => {
+    setRightPanelView("comments");
+  }, []);
 
   const openChatPanel = useCallback(() => {
     setRightPanelView("chat");
@@ -524,7 +578,9 @@ export function ForgeShell({
   const nameReady = hydrated && capabilityReady && !!roomId && !!user;
   const effectiveViewToken =
     viewToken && roomId && roomId === viewRoomId ? viewToken : null;
+  const teamId = team && team.roomId === roomId ? team.id : null;
   const gate = useRoomGate(roomId, nameReady, {
+    teamId,
     editSecret: effectiveViewToken ? null : editSecret,
     viewToken: effectiveViewToken,
   });
@@ -533,9 +589,11 @@ export function ForgeShell({
     nameReady &&
     gate.checked &&
     !gate.unavailable &&
+    !gate.refused &&
     !gate.expired &&
     !gate.needsPassword &&
-    !gate.needsShareLink;
+    !gate.needsShareLink &&
+    !gate.noSuchRoom;
 
   const workspace = useWorkspaceController({
     enabled: ready,
@@ -545,6 +603,7 @@ export function ForgeShell({
     viewToken: effectiveViewToken,
     editSecret: effectiveViewToken ? null : editSecret,
     authToken: gate.authToken,
+    pass: gate.pass,
     localSeed,
     onTextChange: handleNoteChange,
     onCollabStatus: setCollabStatus,
@@ -552,25 +611,44 @@ export function ForgeShell({
   });
 
   const selfClientId = workspace?.getClientId() ?? null;
-  const readOnly = Boolean(effectiveViewToken);
+  const readOnly =
+    Boolean(effectiveViewToken) || gate.pass?.access === "view";
+  const showComments = useHasComments(workspace) || commentsOpen;
 
   const openRoomIds = useMemo(
     () => new Set(tabs.map((tab) => tab.roomId)),
     [tabs],
   );
 
+  if (retryNewRoom) return <RoomUnavailableScreen onRetry={retryNewRoom} />;
+
   if (gate.unavailable) {
     return (
       <RoomUnavailableScreen
         roomId={roomId}
         message={gate.unavailableError}
-        onRetry={() => void gate.refreshMeta()}
+        onRetry={gate.refreshMeta}
       />
     );
   }
 
   if (gate.expired) {
-    return <RoomExpiredScreen expiresAt={gate.meta?.expiresAt} />;
+    return <RoomExpiredScreen roomId={roomId} expiresAt={gate.meta?.expiresAt} />;
+  }
+
+  if (gate.refused && roomId) {
+    return (
+      <TeamRoomRefused
+        roomId={roomId}
+        teamId={gate.refused.teamId}
+        reason={gate.refused.reason}
+        onRetry={() => void gate.refreshMeta()}
+      />
+    );
+  }
+
+  if (gate.noSuchRoom && roomId) {
+    return <RoomAccessDenied roomId={roomId} noSuchRoom />;
   }
 
   if (gate.needsShareLink && roomId) {
@@ -581,6 +659,8 @@ export function ForgeShell({
     <WorkspaceProvider value={workspace}>
     <AiReviewProvider>
     <NoteImportHost />
+    <CommentsHost panelOpen={commentsOpen} onOpenPanel={openCommentsPanel} />
+    <TeamLibraryHost teamId={teamId} note={note} />
     <RoomAutosnapHost
       roomId={roomId}
       readOnly={readOnly}
@@ -598,6 +678,7 @@ export function ForgeShell({
         onNewSheet={handleNewSheet}
         onOpenSheetPicker={() => setSheetPickerOpen(true)}
         roomId={roomId}
+        teamId={teamId}
         uiVariant={uiVariant}
         onUiVariantChange={onUiVariantChange}
         relativeLineNumbers={relativeLineNumbers}
@@ -626,7 +707,7 @@ export function ForgeShell({
         }
       />
 
-      <ReconnectBanner status={collabStatus} localBuffer />
+      <ReconnectBanner status={collabStatus} />
       <LiveFollow />
       <RoomExpiryNotice
         roomId={roomId}
@@ -662,7 +743,14 @@ export function ForgeShell({
                       inlineMath
                       relativeLineNumbers={relativeLineNumbers && editorMode === "vim"}
                       onVimModeChange={setVimMode}
+                      onSelectionRangeChange={({ hasRange, anchor }) =>
+                        // Null stays null, so plain caret moves don't re-render.
+                        setSelectionAnchor(hasRange ? anchor : null)
+                      }
                     />
+                    {readOnly ? null : (
+                      <CommentSelectionButton anchor={selectionAnchor} />
+                    )}
                   </div>
                 </>
               ) : (
@@ -685,7 +773,9 @@ export function ForgeShell({
                   ? "Problem reference"
                   : rightPanelView === "history"
                     ? "Version history"
-                    : "Rendered preview"
+                    : rightPanelView === "comments"
+                      ? "Comments"
+                      : "Rendered preview"
             }
             surfaceClassName={
               rightPanelView === "problem"
@@ -704,6 +794,14 @@ export function ForgeShell({
                 open={problemOpen}
                 roomId={roomId}
                 note={note}
+              />
+            ) : null}
+            {commentsOpen && user ? (
+              <CommentsPanel
+                userName={user.name}
+                peers={peers}
+                selfClientId={selfClientId}
+                onClose={closeRightPanel}
               />
             ) : null}
             {previewOpen ? <ForgePreviewPane note={note} /> : null}
@@ -768,6 +866,15 @@ export function ForgeShell({
             onClick={toggleHistory}
             icon={<HistoryIcon />}
           />
+          {showComments ? (
+            <SidePanelRailButton
+              label="Comments"
+              pressed={commentsOpen}
+              disabled={!ready}
+              onClick={toggleComments}
+              icon={<CommentsIcon />}
+            />
+          ) : null}
           <SidePanelRailButton
             label="Chat"
             pressed={chatOpen}
@@ -783,11 +890,13 @@ export function ForgeShell({
         previewOpen={previewOpen}
         chatOpen={chatOpen}
         historyOpen={historyOpen}
+        commentsOpen={showComments ? commentsOpen : null}
         disabled={!ready}
         onToggleProblem={toggleProblem}
         onTogglePreview={togglePreview}
         onToggleChat={toggleChat}
         onToggleHistory={toggleHistory}
+        onToggleComments={toggleComments}
       />
 
       <StatusBar
@@ -813,11 +922,14 @@ export function ForgeShell({
         onClose={closeOnboarding}
         editorMode={editorMode}
       />
+      <SketchHost />
+      <RecallHost />
       <VimCheatsheetDialog
         open={cheatsheetOpen}
         onClose={() => setCheatsheetOpen(false)}
         onOpenOnboarding={() => setOnboardingOpen(true)}
       />
+      <PlaySteps note={note} />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}

@@ -88,7 +88,7 @@ export function manual(tex) {
       6,
       "type",
       "Typing maths",
-      "While you type. Maths needs no dollar signs.",
+      "While you type. Dollar signs work, and are not needed.",
       row(
         code("\\fra") + " <kbd>Tab</kbd>",
         "Finishes the command and puts you in its first pair of braces",
@@ -97,6 +97,7 @@ export function manual(tex) {
         row(code("x^2"), "Bare maths in a sentence is recognised and set") +
         row(code("\\( … \\)"), "Maths inside a line, when you want to be exact") +
         row(code("\\[ … \\]"), "Maths on a line of its own") +
+        row(code("$x$") + " " + code("$$x$$"), "The same two, if your fingers know LaTeX. Prices like $5 stay text") +
         row(code("# "), "Heading, also " + code("\\section{ }")) +
         row(code("% "), "Comment. It stays in the source and out of the page") +
         row(code("/math"), "Inserts a display equation") +

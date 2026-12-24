@@ -1,7 +1,8 @@
+import { SketchStore, setSketchStore } from "@/lib/sketch-store";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
 import { getCollabWsBase } from "@/lib/collab";
-import { YJS_TEXT_KEY } from "@/lib/collab-contract";
+import { ROOM_HEADERS, YJS_TEXT_KEY } from "@/lib/collab-contract";
 import { embedRetryDelay } from "@/lib/embed-retry";
 import { whyReaderRefused } from "@/lib/readers-full";
 import { fetchRoomMeta } from "@/lib/room-meta";
@@ -40,6 +41,7 @@ const TIMER_MAX_MS = 2_147_000_000;
 export class EmbedViewer {
   private readonly doc = new Y.Doc();
   private readonly text = this.doc.getText(YJS_TEXT_KEY);
+  private readonly sketches = new SketchStore(this.doc, this.text, true);
   private provider: WebsocketProvider | null = null;
   private state: EmbedSnapshot = { phase: "loading", text: null };
   private failures = 0;
@@ -55,6 +57,7 @@ export class EmbedViewer {
     private readonly onChange: (state: EmbedSnapshot) => void,
   ) {
     this.text.observe(this.onText);
+    setSketchStore(this.sketches);
     document.addEventListener("visibilitychange", this.onVisibility);
     void this.open();
   }
@@ -66,6 +69,7 @@ export class EmbedViewer {
     }
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.provider?.destroy();
+    this.sketches.destroy();
     this.doc.destroy();
   }
 
@@ -77,7 +81,7 @@ export class EmbedViewer {
       const meta = await fetchRoomMeta(this.roomId);
       if (meta.expired) phase = "expired";
       else if (meta.requiresPassword) phase = "locked";
-      else if (this.failures > 0) phase = await whyReaderRefused(this.roomId, this.viewToken);
+      else if (this.failures > 0) phase = await whyReaderRefused(this.roomId, { [ROOM_HEADERS.view]: this.viewToken });
       if (!phase) this.watchExpiry(meta.expiresAt);
     } catch {
       this.retryLater();

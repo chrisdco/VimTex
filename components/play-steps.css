@@ -1,0 +1,183 @@
+/* "Play steps": a derivation shown one line at a time. */
+.vt-play-steps {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--body-mid);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vt-play-steps:hover {
+  color: var(--ink);
+}
+.vt-play-steps:focus-visible,
+.vt-play :is(button, select):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.vt-play {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  padding: max(16px, var(--safe-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  background: var(--canvas);
+  color: var(--ink);
+}
+.vt-play :is(button, select) {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--canvas-card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.vt-play button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.vt-play__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--body-mid);
+  font-size: 13px;
+}
+.vt-play .vt-play__close {
+  margin-left: auto;
+}
+.vt-play__changed {
+  align-self: center;
+  margin-top: 12px;
+  color: var(--body);
+  font-size: 14px;
+}
+.vt-play .vt-play__changed button {
+  min-height: 32px;
+  margin-left: 6px;
+}
+
+.vt-play__lines {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  outline: none;
+}
+/* The line being shown can always reach the middle. */
+.vt-play__lines::before,
+.vt-play__lines::after {
+  content: "";
+  display: block;
+  height: 32%;
+}
+.vt-play__lines li {
+  overflow: auto hidden;
+  padding: 10px 0;
+  opacity: 0.45;
+  font-size: 18px;
+  text-align: center;
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+.vt-play__lines li[aria-current] {
+  padding: 18px 0;
+  opacity: 1;
+  font-size: clamp(22px, 4.2vw, 40px);
+  animation: vt-play-in 420ms var(--ease-out);
+}
+.vt-play__lines .katex-display {
+  margin: 0;
+  padding: 4px 0;
+}
+/* MARK_COLOR in lib/play-steps/line.ts, shown in the theme's own colour. */
+.vt-play__lines [style*="color:#0a0b0c"] {
+  border-color: var(--focus) !important;
+  color: var(--focus) !important;
+}
+@keyframes vt-play-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.vt-play__words {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-height: 84px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 8px 0;
+  text-align: center;
+}
+.vt-play__caption {
+  color: var(--body);
+  font-size: 18px;
+  line-height: 1.5;
+}
+.vt-play__slip {
+  color: var(--warning);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.vt-play__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.vt-play__controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+  color: var(--body-mid);
+  font-size: 13px;
+}
+.vt-play .vt-play__main {
+  min-width: 104px;
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.vt-play .vt-play__aloud::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.vt-play .vt-play__aloud[aria-checked="true"]::before {
+  background: currentColor;
+}
+
+@media (pointer: coarse) {
+  .vt-play-steps,
+  .vt-play :is(button, select) {
+    min-height: var(--touch-min);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vt-play__lines li,
+  .vt-play__lines li[aria-current] {
+    animation: none;
+    transition: none;
+  }
+}

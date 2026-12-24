@@ -229,14 +229,13 @@ export function extractPatchBlock(
   const findStart = raw.indexOf(PATCH_FIND);
   if (findStart === -1) return null;
 
+  // Without the end marker the reply may have been cut off mid-sentence.
   const end = raw.indexOf(PATCH_EDIT_END, findStart);
-  const bodyEnd = end === -1 ? raw.length : end;
-  const after =
-    end === -1 ? "" : raw.slice(end + PATCH_EDIT_END.length);
+  if (end === -1) return null;
 
   return {
     before: raw.slice(0, findStart),
-    body: raw.slice(findStart, bodyEnd).replace(/\r?\n$/, ""),
-    after,
+    body: raw.slice(findStart, end).replace(/\r?\n$/, ""),
+    after: raw.slice(end + PATCH_EDIT_END.length),
   };
 }

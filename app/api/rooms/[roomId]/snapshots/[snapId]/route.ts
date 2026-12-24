@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { NextResponse } from "next/server";
 import * as Y from "yjs";
+import { carrySketches } from "@/lib/sketch-carry";
 
 export const runtime = "nodejs";
 
@@ -30,18 +31,26 @@ const {
     roomId: string,
     update: Uint8Array,
     label?: string,
-    opts?: { kind?: string; skipDedupe?: boolean },
+    opts?: { kind?: string; skipDedupe?: boolean; createdBy?: object },
   ) => SnapshotMeta;
   logSnapshotEvent: (
     action: string,
     fields: Record<string, unknown>,
   ) => void;
-  restoreLiveCodemirror: (roomId: string, text: string) => string;
+  restoreLiveCodemirror: (
+    roomId: string,
+    text: string,
+    also?: (doc: Y.Doc) => void,
+  ) => string;
+};
+const { loadYDoc } = require("../../../../../../scripts/y-ws/utils.js") as {
+  loadYDoc: (roomId: string) => Promise<Y.Doc>;
 };
 const {
   parseSnapshotCredentials,
   authorizeSnapshotRead,
   authorizeSnapshotWrite,
+  snapshotAuthor,
 } = require("../../../../../../scripts/y-ws/snapshot-access.js") as {
   parseSnapshotCredentials: (req: Request) => SnapshotCredentials;
   authorizeSnapshotRead: (
@@ -52,6 +61,7 @@ const {
     roomId: string,
     creds: SnapshotCredentials,
   ) => AuthResult;
+  snapshotAuthor: (auth: AuthResult) => object | undefined;
 };
 
 type SnapshotMeta = {
@@ -73,7 +83,7 @@ type SnapshotCredentials = {
 };
 
 type AuthResult =
-  | { ok: true }
+  | { ok: true; member?: { id: string; name: string } }
   | { ok: false; status: number; error: string };
 
 const ROOM_ID_PATTERN = /^[a-zA-Z0-9_-]{4,64}$/;
@@ -152,16 +162,19 @@ export async function POST(req: Request, context: RouteContext) {
     // empty body ok
   }
 
+  const live = await loadYDoc(roomId);
   if (checkpointCurrent && typeof currentText === "string") {
     const preDoc = new Y.Doc();
     try {
       if (currentText.length > 0) {
         preDoc.getText("codemirror").insert(0, currentText);
+        carrySketches(live, preDoc, currentText);
       }
       const update = Y.encodeStateAsUpdate(preDoc);
       createSnapshot(roomId, update, "Pre-restore checkpoint", {
         kind: "pre_restore",
         skipDedupe: true,
+        createdBy: snapshotAuthor(auth),
       });
     } finally {
       preDoc.destroy();
@@ -176,9 +189,10 @@ export async function POST(req: Request, context: RouteContext) {
   const snapshotDoc = new Y.Doc();
   Y.applyUpdate(snapshotDoc, update);
   const restoredText = snapshotDoc.getText("codemirror").toString();
+  restoreLiveCodemirror(roomId, restoredText, (doc) =>
+    carrySketches(snapshotDoc, doc, restoredText),
+  );
   snapshotDoc.destroy();
-
-  restoreLiveCodemirror(roomId, restoredText);
 
   const restoredMeta = findSnapshotMeta(roomId, snapId);
   logSnapshotEvent("restore", {

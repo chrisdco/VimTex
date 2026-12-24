@@ -1,10 +1,20 @@
 import { exportAsMd, exportAsPdf, exportAsTex } from "./export";
 import { copyVimtexSourceToClipboard } from "./copy-note";
-import { openNoteImport, openRoomsPage, runLiveAction } from "./ui-events";
+import {
+  openNoteImport,
+  openRecall,
+  openRoomsPage,
+  runCommentAction,
+  runLiveAction,
+} from "./ui-events";
+import { openSketch } from "./sketch-store.ts";
+import { graphAtCaret } from "./graph-at-caret.ts";
 import { toggleCheckSteps } from "./check-steps/prefs.ts";
+import { hasSteps, playSteps } from "./play-steps/find.ts";
 import { uiVariantLabel, type UiVariant } from "./ui-variant";
 import type { EditorMode } from "./editor-mode";
 import type { NewRoomOptions, ViewMode } from "./types";
+import { noteMacrosOffer, writeTeamMacros } from "./team/note-macros";
 import { saveReadingWidth } from "./reading-width-prefs";
 
 export type VimTexCommandGroup = "Room" | "Note" | "View" | "Settings" | "Help";
@@ -131,6 +141,24 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
         icon: "eye",
         run: () => runLiveAction("point"),
       },
+      {
+        id: "comment-add",
+        label: "Comment on the selection",
+        keywords: "comment note review ask thread annotate discuss",
+        hint: "Comments",
+        group: "Note",
+        icon: "message-square",
+        run: () => runCommentAction({ type: "add" }),
+      },
+      {
+        id: "comments-open",
+        label: "Show comments",
+        keywords: "comments panel threads replies resolved review",
+        hint: "Comments",
+        group: "Note",
+        icon: "message-square",
+        run: () => runCommentAction({ type: "open" }),
+      },
     );
   }
   list.push({
@@ -169,6 +197,18 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
     icon: "bookmark-plus",
     run: () => onSaveAsTemplate(),
   });
+  const macros = noteMacrosOffer(note);
+  if (macros) {
+    list.push({
+      id: "write-team-macros",
+      label: macros,
+      keywords: "team library newcommand definitions share link view",
+      hint: "Macros",
+      group: "Note",
+      icon: "file-code",
+      run: () => writeTeamMacros(),
+    });
+  }
   list.push(
     {
       id: "import-note",
@@ -255,6 +295,37 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
     });
   }
   list.push({
+    id: "add-sketch",
+    label: "Add a sketch",
+    keywords: "draw drawing diagram pen picture graph sketch",
+    hint: "Note",
+    group: "Note",
+    icon: "file-plus",
+    run: () => openSketch(null),
+  });
+  list.push({
+    id: "graph-equation",
+    label: "Graph the equation at the cursor",
+    keywords: "graph caret plot curve function draw equation keyboard",
+    hint: "Preview",
+    group: "Note",
+    icon: "eye",
+    run: () =>
+      void graphAtCaret(() => {
+        if (viewMode === "realtime") onViewModeChange?.("split");
+        else onTogglePreview?.();
+      }),
+  });
+  list.push({
+    id: "test-yourself",
+    label: "Test yourself",
+    keywords: "test yourself recall practice quiz questions flashcards revise study",
+    hint: "Note",
+    group: "Note",
+    icon: "help-circle",
+    run: () => openRecall(note),
+  });
+  list.push({
     id: "toggle-check-steps",
     label: "Check steps: turn on or off",
     keywords: "check steps derivation algebra maths lines follow verify",
@@ -268,6 +339,17 @@ export function buildVimTexCommands(input: CommandCatalogInput): VimTexCommand[]
       else onTogglePreview?.();
     },
   });
+  if (hasSteps(note)) {
+    list.push({
+      id: "play-steps",
+      label: "Play steps",
+      keywords: "play steps derivation one line at a time lecture explain read aloud",
+      hint: "Note",
+      group: "View",
+      icon: "eye",
+      run: () => playSteps(),
+    });
+  }
   const otherMode = editorMode === "vim" ? "standard" : "vim";
   list.push({
     id: "toggle-editor-mode",

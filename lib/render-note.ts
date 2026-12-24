@@ -1,4 +1,7 @@
+import { sketchBlockHtml, sketchIdOf } from "./sketch.ts";
+import { canEditSketches, readSketch } from "./sketch-store.ts";
 import katex from "katex";
+import { macrosUsed, namesDefinedIn, type Macro, type MacroSet } from "./macros.ts";
 import {
   budgetedMacros,
   definesMacros,
@@ -6,7 +9,15 @@ import {
   MAX_EQUATION_CHARS,
   spendMacroTime,
   TOO_LONG,
+  type Expansion,
 } from "./math-limits.ts";
+import { dollarSpanAt, endOfCode } from "./dollar-math.ts";
+import { sharedMacros } from "./shared-macros.ts";
+import { emphasisCommandAt, findEmphasis, type Emphasis } from "./emphasis.ts";
+import { findListItems, listMarkerOf, type ListItem } from "./note-lists.ts";
+import { draftsOf } from "./tex-draft.ts";
+import { plainMathError } from "./tex-errors.ts";
+import { consumeBraced, consumeBracketed, consumeTeXSuffix } from "./tex-groups.ts";
 
 export type NoteSegment =
   | { type: "text"; content: string; from: number; to: number }
@@ -18,9 +29,13 @@ export type NoteSegment =
       to: number;
       bodyFrom: number;
       bodyTo: number;
+      /** Still being written: it has an opener and no closer (parseDraft only). */
+      open?: true;
+      /** Written as `$x$` or `$$x$$`. */
+      dollar?: true;
     };
 
-/** Explicit TeX delimiters only — no `$` / `$$`. */
+/** The note's own delimiters. For `$` / `$$`, see dollar-math.ts. */
 const DELIMITERS: Array<{
   open: string;
   close: string;
@@ -125,88 +140,6 @@ function isValidBareMathSpan(text: string, start: number, end: number): boolean 
   return /[\^_+\-*/=]/.test(span) || /\d\.\d/.test(span);
 }
 
-/**
- * Longest `{…}` / `[…]` group followed in auto-detected math. Without a limit,
- * a line of unclosed braces rescans to its end for each one.
- */
-const MAX_GROUP_CHARS = 2_000;
-
-function consumeBraced(text: string, from: number): number {
-  if (text[from] !== "{") return from;
-  let depth = 0;
-  let i = from;
-  const limit = Math.min(text.length, from + MAX_GROUP_CHARS);
-  while (i < limit) {
-    const ch = text[i];
-    if (ch === "\\" && i + 1 < text.length) {
-      i += 2;
-      continue;
-    }
-    if (ch === "{") depth += 1;
-    else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) return i + 1;
-    }
-    i += 1;
-  }
-  return from;
-}
-
-function consumeBracketed(text: string, from: number): number {
-  if (text[from] !== "[") return from;
-  let depth = 0;
-  let i = from;
-  const limit = Math.min(text.length, from + MAX_GROUP_CHARS);
-  while (i < limit) {
-    const ch = text[i];
-    if (ch === "\\" && i + 1 < text.length) {
-      i += 2;
-      continue;
-    }
-    if (ch === "[") depth += 1;
-    else if (ch === "]") {
-      depth -= 1;
-      if (depth === 0) return i + 1;
-    }
-    i += 1;
-  }
-  return from;
-}
-
-function consumeTeXSuffix(text: string, from: number): number {
-  let i = from;
-  while (i < text.length) {
-    if (text[i] === "[") {
-      const next = consumeBracketed(text, i);
-      if (next === i) break;
-      i = next;
-      continue;
-    }
-    if (text[i] === "{") {
-      const next = consumeBraced(text, i);
-      if (next === i) break;
-      i = next;
-      continue;
-    }
-    if (text[i] === "^" || text[i] === "_") {
-      i += 1;
-      if (text[i] === "{") {
-        const next = consumeBraced(text, i);
-        if (next === i) break;
-        i = next;
-        continue;
-      }
-      if (text[i] !== undefined) {
-        i += 1;
-        continue;
-      }
-      break;
-    }
-    break;
-  }
-  return i;
-}
-
 function continueMathChars(text: string, from: number): number {
   let i = from;
   while (i < text.length) {
@@ -226,7 +159,7 @@ function continueMathChars(text: string, from: number): number {
     }
 
     if (looksLikeTexCommandAt(text, i)) {
-      if (isNonMathTexCommandAt(text, i)) break;
+      if (isNonMathTexCommandAt(text, i) || emphasisCommandAt(text, i)) break;
       i += 1;
       while (i < text.length && /[a-zA-Z]/.test(text[i]!)) i += 1;
       i = consumeTeXSuffix(text, i);
@@ -304,11 +237,22 @@ function startsWithAt(text: string, index: number, token: string): boolean {
   return text.startsWith(token, index);
 }
 
+/**
+ * The closer for an opener, -1 when the note has none, or -2 when another
+ * equation starts first. Without that, opening an equation above others would
+ * swallow the text down to the next closer until its own is typed.
+ */
 function findClosing(text: string, from: number, close: string): number {
+  const display = close === "\\]";
   let i = from;
   while (i < text.length) {
     if (startsWithAt(text, i, close)) {
       return i;
+    }
+    if (startsWithAt(text, i, "\\[")) return -2;
+    if (!display) {
+      if (startsWithAt(text, i, "\\(")) return -2;
+      if (text[i] === "\n" && /^\n[ \t]*\n/.test(text.slice(i, i + 80))) return -2;
     }
     // Skip a TeX escape only when it is not the closing delimiter itself.
     if (
@@ -325,22 +269,119 @@ function findClosing(text: string, from: number, close: string): number {
 }
 
 /**
- * Walk explicit \( \) / \[ \] first, then auto-detect inline TeX command spans
+ * Walk explicit \( \) / \[ \] and $ $ / $$ $$ first, then auto-detect inline TeX command spans
  * within prose (not whole lines). Use \[ \] for display layout.
  */
 export function parseNote(text: string): readonly NoteSegment[] {
-  // Preview, diagnostics, equation scope and live widgets all ask about the
-  // same text after one edit or caret move; parse it once.
-  if (lastParse?.text !== text) {
-    lastParse = { text, segments: parseNoteUncached(text) };
-  }
-  return lastParse.segments;
+  return parseCached(text, 0).segments;
 }
 
-let lastParse: { text: string; segments: readonly NoteSegment[] } | null = null;
+/**
+ * The same, for the screens someone writes in: an equation without its closer
+ * yet is one segment marked `open`, up to where prose starts again.
+ */
+export function parseDraft(text: string): readonly NoteSegment[] {
+  return parseCached(text, 1).segments;
+}
 
-function parseNoteUncached(text: string): NoteSegment[] {
-  const explicit = parseExplicitDelimiters(text);
+/** The note's bold and italic words, as parseNote reads them, in order. */
+export function emphasisIn(text: string): readonly Emphasis[] {
+  return parseCached(text, 0).emphasis;
+}
+
+/** The note's list items, by the offset their line starts at. */
+export function listItemsIn(text: string): ReadonlyMap<number, ListItem> {
+  return parseCached(text, 0).items;
+}
+
+/** The same beside parseDraft. */
+export function draftEmphasisIn(text: string): readonly Emphasis[] {
+  return parseCached(text, 1).emphasis;
+}
+
+// Preview, diagnostics, equation scope and live widgets all ask about the
+// same text after one edit or caret move; parse it once.
+type Parsed = {
+  text: string;
+  segments: readonly NoteSegment[];
+  emphasis: readonly Emphasis[];
+  items: ReadonlyMap<number, ListItem>;
+};
+const lastParse: Array<Parsed | null> = [null, null];
+
+/** Only parseDraft gives these: no closer yet, or nothing between the two. */
+function isUnfinished(seg: NoteSegment): boolean {
+  return seg.type === "math" && (seg.open === true || seg.content.trim() === "");
+}
+
+function parseCached(text: string, kind: 0 | 1): Parsed {
+  const last = lastParse[kind];
+  if (last?.text === text) return last;
+  const draft = lastParse[1];
+  // With nothing unfinished in it, a draft reads the same as the note.
+  const parsed =
+    kind === 0 && draft?.text === text && !draft.segments.some(isUnfinished)
+      ? draft
+      : { text, ...parseNoteUncached(text, kind === 1) };
+  lastParse[kind] = parsed;
+  return parsed;
+}
+
+/** Two plain words in a row, or inline maths: a sentence, not an equation. */
+const PROSE = /\\\(|(?<![\\a-zA-Z{])[a-zA-Z]{2,}[,.;:]?\s+[a-zA-Z]{2,}/;
+const TEXT_GROUP = /\\(?:text[a-z]*|mbox|operatorname)\*?\{[^{}]*(?:\}|$)/g;
+
+/** Where an equation with no closer stops: before the next line of prose. */
+function endOfOpenMath(text: string, from: number, display: boolean): number {
+  if (!display) {
+    const lineEnd = text.indexOf("\n", from);
+    const line = text.slice(from, lineEnd === -1 ? text.length : lineEnd);
+    let depth = 0;
+    for (let i = 0; i < line.length; i += 1) {
+      if (line[i] === "\\") {
+        if (line[i + 1] === "[" || line[i + 1] === "(") return from + i;
+        i += 1;
+        while (/[a-zA-Z]/.test(line[i + 1] ?? "")) i += 1;
+      } else if (line[i] === "{") depth += 1;
+      else if (line[i] === "}") depth -= 1;
+      else if (depth <= 0 && /^[\s,.;:]+[a-zA-Z]{2}/.test(line.slice(i, i + 12))) {
+        return from + i;
+      }
+    }
+    return from + line.length;
+  }
+  let at = from;
+  while (at < text.length) {
+    const newline = text.indexOf("\n", at);
+    const end = newline === -1 ? text.length : newline;
+    const line = text.slice(at, end);
+    const written = text.slice(from, at).trim().length > 0;
+    if (
+      (written && line.trim().length === 0) ||
+      /^#{1,6}\s/.test(line) ||
+      startsWithAt(line.trimStart(), 0, "\\[") ||
+      PROSE.test(line.replace(TEXT_GROUP, "")) ||
+      (at > from && isNonMathTexCommandAt(line.trimStart(), 0))
+    ) {
+      return Math.max(from, at - 1);
+    }
+    at = end + 1;
+  }
+  return text.length;
+}
+
+function parseNoteUncached(text: string, drafts: boolean): Omit<Parsed, "text"> {
+  const { segments: explicit, code } = parseExplicitDelimiters(text, drafts);
+  const equations = explicit.filter((seg) => seg.type === "math");
+  const emphasis = findEmphasis(text, equations, code);
+  const skip = [...equations, ...code].sort((a, b) => a.from - b.from);
+  // Undelimited maths ends where bold or italic starts or ends: `**x = 2**`.
+  const stops: Stops = {
+    at: emphasis
+      .flatMap(({ from, bodyTo }) => [from, bodyTo])
+      .sort((a, b) => a - b),
+    next: 0,
+  };
   const segments: NoteSegment[] = [];
 
   for (const seg of explicit) {
@@ -348,26 +389,135 @@ function parseNoteUncached(text: string): NoteSegment[] {
       segments.push(seg);
       continue;
     }
-    segments.push(...autoMathLines(seg.content, seg.from));
+    segments.push(...autoMathLines(seg.content, seg.from, stops, startsLine(text, seg.from)));
   }
 
-  return mergeAdjacentText(segments);
+  return { segments: mergeAdjacentText(segments), emphasis, items: findListItems(text, skip) };
 }
 
-function parseExplicitDelimiters(text: string): NoteSegment[] {
+const MATHS_ENV =
+  /\\begin\{((?:align(?:ed|at|edat)?|gather(?:ed)?|equation|split|cases|array|[bBpvV]?(?:small)?matrix)\*?)\}/y;
+
+/** Where each \begin{name} is closed, nested ones included. One pass per name. */
+function pairEnvs(text: string, name: string): Map<number, number> {
+  const ends = new Map<number, number>();
+  const open: number[] = [];
+  const mark = new RegExp(`\\\\(begin|end)\\{${name.replace("*", "\\*")}\\}`, "g");
+  for (const m of text.matchAll(mark)) {
+    if (m[1] === "begin") open.push(m.index);
+    else {
+      const from = open.pop();
+      if (from !== undefined) ends.set(from, m.index + m[0].length);
+    }
+  }
+  return ends;
+}
+
+/** Every character parseExplicitDelimiters does something about. */
+const DELIMITER_MARK = /[\\%$`]/g;
+
+function parseExplicitDelimiters(
+  text: string,
+  drafts: boolean,
+): { segments: NoteSegment[]; code: Array<{ from: number; to: number }> } {
   const segments: NoteSegment[] = [];
+  const code: Array<{ from: number; to: number }> = [];
   // Once one opener has no closer, neither does any later one of its kind.
   const unclosed = new Set<string>();
+  const envs = new Map<string, Map<number, number>>();
+  /** A whole equation environment alone on its line: where it ends, or -1. */
+  const endOfMathsEnv = (at: number): number => {
+    MATHS_ENV.lastIndex = at;
+    const name = MATHS_ENV.exec(text)?.[1];
+    if (!name) return -1;
+    let lineStart = at;
+    while (text[lineStart - 1] === " " || text[lineStart - 1] === "\t") lineStart -= 1;
+    if (!startsLine(text, lineStart)) return -1;
+    if (!envs.has(name)) envs.set(name, pairEnvs(text, name));
+    return envs.get(name)!.get(at) ?? -1;
+  };
   let i = 0;
   let textStart = 0;
   let escapedUntil = 0;
+  /** Code, or a command's own argument: dollars there are not the note's. */
+  let noDollarsUntil = 0;
+
+  const emit = (seg: Extract<NoteSegment, { type: "math" }>) => {
+    if (seg.from > textStart) {
+      segments.push({
+        type: "text",
+        content: text.slice(textStart, seg.from),
+        from: textStart,
+        to: seg.from,
+      });
+    }
+    segments.push(seg);
+    i = seg.to;
+    textStart = seg.to;
+    escapedUntil = seg.to;
+  };
 
   while (i < text.length) {
+    DELIMITER_MARK.lastIndex = i;
+    const mark = DELIMITER_MARK.exec(text);
+    if (!mark) break;
+    i = mark.index;
     // Same rule as findCommentStart: what a comment holds is not math.
-    if (text[i] === "\\" && i >= escapedUntil) escapedUntil = i + 2;
-    else if (text[i] === "%" && i >= escapedUntil) {
+    const escaped = i < escapedUntil;
+    if (text[i] === "\\" && !escaped) {
+      // Inside code or a command's argument it belongs to that instead.
+      const envEnd = i >= noDollarsUntil ? endOfMathsEnv(i) : -1;
+      if (envEnd !== -1) {
+        emit({
+          type: "math",
+          content: text.slice(i, envEnd),
+          display: true,
+          from: i,
+          to: envEnd,
+          bodyFrom: i,
+          bodyTo: envEnd,
+        });
+        continue;
+      }
+      escapedUntil = i + 2;
+      if (
+        i >= noDollarsUntil &&
+        looksLikeTexCommandAt(text, i) &&
+        !isNonMathTexCommandAt(text, i) &&
+        !emphasisCommandAt(text, i)
+      ) {
+        const name = readTexCommandName(text, i);
+        noDollarsUntil = consumeTeXSuffix(text, i + 1 + name.length);
+      }
+    } else if (text[i] === "%" && i >= escapedUntil) {
       const lineEnd = text.indexOf("\n", i);
       i = lineEnd === -1 ? text.length : lineEnd;
+      continue;
+    }
+
+    if ((text[i] === "$" || text[i] === "`") && !escaped && i >= noDollarsUntil) {
+      const mark = text[i];
+      const span = mark === "$" ? dollarSpanAt(text, i, drafts) : null;
+      if (span) {
+        const { display, bodyFrom, bodyTo, to, open } = span;
+        emit({
+          type: "math",
+          content: text.slice(bodyFrom, bodyTo),
+          display,
+          from: i,
+          to,
+          bodyFrom,
+          bodyTo,
+          ...(open ? { open } : {}),
+          dollar: true,
+        });
+        continue;
+      }
+      if (mark === "`") {
+        noDollarsUntil = endOfCode(text, i);
+        if (noDollarsUntil > i) code.push({ from: i, to: noDollarsUntil });
+      }
+      while (text[i] === mark) i += 1;
       continue;
     }
 
@@ -380,42 +530,44 @@ function parseExplicitDelimiters(text: string): NoteSegment[] {
       }
     }
 
-    if (!matched || unclosed.has(matched.open)) {
+    if (!matched || (!drafts && unclosed.has(matched.open))) {
       i += 1;
       continue;
     }
 
     const bodyStart = i + matched.open.length;
-    const closeAt = findClosing(text, bodyStart, matched.close);
-
-    if (closeAt === -1) {
-      unclosed.add(matched.open);
+    const found = unclosed.has(matched.open)
+      ? -1
+      : findClosing(text, bodyStart, matched.close);
+    if (found === -1) unclosed.add(matched.open);
+    if (found < 0 && !drafts) {
       i += 1;
       continue;
     }
 
+    const open = found < 0;
+    const closeAt = open
+      ? endOfOpenMath(text, bodyStart, matched.display)
+      : found;
     const body = text.slice(bodyStart, closeAt);
 
     // Leave instructional empty delimiters like \( \) / \[ \] as literal text.
     // Must check BEFORE emitting a text segment, or textStart stays stale and
     // the same region is emitted twice (corrupting the preview).
-    if (body.trim().length === 0) {
+    // In a draft, \[ alone on its line is an equation about to be written.
+    const starting =
+      drafts &&
+      matched.display &&
+      /^[ \t]*$/.test(text.slice(text.lastIndexOf("\n", i - 1) + 1, i)) &&
+      /^[ \t]*(?:\n|$)/.test(text.slice(bodyStart, bodyStart + 80));
+    if (body.trim().length === 0 && !starting) {
       i += 1;
       continue;
     }
 
-    if (i > textStart) {
-      segments.push({
-        type: "text",
-        content: text.slice(textStart, i),
-        from: textStart,
-        to: i,
-      });
-    }
+    const spanEnd = open ? closeAt : closeAt + matched.close.length;
 
-    const spanEnd = closeAt + matched.close.length;
-
-    segments.push({
+    emit({
       type: "math",
       content: body,
       display: matched.display,
@@ -423,11 +575,8 @@ function parseExplicitDelimiters(text: string): NoteSegment[] {
       to: spanEnd,
       bodyFrom: bodyStart,
       bodyTo: closeAt,
+      ...(open ? { open: true as const } : {}),
     });
-
-    i = spanEnd;
-    textStart = spanEnd;
-    escapedUntil = spanEnd;
   }
 
   if (textStart < text.length) {
@@ -439,7 +588,7 @@ function parseExplicitDelimiters(text: string): NoteSegment[] {
     });
   }
 
-  return segments;
+  return { segments, code };
 }
 
 /** `%` starts a line comment; comments are hidden from the rendered preview. */
@@ -457,8 +606,17 @@ export function findCommentStart(line: string): number {
   return -1;
 }
 
+function startsLine(text: string, at: number): boolean {
+  return at === 0 || text[at - 1] === "\n";
+}
+
 /** Auto-detect TeX command spans inside text; whole lines are not promoted. */
-function autoMathLines(content: string, baseOffset: number): NoteSegment[] {
+function autoMathLines(
+  content: string,
+  baseOffset: number,
+  stops: Stops,
+  newLine: boolean,
+): NoteSegment[] {
   if (!content) return [];
 
   const segments: NoteSegment[] = [];
@@ -482,22 +640,67 @@ function autoMathLines(content: string, baseOffset: number): NoteSegment[] {
     const line = stripComment(part);
     if (line.length === 0) continue;
 
-    segments.push(...parseInlineAutoMath(line, absFrom));
+    // `1. x = 2`: the number is not part of the equation.
+    const marker = newLine || absFrom > baseOffset ? listMarkerOf(line) : "";
+    if (marker) {
+      const to = absFrom + marker.length;
+      segments.push({ type: "text", content: marker, from: absFrom, to });
+    }
+    const words = line.slice(marker.length);
+    segments.push(...parseInlineAutoMath(words, absFrom + marker.length, stops));
   }
 
   return segments;
 }
 
+/** Places in the note, and how far a walk from start to end has come. */
+type Stops = { at: number[]; next: number };
+
+function nextStop(stops: Stops, from: number): number {
+  while (stops.next < stops.at.length && stops.at[stops.next]! < from) {
+    stops.next += 1;
+  }
+  return stops.at[stops.next] ?? Infinity;
+}
+
+const PRICE = /\d[\d,]*(?:\.\d+)?(?:[-–]\d[\d,]*(?:\.\d+)?)?(?![\d^_=*+\\{a-zA-Z])/y;
+
+/** Where a command or bare maths can start; see looksLikeBareMathAt. */
+const MATHS_START = /[\\0-9]|[a-zA-Z](?=[\^_=])/g;
+
 /** Extract TeX command and bare math spans from a single line of prose + math. */
-function parseInlineAutoMath(line: string, baseOffset: number): NoteSegment[] {
+function parseInlineAutoMath(
+  line: string,
+  baseOffset: number,
+  stops: Stops,
+): NoteSegment[] {
   const segments: NoteSegment[] = [];
   let i = 0;
   let textStart = 0;
 
   while (i < line.length) {
+    MATHS_START.lastIndex = i;
+    const start = MATHS_START.exec(line);
+    if (!start) break;
+    i = start.index;
     if (isNonMathTexCommandAt(line, i)) {
       i = endOfNonMathTexCommand(line, i);
       continue;
+    }
+    // Only the command itself: what is in its braces is prose like the rest.
+    const emphasis = emphasisCommandAt(line, i);
+    if (emphasis) {
+      i += emphasis.length;
+      continue;
+    }
+
+    // `$5-$10` and `$3.50` are prices, not sums.
+    if (line[i - 1] === "$" && /[0-9]/.test(line[i]!)) {
+      PRICE.lastIndex = i;
+      if (PRICE.test(line)) {
+        i = PRICE.lastIndex;
+        continue;
+      }
     }
 
     const fromCommand = looksLikeTexCommandAt(line, i);
@@ -507,9 +710,11 @@ function parseInlineAutoMath(line: string, baseOffset: number): NoteSegment[] {
       continue;
     }
 
+    const stop = nextStop(stops, baseOffset + i) - baseOffset;
+    const upTo = stop < line.length ? line.slice(0, stop) : line;
     let spanEnd = fromCommand
-      ? endOfTeXSpan(line, i)
-      : endOfBareMathSpan(line, i);
+      ? endOfTeXSpan(upTo, i)
+      : endOfBareMathSpan(upTo, i);
     // KaTeX drops trailing spaces, so leave them to the prose that follows.
     while (spanEnd > i && line[spanEnd - 1] === " ") spanEnd -= 1;
     if (spanEnd <= i) {
@@ -517,7 +722,7 @@ function parseInlineAutoMath(line: string, baseOffset: number): NoteSegment[] {
       continue;
     }
 
-    if (fromBare && !isValidBareMathSpan(line, i, spanEnd)) {
+    if (fromBare && !isValidBareMathSpan(upTo, i, spanEnd)) {
       // Nothing inside is math either, except a TeX command: skip to that.
       const command = line.indexOf("\\", i + 1);
       i = command === -1 ? spanEnd : Math.min(spanEnd, command);
@@ -581,7 +786,62 @@ type RenderedMath = { html: string; error?: string };
 
 /** KaTeX output per equation, least recently used first. */
 const mathCache = new Map<string, RenderedMath>();
-const MATH_CACHE_MAX = 500;
+// More than a term of notes holds: below that, every edit would redraw them all.
+const MATH_CACHE_MAX = 2_000;
+/** The shared macros the cache was filled with. */
+let cachedWith: MacroSet | null = null;
+
+/** Above this many produced tokens, an equation's time counts against the page. */
+const COSTLY_TOKENS = 300;
+
+/** Definitions as KaTeX read them; equations share them, but not their budgets. */
+const readMacros = new WeakMap<Macro, Expansion | null>();
+
+function readMacro(macro: Macro): Expansion | null {
+  let found = readMacros.get(macro);
+  if (found === undefined) {
+    const store: Record<string, unknown> = {};
+    const params = "#1#2#3#4#5#6#7#8#9".slice(0, macro.args * 2);
+    try {
+      katex.renderToString(`\\gdef\\${macro.name}${params}{${macro.body}}`, {
+        macros: store as Record<string, string>,
+        strict: "ignore",
+      });
+    } catch {
+      // Left out: the equation then says that the command is unknown.
+    }
+    found = (store[`\\${macro.name}`] as Expansion | undefined) ?? null;
+    readMacros.set(macro, found);
+  }
+  return found;
+}
+
+/** The shared macros this equation needs. Its own definitions come first. */
+function macrosFor(tex: string, set: MacroSet): Record<string, Expansion> | null {
+  if (set.size === 0) return null;
+  const needed: Record<string, Expansion> = {};
+  const own = namesDefinedIn(tex);
+  for (const macro of macrosUsed([tex], set)) {
+    const read = own.has(macro.name) ? null : readMacro(macro);
+    if (read) needed[`\\${macro.name}`] = read;
+  }
+  return Object.keys(needed).length > 0 ? needed : null;
+}
+
+/** Whether a command already means something without any shared macro. */
+export function isBuiltInCommand(name: string): boolean {
+  try {
+    katex.renderToString(`\\newcommand{\\${name}}{}`, { strict: "ignore" });
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** Draws with exactly these macros, whatever the page uses. Not cached. */
+export function renderMathWith(tex: string, macros: MacroSet, displayMode = false): RenderedMath {
+  return renderMathUncached(tex, displayMode, undefined, macrosFor(tex, macros));
+}
 
 /** Cached: an edit only pays KaTeX for the equation that changed. */
 export function renderMathToHtml(
@@ -589,6 +849,11 @@ export function renderMathToHtml(
   displayMode: boolean,
   opts?: { displaystyle?: boolean },
 ): RenderedMath {
+  const shared = sharedMacros();
+  if (shared !== cachedWith) {
+    mathCache.clear();
+    cachedWith = shared;
+  }
   const key = `${displayMode ? "d" : opts?.displaystyle ? "s" : "i"}${tex}`;
   const hit = mathCache.get(key);
   if (hit) {
@@ -596,17 +861,24 @@ export function renderMathToHtml(
     mathCache.set(key, hit);
     return hit;
   }
-  const macros = definesMacros(tex);
-  if (macros && !hasMacroTime()) {
+  const defines = definesMacros(tex);
+  const known = macrosFor(tex, shared);
+  if ((defines || known) && !hasMacroTime()) {
     // Not cached, so it can still render on a later edit.
     return {
       html: `<span class="math-error">${escapeHtml(tex)}</span>`,
-      error: "Too many equations here define their own macros",
+      error: defines
+        ? "Too many equations here define their own macros"
+        : "Too many equations here use large macros",
     };
   }
-  const started = macros ? performance.now() : 0;
-  const rendered = renderMathUncached(tex, displayMode, opts);
-  if (macros) spendMacroTime(performance.now() - started);
+  let tokens = 0;
+  const started = defines || known ? performance.now() : 0;
+  const rendered = renderMathUncached(tex, displayMode, opts, known, (count) => {
+    tokens += count;
+  });
+  // Everyday use of a shared macro costs next to nothing, so it doesn't count.
+  if (defines || tokens > COSTLY_TOKENS) spendMacroTime(performance.now() - started);
   mathCache.set(key, rendered);
   if (mathCache.size > MATH_CACHE_MAX) {
     mathCache.delete(mathCache.keys().next().value!);
@@ -618,6 +890,8 @@ function renderMathUncached(
   tex: string,
   displayMode: boolean,
   opts?: { displaystyle?: boolean },
+  known?: Record<string, Expansion> | null,
+  onSpend?: (count: number) => void,
 ): RenderedMath {
   try {
     const trimmed = tex.trim();
@@ -632,7 +906,7 @@ function renderMathUncached(
         throwOnError: true,
         strict: "ignore",
         trust: false,
-        macros: budgetedMacros(),
+        macros: budgetedMacros(known ?? {}, onSpend),
       }),
     };
   } catch (err) {
@@ -654,10 +928,7 @@ function escapeHtml(value: string): string {
 
 /** Prose: escaped specials (`\%`, `\&`, …) show as the character they stand for. */
 function escapeText(value: string): string {
-  return escapeHtml(value.replace(/\\([%#&$_{}])/g, "$1")).replace(
-    /\n/g,
-    "<br />",
-  );
+  return escapeHtml(value.replace(/\\([%#&$_{}*])/g, "$1"));
 }
 
 const SECTION_TAG: Record<string, string> = {
@@ -685,9 +956,66 @@ function headingHtml(line: string): string | null {
   return null;
 }
 
+/** The marks around bold and italic words, in order, with their HTML tags. */
+function tagsOf(emphasis: readonly Emphasis[]) {
+  return emphasis
+    .flatMap(({ kind, from, bodyFrom, bodyTo, to }) => [
+      { from, to: bodyFrom, tag: `<${kind}>` },
+      { from: bodyTo, to, tag: `</${kind}>` },
+    ])
+    .sort((a, b) => a.from - b.from);
+}
+
 /** Full-document HTML (PDF export, tests). */
 export function renderNoteToHtml(text: string): string {
-  return renderNoteBlocks(text).join("");
+  return renderParts(parseCached(text, 0))
+    .map((part) => part.html)
+    .join("");
+}
+
+/** One top-level preview element and the source it shows. */
+export type NotePart = {
+  html: string;
+  from: number;
+  to: number;
+  /** Short stand-in for `html`: equal keys mean equal markup. */
+  key: string;
+};
+
+/**
+ * What an equation that does not parse shows instead of its source. Return
+ * null to show the source, as for an equation nobody is working on.
+ */
+export type HoldEquation = (
+  seg: Extract<NoteSegment, { type: "math" }>,
+) => string | null;
+
+/** Render unfinished TeX as far as it goes; null when no guess parses. */
+export function renderTexDraft(
+  tex: string,
+  display: boolean,
+  caret?: number,
+): string | null {
+  // Never run someone's macro definitions a dozen times over.
+  if (tex.length > MAX_EQUATION_CHARS || definesMacros(tex)) return null;
+  // Shared macros work in a half-typed equation too, within the page's time.
+  const known = macrosFor(tex, sharedMacros());
+  if (known && !hasMacroTime()) return null;
+  let tokens = 0;
+  const started = known ? performance.now() : 0;
+  let found: string | null = null;
+  for (const draft of draftsOf(tex, caret)) {
+    const { html, error } = renderMathUncached(draft, display, undefined, known, (count) => {
+      tokens += count;
+    });
+    if (!error) {
+      found = html;
+      break;
+    }
+    if (tokens > COSTLY_TOKENS) break;
+  }
+  if (tokens > COSTLY_TOKENS) spendMacroTime(performance.now() - started);
+  return found;
 }
 
 /**
@@ -696,57 +1024,176 @@ export function renderNoteToHtml(text: string): string {
  * Never nests block <div> math inside <p> (browsers "fix" that and scramble content).
  */
 export function renderNoteBlocks(text: string): string[] {
-  const segments = parseNote(text);
-  if (segments.length === 0) {
-    return [`<p class="preview-empty"></p>`];
-  }
+  return renderNoteParts(text).map((part) => part.html);
+}
 
-  const blocks: string[] = [];
-  let inline = "";
+/** The preview's blocks with the source range of each. */
+export function renderNoteParts(text: string, hold?: HoldEquation): NotePart[] {
+  return renderParts(parseCached(text, 1), hold, text);
+}
+
+function renderParts(
+  { segments, emphasis, items }: Parsed,
+  hold?: HoldEquation,
+  source?: string,
+): NotePart[] {
+  // Rendered maths is some hundred times longer than its source. Comparing the
+  // markup of a long note on every key would cost more than rendering the edit.
+  const keyFor = (kind: string, html: string, from: number, to: number) =>
+    source === undefined
+      ? html
+      : `${kind}${html.length}:${source.slice(from, to)}`;
+  const marks = emphasis.length > 0 ? tagsOf(emphasis) : [];
+  let nextMark = 0;
+  /** A line of prose: its words escaped, its bold and italic marks as tags. */
+  const proseHtml = (line: string, from: number): string => {
+    let html = "";
+    let at = 0;
+    for (; nextMark < marks.length; nextMark += 1) {
+      const mark = marks[nextMark]!;
+      if (mark.from >= from + line.length) break;
+      html += escapeText(line.slice(at, mark.from - from)) + mark.tag;
+      at = mark.to - from;
+    }
+    return html + escapeText(line.slice(at));
+  };
+  const empty: NotePart = {
+    html: `<p class="preview-empty"></p>`,
+    from: 0,
+    to: 0,
+    key: "",
+  };
+  if (segments.length === 0) return [empty];
+
+  const blocks: NotePart[] = [];
+  /** Markup that its source alone does not decide: an error, or a draft. */
+  let special = "";
+  /** Lines of the paragraph being built, with where each one ends. */
+  let lines: Array<{ html: string; from: number; to: number }> = [];
+
+  const addInline = (html: string, from: number, to: number) => {
+    const last = lines.at(-1);
+    if (!last) lines.push({ html, from, to });
+    else {
+      last.html += html;
+      last.to = to;
+    }
+  };
 
   const flushInline = () => {
-    if (!inline) return;
-    let para: string[] = [];
+    let para: typeof lines = [];
+    let list: { item: ListItem; lines: typeof lines } | null = null;
+    const flushList = () => {
+      if (!list) return;
+      const { item, lines: rows } = list;
+      const { from } = rows[0]!;
+      const { to } = rows.at(-1)!;
+      const start = item.number ?? 1;
+      const inner = rows.map((row) => `<li>${row.html}</li>`).join("");
+      const html =
+        item.number === null
+          ? `<ul>${inner}</ul>`
+          : `<ol${start === 1 ? "" : ` start="${start}"`}>${inner}</ol>`;
+      blocks.push({ html, from, to, key: keyFor(`l${special}`, html, from, to) });
+      list = null;
+    };
     const flushPara = () => {
-      if (para.length > 0) blocks.push(`<p>${para.join("<br />")}</p>`);
+      if (para.length > 0) {
+        const html = `<p>${para.map((line) => line.html).join("<br />")}</p>`;
+        const { from } = para[0]!;
+        const { to } = para.at(-1)!;
+        blocks.push({ html, from, to, key: keyFor(`p${special}`, html, from, to) });
+      }
       para = [];
     };
-    for (const line of inline.split("<br />")) {
-      if (!line) {
+    for (const line of lines) {
+      const item = items.get(line.from);
+      const words = item && line.html.slice(item.marker.length);
+      if (item && words?.trim()) {
+        flushPara();
+        if (list && (list.item.number === null) !== (item.number === null)) flushList();
+        list ??= { item, lines: [] };
+        list.lines.push({ ...line, html: words });
+        continue;
+      }
+      if (list && /^ {2,}\S/.test(line.html)) {
+        const last = list.lines.at(-1)!;
+        last.html += `<br />${line.html.trimStart()}`;
+        last.to = line.to;
+        continue;
+      }
+      flushList();
+      if (!line.html) {
         flushPara();
         continue;
       }
-      const heading = headingHtml(line);
+      const sketch = sketchIdOf(line.html);
+      if (sketch) {
+        flushPara();
+        // Its strokes change without the text, so the markup is the key.
+        const canEdit = source !== undefined && canEditSketches();
+        const html = sketchBlockHtml(sketch, readSketch(sketch), canEdit);
+        blocks.push({ html, from: line.from, to: line.to, key: html });
+        continue;
+      }
+      const heading = headingHtml(line.html);
       if (heading) {
         flushPara();
-        blocks.push(heading);
+        const { from, to } = line;
+        const key = keyFor(`h${special}`, heading, from, to);
+        blocks.push({ html: heading, from, to, key });
       } else {
         para.push(line);
       }
     }
+    flushList();
     flushPara();
-    inline = "";
+    lines = [];
+    special = "";
   };
 
   for (const seg of segments) {
     if (seg.type === "text") {
-      inline += escapeText(seg.content);
+      let at = seg.from;
+      seg.content.split("\n").forEach((line, i) => {
+        // A comment is dropped from the text, so offsets here can run short.
+        if (i > 0) lines.push({ html: "", from: at, to: at });
+        addInline(proseHtml(line, at), at, at + line.length);
+        at += line.length + 1;
+      });
       continue;
     }
-    const { html } = renderMathToHtml(seg.content, seg.display);
+    const { html: drawn, error } = renderMathToHtml(seg.content, seg.display);
+    let html = drawn;
+    if (error) {
+      const held =
+        hold?.(seg) ??
+        (seg.open ? renderTexDraft(seg.content, seg.display) : null);
+      if (held !== null) html = held;
+      if (!seg.display) special += html;
+    }
     const texAttr = ` data-tex="${escapeHtml(seg.content.trim())}"`;
     if (seg.display) {
       flushInline();
-      blocks.push(
-        `<div class="katex-display-wrap vt-tex-src"${texAttr}>${html}</div>`,
-      );
+      const block = `<div class="katex-display-wrap vt-tex-src"${texAttr}>${html}</div>`;
+      const kind = `d${error ? html : ""}`;
+      blocks.push({
+        html: block,
+        from: seg.from,
+        to: seg.to,
+        key: keyFor(kind, block, seg.from, seg.to),
+      });
     } else {
-      inline += `<span class="vt-tex-src"${texAttr}>${html}</span>`;
+      addInline(
+        `<span class="vt-tex-src"${texAttr}>${html}</span>`,
+        seg.from,
+        seg.to,
+      );
     }
   }
   flushInline();
 
-  return blocks.length > 0 ? blocks : [`<p class="preview-empty"></p>`];
+  return blocks.length > 0 ? blocks : [empty];
 }
 
 /** Math spans whose range contains the cursor (Realtime raw-source editing). */
@@ -754,7 +1201,7 @@ export function findMathAtCursor(
   text: string,
   cursor: number,
 ): NoteSegment | null {
-  for (const seg of parseNote(text)) {
+  for (const seg of parseDraft(text)) {
     if (seg.type === "math" && cursor >= seg.from && cursor <= seg.to) {
       return seg;
     }
@@ -801,7 +1248,7 @@ export function findEquationScope(
 ): EquationScope | null {
   const start = Math.min(from, to);
   const end = Math.max(from, to);
-  const math = parseNote(note).filter(
+  const math = parseDraft(note).filter(
     (seg): seg is Extract<NoteSegment, { type: "math" }> => seg.type === "math",
   );
   if (math.length === 0) return null;
@@ -827,6 +1274,8 @@ export const EQUATION_REWRITE_INSTRUCTION =
 
 export type MathDiagnostic = {
   message: string;
+  /** No closing delimiter yet. */
+  open?: true;
   line: number;
   column: number;
   /** Absolute offsets into the note (math body). */
@@ -834,28 +1283,44 @@ export type MathDiagnostic = {
   to: number;
 };
 
-function offsetToLineCol(text: string, offset: number): { line: number; column: number } {
+/** Line and column of offsets asked for in order, in one walk of the note. */
+function lineColWalk(text: string) {
   let line = 1;
-  let lastNewline = -1;
-  for (let i = 0; i < offset && i < text.length; i += 1) {
-    if (text[i] === "\n") {
+  let lineStart = 0;
+  return (offset: number): { line: number; column: number } => {
+    for (;;) {
+      const newline = text.indexOf("\n", lineStart);
+      if (newline === -1 || newline >= offset) break;
       line += 1;
-      lastNewline = i;
+      lineStart = newline + 1;
     }
-  }
-  return { line, column: offset - lastNewline };
+    return { line, column: offset - lineStart + 1 };
+  };
 }
 
 /** KaTeX parse errors for every math span, with 1-based line/column. */
 export function renderNoteDiagnostics(text: string): MathDiagnostic[] {
   const diagnostics: MathDiagnostic[] = [];
-  for (const seg of parseNote(text)) {
+  const lineColAt = lineColWalk(text);
+  for (const seg of parseDraft(text)) {
     if (seg.type !== "math") continue;
-    const { error } = renderMathToHtml(seg.content, seg.display);
+    const problem = renderMathToHtml(seg.content, seg.display).error;
+    // A lone `$` in prose is never an error, only maths after it that is wrong.
+    const drawable =
+      seg.dollar &&
+      seg.open &&
+      problem &&
+      renderTexDraft(seg.content, seg.display) !== null;
+    const error = seg.open && !seg.dollar
+      ? seg.display
+        ? "This \\[ has no closing \\]."
+        : "This \\( has no closing \\)."
+      : problem && !drawable && plainMathError(problem);
     if (!error) continue;
-    const { line, column } = offsetToLineCol(text, seg.bodyFrom);
+    const { line, column } = lineColAt(seg.bodyFrom);
     diagnostics.push({
       message: error,
+      ...(seg.open ? { open: true as const } : {}),
       line,
       column,
       from: seg.bodyFrom,
@@ -863,4 +1328,9 @@ export function renderNoteDiagnostics(text: string): MathDiagnostic[] {
     });
   }
   return diagnostics;
+}
+
+/** The maths of a note, without delimiters. */
+export function equationsOf(text: string): string[] {
+  return parseNote(text).flatMap((seg) => (seg.type === "math" ? [seg.content] : []));
 }

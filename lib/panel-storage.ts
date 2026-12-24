@@ -1,4 +1,4 @@
-export type RightPanelView = "problem" | "preview" | "chat" | "history";
+export type RightPanelView = "problem" | "preview" | "chat" | "history" | "comments";
 
 const RIGHT_PANEL_KEY = "vimtex:rightPanel";
 
@@ -7,6 +7,7 @@ const VALID_VIEWS = new Set<RightPanelView>([
   "preview",
   "chat",
   "history",
+  "comments",
 ]);
 
 function isRightPanelView(value: string): value is RightPanelView {

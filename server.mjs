@@ -14,7 +14,7 @@ import { WebSocketServer } from "ws";
 import { startAutoTunnel } from "./scripts/auto-tunnel.mjs";
 
 const require = createRequire(import.meta.url);
-const { setupWSConnection } = require("./scripts/y-ws/utils.js");
+const { setupWSConnection, MAX_WS_MESSAGE_BYTES } = require("./scripts/y-ws/utils.js");
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = process.env.HOST || "0.0.0.0";
@@ -31,7 +31,11 @@ const server = createServer((req, res) => {
   handle(req, res, parsedUrl);
 });
 
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({
+  noServer: true,
+  // `ws` allows 100 MB by default, and one message goes to everyone in the room.
+  maxPayload: MAX_WS_MESSAGE_BYTES,
+});
 
 wss.on("connection", (conn, req) => {
   setupWSConnection(conn, req);

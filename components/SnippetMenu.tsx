@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { themeHost } from "@/lib/theme-host";
 import { MATH_SNIPPETS, type MathSnippet } from "@/lib/snippets";
 
 type SnippetMenuProps = {
@@ -172,7 +173,7 @@ export function SnippetMenu({
                 )}
               </div>
             </div>,
-            document.body,
+            themeHost(),
           )
         : null}
     </div>

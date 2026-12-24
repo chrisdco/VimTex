@@ -9,37 +9,60 @@
  * Once a room has editSecret, knowing the room id alone is not enough to write.
  */
 const { createHmac, createHash, timingSafeEqual, scryptSync, randomBytes } = require('node:crypto')
+const fs = require('node:fs')
+const path = require('node:path')
+const { getRoomDataDir } = require('./room-meta.js')
 
-const DEV_FALLBACK_SECRET = 'vimtex-dev-room-secret'
 const DEFAULT_AUTH_TTL_MS = 24 * 60 * 60 * 1000
 
+/** @type {Map<string, string>} */
+const ownSecrets = new Map()
+
 /**
+ * A random secret made on first use and kept next to the rooms.
  * @returns {string}
  */
+function ownSecret () {
+  const dir = getRoomDataDir()
+  const known = ownSecrets.get(dir)
+  if (known) return known
+  const file = path.join(dir, 'server-secret')
+  if (!fs.existsSync(file)) {
+    fs.mkdirSync(dir, { recursive: true })
+    const mine = `${file}.${process.pid}`
+    fs.writeFileSync(mine, randomBytes(32).toString('base64url'), { mode: 0o600 })
+    try {
+      // Unlike a rename, this keeps the file of a process that was first.
+      fs.linkSync(mine, file)
+    } catch (err) {
+      if (/** @type {any} */ (err).code !== 'EEXIST') throw err
+    } finally {
+      fs.unlinkSync(mine)
+    }
+  }
+  const secret = fs.readFileSync(file, 'utf8').trim()
+  if (!secret) throw new Error(`${file} is empty. Delete it or set ROOM_SECRET.`)
+  ownSecrets.set(dir, secret)
+  return secret
+}
+
+/** @returns {string} */
 function getRoomSecret () {
-  const fromEnv = process.env.ROOM_SECRET
-  if (typeof fromEnv === 'string' && fromEnv.trim().length > 0) {
-    return fromEnv.trim()
-  }
-  if (process.env.NODE_ENV === 'production') {
-    console.warn(
-      '[vimtex] ROOM_SECRET is unset; using a weak built-in secret. Set ROOM_SECRET in production.',
-    )
-  }
-  return DEV_FALLBACK_SECRET
+  return process.env.ROOM_SECRET?.trim() || ownSecret()
 }
 
 /**
  * @param {string} roomId
  * @param {string} [secret]
+ * @param {number} [epoch] Raised to end earlier view links.
  * @returns {string}
  */
-function createViewToken (roomId, secret = getRoomSecret()) {
+function createViewToken (roomId, secret = getRoomSecret(), epoch = 0) {
   if (typeof roomId !== 'string' || roomId.length === 0) {
     throw new Error('roomId required')
   }
   return createHmac('sha256', secret)
-    .update(`ro:${roomId}`, 'utf8')
+    .update(epoch ? `ro:${roomId}:${epoch}` : `ro:${roomId}`, 'utf8')
     .digest('base64url')
     .slice(0, 22)
 }
@@ -50,10 +73,10 @@ function createViewToken (roomId, secret = getRoomSecret()) {
  * @param {string} [secret]
  * @returns {boolean}
  */
-function verifyViewToken (roomId, token, secret = getRoomSecret()) {
+function verifyViewToken (roomId, token, secret = getRoomSecret(), epoch = 0) {
   if (typeof token !== 'string' || token.length === 0) return false
   if (typeof roomId !== 'string' || roomId.length === 0) return false
-  const expected = createViewToken(roomId, secret)
+  const expected = createViewToken(roomId, secret, epoch)
   try {
     const a = Buffer.from(token)
     const b = Buffer.from(expected)
@@ -194,8 +217,84 @@ function verifyPassword (password, stored) {
   }
 }
 
+const UNLOCK_MAX_FAILURES = 5
+const UNLOCK_BLOCK_MS = 60_000
+/** @type {Map<string, { failures: number, until: number }>} */
+const unlockTries = new Map()
+
+/**
+ * One try at a room's password. Five wrong ones close it for a minute, as on the Worker.
+ * @param {string} roomId
+ * @param {string} password
+ * @param {string} stored
+ * @param {number} [now]
+ * @returns {'ok' | 'wrong' | 'wait'}
+ */
+function tryPassword (roomId, password, stored, now = Date.now()) {
+  const tries = unlockTries.get(roomId) ?? { failures: 0, until: 0 }
+  if (now < tries.until) return 'wait'
+  if (verifyPassword(password, stored)) {
+    unlockTries.delete(roomId)
+    return 'ok'
+  }
+  const failures = tries.failures + 1
+  unlockTries.set(roomId, failures < UNLOCK_MAX_FAILURES
+    ? { failures, until: 0 }
+    : { failures: 0, until: now + UNLOCK_BLOCK_MS })
+  return 'wrong'
+}
+
+/**
+ * The Node server's copy of verifyPass in lib/team/pass.ts.
+ * @param {string} roomId
+ * @param {string | null | undefined} pass
+ * @param {string} [secret]
+ * @returns {{ t: string, r: string, m: string, n: string, a: 'view' | 'edit', i: number, e: number } | null}
+ */
+function verifyTeamPass (roomId, pass, secret = getRoomSecret()) {
+  const [body, sig, extra] = (pass ?? '').split('.')
+  if (!body || !sig || extra !== undefined) return null
+  const want = Buffer.from(
+    createHmac('sha256', secret).update(`team-pass:${body}`, 'utf8').digest('base64url')
+  )
+  const got = Buffer.from(sig)
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return null
+  try {
+    const claims = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
+    return claims.r === roomId && claims.e > Date.now() ? claims : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Who a request to a team room is, from its pass.
+ * @param {string} roomId
+ * @param {{ teamId?: string | null, passFloor?: Record<string, number> } | null} meta
+ * @param {string | null | undefined} pass
+ * @returns {{ role: 'view' | 'edit', memberId: string, name: string } | null}
+ */
+function teamPassAccess (roomId, meta, pass) {
+  const claims = verifyTeamPass(roomId, pass)
+  if (!claims || !meta?.teamId || claims.t !== meta.teamId) return null
+  // "*" is everyone: the room was put in the team's trash.
+  if (claims.i <= Math.max(meta.passFloor?.[claims.m] ?? 0, meta.passFloor?.['*'] ?? 0)) return null
+  return { role: claims.a, memberId: claims.m, name: claims.n }
+}
+
+/**
+ * What a plain link may do: everything, unless a team decided otherwise.
+ * @param {{ teamId?: string | null, linkPolicy?: string } | null} meta
+ * @returns {string}
+ */
+function linkPolicyOf (meta) {
+  return meta?.teamId ? (meta.linkPolicy ?? 'off') : 'edit'
+}
+
 module.exports = {
-  DEV_FALLBACK_SECRET,
+  verifyTeamPass,
+  teamPassAccess,
+  linkPolicyOf,
   DEFAULT_AUTH_TTL_MS,
   getRoomSecret,
   createViewToken,
@@ -207,4 +306,5 @@ module.exports = {
   verifyAuthToken,
   hashPassword,
   verifyPassword,
+  tryPassword,
 }

@@ -9,7 +9,9 @@ import {
   type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
+import { themeHost } from "@/lib/theme-host";
 import {
+  AI_KEYS,
   AI_PROVIDERS,
   CUSTOM_MODEL_PATTERN,
   providerForModel,
@@ -17,6 +19,7 @@ import {
 } from "@/lib/ai-providers";
 import {
   hasUserAiKey,
+  loadUserAiKey,
   saveUserAiKey,
   type AiKeyBackend,
 } from "@/lib/ai-keys";
@@ -44,6 +47,7 @@ type KeyEditorProps = {
   backend: AiKeyBackend;
   label: string;
   placeholder: string;
+  keyUrl: string;
   hasKey: boolean;
   onChanged: () => void;
 };
@@ -57,13 +61,36 @@ function KeyEditor({
   backend,
   label,
   placeholder,
+  keyUrl,
   hasKey,
   onChanged,
 }: KeyEditorProps) {
   const [show, setShow] = useState(false);
   const [draft, setDraft] = useState("");
 
+  const [test, setTest] = useState<"" | "busy" | "ok" | { error: string }>("");
+
+  const runTest = async () => {
+    const apiKey = loadUserAiKey(backend);
+    setTest("busy");
+    let result: typeof test;
+    try {
+      const res = await fetch("/api/chat/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ backend, apiKey }),
+      });
+      const data = (await res.json()) as { error?: string };
+      result = res.ok ? "ok" : { error: data.error ?? "That didn’t work." };
+    } catch {
+      result = { error: "Couldn’t reach VimTex. Check your connection." };
+    }
+    // The key was changed or removed meanwhile: this answer isn't about it.
+    if (loadUserAiKey(backend) === apiKey) setTest(result);
+  };
+
   const save = () => {
+    setTest("");
     saveUserAiKey(draft, backend);
     onChanged();
     setShow(false);
@@ -71,6 +98,7 @@ function KeyEditor({
   };
 
   const remove = () => {
+    setTest("");
     saveUserAiKey("", backend);
     onChanged();
     setShow(false);
@@ -96,7 +124,23 @@ function KeyEditor({
             >
               Remove
             </button>
+            <button
+              type="button"
+              className="vt-chat-model-menu__key-link"
+              aria-label={`Test ${label}`}
+              disabled={test === "busy"}
+              onClick={() => void runTest()}
+            >
+              {test === "busy" ? "Testing…" : "Test"}
+            </button>
           </div>
+          <p role="status" className="vt-chat-model-menu__key-status">
+            {test === "ok"
+              ? `${label} works.`
+              : typeof test === "object"
+                ? test.error
+                : null}
+          </p>
           {show ? (
             <div className="vt-chat-model-menu__key-row">
               <input
@@ -125,6 +169,7 @@ function KeyEditor({
           ) : null}
         </>
       ) : show ? (
+        <>
         <div className="vt-chat-model-menu__key-row">
           <input
             type="password"
@@ -149,6 +194,15 @@ function KeyEditor({
             Save
           </button>
         </div>
+        <a
+          href={keyUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="vt-chat-model-menu__key-link"
+        >
+          Get a key
+        </a>
+        </>
       ) : (
         <button
           type="button"
@@ -169,8 +223,7 @@ export function ChatModelPicker({
   variant = "forge",
 }: ChatModelPickerProps) {
   const [open, setOpen] = useState(false);
-  const [hasOrKey, setHasOrKey] = useState(false);
-  const [hasOcKey, setHasOcKey] = useState(false);
+  const [keysSet, setKeysSet] = useState<readonly AiKeyBackend[]>([]);
   const [showCustom, setShowCustom] = useState(false);
   const [customDraft, setCustomDraft] = useState("");
   const [customModels, setCustomModels] = useState<string[]>([]);
@@ -182,8 +235,9 @@ export function ChatModelPicker({
   const menuId = useId();
 
   const refreshKeys = () => {
-    setHasOrKey(hasUserAiKey("openrouter"));
-    setHasOcKey(hasUserAiKey("opencode"));
+    setKeysSet(
+      AI_KEYS.map((k) => k.backend).filter((backend) => hasUserAiKey(backend)),
+    );
   };
 
   useEffect(() => {
@@ -368,7 +422,7 @@ export function ChatModelPicker({
 
               {filteredProviders.map((provider) => {
                 const providerLocked =
-                  provider.keySource === "user" && !hasOrKey;
+                  provider.keySource === "user" && !keysSet.includes(provider.backend);
                 return (
                   <div key={provider.id} className="vt-chat-model-menu__group">
                     <p className="vt-chat-model-menu__group-label">
@@ -379,14 +433,14 @@ export function ChatModelPicker({
                         {providerLogo(provider.id, { colored: coloredLogos })}
                       </span>
                       {provider.label}
-                      {provider.id === "byok-openrouter" ? (
+                      {provider.keySource === "user" ? (
                         <span
                           className={
-                            hasOrKey
+                            !providerLocked
                               ? "vt-chat-model-menu__key-dot vt-chat-model-menu__key-dot--on"
                               : "vt-chat-model-menu__key-dot"
                           }
-                          title={hasOrKey ? "OpenRouter key set" : "No key"}
+                          title={providerLocked ? "No key" : "Key set"}
                           aria-hidden
                         />
                       ) : null}
@@ -478,46 +532,30 @@ export function ChatModelPicker({
                   <p className="vt-chat-model-menu__group-label">
                     Keys
                     <span className="vt-chat-model-menu__key-dots" aria-hidden>
-                      <span
-                        className={
-                          hasOrKey
-                            ? "vt-chat-model-menu__key-dot vt-chat-model-menu__key-dot--on"
-                            : "vt-chat-model-menu__key-dot"
-                        }
-                        title={
-                          hasOrKey
-                            ? "OpenRouter key set"
-                            : "OpenRouter key missing"
-                        }
-                      />
-                      <span
-                        className={
-                          hasOcKey
-                            ? "vt-chat-model-menu__key-dot vt-chat-model-menu__key-dot--on"
-                            : "vt-chat-model-menu__key-dot"
-                        }
-                        title={
-                          hasOcKey
-                            ? "OpenCode key set"
-                            : "OpenCode key missing"
-                        }
-                      />
+                      {AI_KEYS.map(({ backend, name }) => (
+                        <span
+                          key={backend}
+                          className={
+                            keysSet.includes(backend)
+                              ? "vt-chat-model-menu__key-dot vt-chat-model-menu__key-dot--on"
+                              : "vt-chat-model-menu__key-dot"
+                          }
+                          title={`${name} key ${keysSet.includes(backend) ? "set" : "missing"}`}
+                        />
+                      ))}
                     </span>
                   </p>
-                  <KeyEditor
-                    backend="openrouter"
-                    label="OpenRouter key"
-                    placeholder="sk-or-v1-…"
-                    hasKey={hasOrKey}
-                    onChanged={refreshKeys}
-                  />
-                  <KeyEditor
-                    backend="opencode"
-                    label="OpenCode key"
-                    placeholder="opencode…"
-                    hasKey={hasOcKey}
-                    onChanged={refreshKeys}
-                  />
+                  {AI_KEYS.map(({ backend, name, placeholder, keyUrl }) => (
+                    <KeyEditor
+                      key={backend}
+                      backend={backend}
+                      label={`${name} key`}
+                      placeholder={placeholder}
+                      keyUrl={keyUrl}
+                      hasKey={keysSet.includes(backend)}
+                      onChanged={refreshKeys}
+                    />
+                  ))}
                 </div>
               ) : null}
 
@@ -562,7 +600,7 @@ export function ChatModelPicker({
                 </div>
               ) : null}
             </div>,
-            document.body,
+            themeHost(),
           )
         : null}
     </div>

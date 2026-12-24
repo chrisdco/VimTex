@@ -1,4 +1,49 @@
-export type AiProviderId = "openrouter" | "opencode" | "byok-openrouter";
+export type AiProviderId =
+  | "openrouter"
+  | "opencode"
+  | "byok-openrouter"
+  | "byok-gemini"
+  | "byok-groq";
+
+export type AiBackendId = "openrouter" | "opencode" | "gemini" | "groq";
+
+/** Where a person's own key comes from, and the model that tests it. */
+export const AI_KEYS: readonly {
+  backend: AiBackendId;
+  name: string;
+  placeholder: string;
+  keyUrl: string;
+  testModel: string;
+}[] = [
+  {
+    backend: "openrouter",
+    name: "OpenRouter",
+    placeholder: "sk-or-v1-…",
+    keyUrl: "https://openrouter.ai/keys",
+    testModel: "openai/gpt-oss-20b:free",
+  },
+  {
+    backend: "opencode",
+    name: "OpenCode",
+    placeholder: "opencode…",
+    keyUrl: "https://opencode.ai/auth",
+    testModel: "deepseek-v4-flash-free",
+  },
+  {
+    backend: "gemini",
+    name: "Gemini",
+    placeholder: "Google AI Studio key",
+    keyUrl: "https://aistudio.google.com/apikey",
+    testModel: "gemini:gemini-flash-lite-latest",
+  },
+  {
+    backend: "groq",
+    name: "Groq",
+    placeholder: "gsk_…",
+    keyUrl: "https://console.groq.com/keys",
+    testModel: "groq:openai/gpt-oss-20b",
+  },
+];
 
 export type AiModel = {
   id: string;
@@ -10,7 +55,7 @@ export type AiProvider = {
   label: string;
   keySource: "server" | "user";
   /** Which API backend this group talks to. */
-  backend: "openrouter" | "opencode";
+  backend: AiBackendId;
   keyHint: string;
   models: readonly AiModel[];
 };
@@ -77,6 +122,30 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
       { id: "deepseek/deepseek-v4-flash-0731", label: "DeepSeek V4 Flash 0731" },
     ],
   },
+  // Their ids start with the service's name: Groq and OpenRouter both have an
+  // "openai/gpt-oss-20b", and a key must never go to the wrong one.
+  {
+    id: "byok-gemini",
+    label: "Gemini",
+    keySource: "user",
+    backend: "gemini",
+    keyHint: "Uses your Google AI Studio key.",
+    models: [
+      { id: "gemini:gemini-flash-latest", label: "Gemini Flash" },
+      { id: "gemini:gemini-flash-lite-latest", label: "Gemini Flash Lite" },
+    ],
+  },
+  {
+    id: "byok-groq",
+    label: "Groq",
+    keySource: "user",
+    backend: "groq",
+    keyHint: "Uses your Groq key.",
+    models: [
+      { id: "groq:openai/gpt-oss-120b", label: "GPT-OSS 120B" },
+      { id: "groq:openai/gpt-oss-20b", label: "GPT-OSS 20B" },
+    ],
+  },
 ];
 
 export const DEFAULT_PROVIDER: AiProviderId = "opencode";
@@ -95,6 +164,10 @@ export function isAiProviderId(value: string): value is AiProviderId {
 export function providerForModel(model: string): AiProvider {
   const known = AI_PROVIDERS.find((p) => p.models.some((m) => m.id === model));
   if (known) return known;
+  const direct = AI_PROVIDERS.find(
+    (p) => isDirect(p.backend) && model.startsWith(`${p.backend}:`),
+  );
+  if (direct) return direct;
   if (CUSTOM_MODEL_PATTERN.test(model)) {
     const byok = AI_PROVIDERS.find((p) => p.id === "byok-openrouter");
     if (byok) return byok;
@@ -131,8 +204,24 @@ export function isServerKeyedModel(model: string): boolean {
   return known?.keySource === "server";
 }
 
-export function backendForModel(
-  model: string,
-): "openrouter" | "opencode" {
+export function backendForModel(model: string): AiBackendId {
   return providerForModel(model).backend;
+}
+
+const isDirect = (backend: AiBackendId) =>
+  backend === "gemini" || backend === "groq";
+
+/** The id the service itself knows: `groq:openai/x` is `openai/x` there. */
+export function upstreamModelId(model: string): string {
+  const backend = backendForModel(model);
+  return isDirect(backend) ? model.slice(backend.length + 1) : model;
+}
+
+/** A line break in a key would end up in an error, with the key beside it. */
+export const isUsableAiKey = (key: string) => /^[\x21-\x7e]{1,500}$/.test(key);
+export const BAD_AI_KEY =
+  "That key has a space, a line break or another odd character in it. Paste it again.";
+
+export function aiKeyInfo(backend: AiBackendId) {
+  return AI_KEYS.find((k) => k.backend === backend) ?? AI_KEYS[0]!;
 }

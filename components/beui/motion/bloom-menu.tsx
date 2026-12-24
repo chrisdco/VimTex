@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { themeHost } from "@/lib/theme-host";
 import { EASE_OUT } from "@/components/beui/lib/ease";
 import { cn } from "@/components/beui/lib/utils";
 import { subscribeOpenPreferences } from "@/lib/ui-events";
@@ -348,7 +349,7 @@ export function BloomMenu({
                 {panelInner}
               </motion.div>
             </AnimatePresence>,
-            document.body,
+            themeHost(),
           )
         : null;
 

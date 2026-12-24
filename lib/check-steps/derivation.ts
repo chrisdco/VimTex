@@ -1,4 +1,5 @@
 import { parseNote } from "../render-note.ts";
+import { withSharedMacros } from "../shared-macros.ts";
 import {
   compare,
   maybeRounded,
@@ -6,7 +7,10 @@ import {
   samplePoints,
   type Example,
 } from "./compare.ts";
+import { PLAIN_WORDS, splitRows } from "./rows.ts";
 import { CantRead, evaluate, parseTex, type Expr, type Node } from "./tex-math.ts";
+
+export { splitRows };
 
 /**
  * Reads the derivations in a note and says, for each line, whether it seems to
@@ -45,6 +49,8 @@ type Line = {
   why: string;
   /** A side note that could carry a condition ("since x = 2"). */
   note: boolean;
+  /** The row says itself that it follows: an arrow, or "(subtract 1)". */
+  linked: boolean;
 };
 type Relation = { a: Expr | null; b: Expr | null; vars: string[]; identity?: boolean };
 
@@ -53,7 +59,8 @@ const cantSay = (why: string) => `Can't check this one: ${why}.`;
 
 const sideCache = new Map<string, Side>();
 function readSide(tex: string): Side {
-  const key = tex.trim();
+  // Written out first: a shared macro may change what a command means.
+  const key = withSharedMacros(tex.trim());
   const hit = sideCache.get(key);
   if (hit) return hit;
   let side: Side;
@@ -82,45 +89,27 @@ function compareSides(a: Side, b: Side) {
   return hit;
 }
 
-const ENVIRONMENT = /^\\begin\{(align|aligned|alignat|gather|gathered|split|eqnarray|equation)(\*?)\}([\s\S]*)\\end\{\1\2\}$/;
-
-/** Rows of a display equation: split at `\\` outside braces and environments. */
-export function splitRows(tex: string): string[] {
-  const env = tex.trim().match(ENVIRONMENT);
-  const body = env ? env[3]!.replace(/^\s*\{\d+\}/, "") : tex.trim();
-  const rows: string[] = [];
-  let level = 0;
-  let from = 0;
-  for (const m of body.matchAll(/\\begin(?=\{)|\\end(?=\{)|\\\\(?:\s*\[[^\]]*\])?|\\.|[{}]/g)) {
-    if (m[0] === "{" || m[0] === "\\begin") level += 1;
-    else if (m[0] === "}" || m[0] === "\\end") level -= 1;
-    else if (m[0].startsWith("\\\\") && level === 0) {
-      rows.push(body.slice(from, m.index));
-      from = m.index + m[0].length;
-    }
-  }
-  rows.push(body.slice(from));
-  if (rows.length > 1 && !rows[rows.length - 1]!.trim()) rows.pop();
-  return rows;
-}
-
-const PLAIN_WORDS =
-  /^(?:[\s.,;:()!-]|\b(?:so|then|hence|thus|therefore|and|which|that|gives?|giving|is|we|get|have|this|means?|now|next|by|expand(?:ing|ed)?|simplif(?:y|ying|ied)|factor(?:is|iz)?(?:e|ing|ed)?|collect(?:ing)?|like|terms|the|brackets?|out|algebra|rearrang(?:e|ing)|cancel(?:l?ing)?|common|both|sides|multiply(?:ing)?|divid(?:e|ing)|add(?:ing)?|subtract(?:ing)?|tidy(?:ing)?|up|as|before|again|or)\b)*$/i;
+/** "subtract 1", "divide both sides by 4": what was done, with no condition. */
+const DOES_THIS =
+  /^\W*(?:add|subtract|take|minus|multiply|times|divid(?:e|ing))(?:ing)?(?:\s+(?:both|each|sides?|by|from|to|away|off|the|\d+(?:\.\d+)?))*\W*$/i;
 
 function readRow(raw: string, base: Pick<Line, "display" | "tex" | "row" | "rows">): Line {
-  const line: Line = { ...base, sides: [], why: "", note: false };
+  const line: Line = { ...base, sides: [], why: "", note: false, linked: false };
   let tex = raw
     .replace(/\\(notag|nonumber|hline)(?![a-zA-Z])/g, " ")
     .replace(/\\(tag\*?|label)\{[^{}]*\}/g, " ")
     .trim();
   // A reason at the end of the row: \quad \text{(expand)}
   tex = tex.replace(/(?:&|\\q?quad|\\[,;: ]|\s)*\\(?:text|mbox|textit|textrm)\{([^{}]*)\}\s*$/, (_, words: string) => {
-    if (!PLAIN_WORDS.test(words)) line.note = true;
+    if (DOES_THIS.test(words)) line.linked = true;
+    else if (!PLAIN_WORDS.test(words)) line.note = true;
+    else if (/[a-z]/i.test(words) && !/^\W*(?:and|or|now|next|then)\W*$/i.test(words)) line.linked = true;
     return "";
   });
   const lead = /^(?:&|\s|\\q?quad|\\[,;:! ])*\\(Rightarrow|implies|iff|Leftrightarrow|Longrightarrow|therefore)(?![a-zA-Z])/;
   if (lead.test(tex)) {
     tex = tex.replace(lead, " ");
+    line.linked = true;
   }
   if (tex.length > MAX_ROW) line.why = "it is too long";
   else if (tex.replace(/\\&/g, "").split("&").length > 3) line.why = "it holds more than one equation";
@@ -128,6 +117,8 @@ function readRow(raw: string, base: Pick<Line, "display" | "tex" | "row" | "rows
   else if (/\\(?:approx|sim|simeq|cong|equiv|neq|ne|leq?|geq?|l?ll|ggg?|lt|gt|to|rightarrow|Rightarrow|implies|iff|Leftrightarrow|in|propto|mapsto|pm|mp)(?![a-zA-Z])|[<>≤≥≈≠±]|:=|==/.test(tex)) {
     line.why = "it uses a sign other than =";
   }
+  // y = 2x \quad x = 3: the gap parts two equations.
+  else if (/=[\s\S]*\\q?quad(?![a-zA-Z])[\s&]*[^\s&=][\s\S]*=/.test(tex)) line.why = "it holds more than one equation";
   const parts = tex.replace(/&/g, " ").split(/=(?![^{]*\})/);
   line.sides = parts.map((p, i) =>
     i === 0 && parts.length > 1 && !p.replace(/\\q?quad|\\[,;:! ]/g, "").trim() ? null : readSide(p),
@@ -274,11 +265,14 @@ function judgeEqual(a: Side, b: Side, ctx: Context): Verdict {
 }
 
 type Equation = { l: Side; r: Side };
+const CIRCULAR = /\\(?:sin|cos|tan|sec|csc|cot)(?![a-zA-Z])/;
 const constantSolution = (e: Equation) =>
   Boolean(e.l.expr?.lone && e.r.expr && e.r.expr.vars.length === 0);
 
+type Solved = { name: string; value: number; slope: number; rest: number };
+
 /** If this is a straight-line equation in one letter, the value that solves it. */
-function solveLine(e: Equation): { name: string; value: number } | null {
+function solveLine(e: Equation): Solved | null {
   const [l, r] = [e.l.expr!, e.r.expr!];
   const vars = union(l.vars, r.vars);
   if (vars.length !== 1 || l.branchy || r.branchy) return null;
@@ -291,7 +285,27 @@ function solveLine(e: Equation): { name: string; value: number } | null {
   for (const x of [-3.7, 0.41, 2.83, 9.6, 31.3]) {
     if (!(Math.abs(gap(x) - (m * x + c)) <= 1e-9 * (1 + Math.abs(m * x) + Math.abs(c)))) return null;
   }
-  return { name, value: -c / m };
+  return { name, value: -c / m, slope: m, rest: c };
+}
+
+const pieces = (e: Equation) =>
+  `${e.l.tex}=${e.r.tex}`
+    .replace(/\\(?:left|right|q?quad|cdot|times)(?![a-zA-Z])|\\[,;:! ]|[\s{}]/g, "")
+    .match(/\\[a-zA-Z]+|\d+(?:\.\d+)?|./g) ?? [];
+
+/**
+ * Was this line made from the one above, with a slip? Or are they two separate
+ * equations? A step makes the line shorter and keeps the letter's total: 2x + 1 = 5,
+ * then 2x = 6. If x is gathered up, the plain numbers stay instead.
+ */
+function looksLikeStep(old: Equation, now: Equation, solved: Solved): boolean {
+  const before = solveLine(old);
+  if (!before) return false;
+  const [was, is] = [pieces(old), pieces(now)];
+  if (is.length >= was.length) return false;
+  const near = (a: number, b: number) => Math.abs(Math.abs(a) - Math.abs(b)) < 1e-9 * (1 + Math.abs(a));
+  const count = (list: string[]) => list.filter((p) => p === solved.name || p === `\\${solved.name}`).length;
+  return near(before.slope, solved.slope) || (count(is) < count(was) && near(before.rest, solved.rest));
 }
 
 function sidesAt(e: Equation, p: Record<string, number>) {
@@ -327,7 +341,8 @@ function judgeEquation(prev: Equation[], now: Equation, line: Line, ctx: Context
     const c = compareSides(old.r, now.r);
     if (c.kind === "same") return { result: "holds", words: HOLDS };
     if (oldIdentity && !nl.lone && nl.vars.length) return judgeEqual(now.l, now.r, ctx);
-    if (!constantSolution(now)) {
+    const solved = solveLine(now);
+    if (!constantSolution(now) && !(solved && looksLikeStep(old, now, solved))) {
       return unknown("the right sides differ, which is fine if these are two separate equations");
     }
   }
@@ -391,10 +406,11 @@ function proportional(a: Equation, b: Equation): boolean {
 function judgeValue(
   prev: Equation[],
   now: Equation,
-  { name, value }: { name: string; value: number },
+  solved: Solved,
   line: Line,
   ctx: Context,
 ): Verdict {
+  const { name, value } = solved;
   // Look past earlier answers ("x = 2" then "x = -2") to the real equations.
   const above = prev.filter(
     (e) =>
@@ -418,12 +434,17 @@ function judgeValue(
   const all = [now, ...above].flatMap((e) => [e.l.expr!, e.r.expr!]);
   const doubt = all.flatMap((x) => x.doubts)[0];
   if (doubt) return unknown(doubt);
+  if (Math.abs(value) >= 10 && above.some((e) => CIRCULAR.test(e.l.tex + e.r.tex))) {
+    return unknown("the angle may be in degrees");
+  }
   if (all.some((x) => x.decimal)) return unknown("a number may have been rounded");
   if (all.some((x) => x.branchy)) return unknown("roots and powers can add or lose solutions");
   if (ctx.otherRules) return unknown(RULES_WHY);
   // 2x + 1 = 5 above 3x = 9 may just be a list of questions.
-  if (!now.l.expr!.lone && !now.r.expr!.lone && line.row === 0) {
-    return unknown("it may be a separate equation");
+  if (!now.l.expr!.lone && !now.r.expr!.lone) {
+    const old = prev[prev.length - 1]!;
+    const step = line.linked || (line.row > 0 && !constantSolution(old) && looksLikeStep(old, now, solved));
+    if (!step) return unknown("it may be a separate equation");
   }
   if (ctx.prose.has(root(name)) || line.note) return unknown("the text around it may add a condition");
   return {

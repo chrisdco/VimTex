@@ -96,21 +96,39 @@ export function RoomSettingsPanel({
     }
   };
 
+  const heading = (
+    <div className="mb-4 flex items-center justify-between gap-3">
+      <h2 className="text-base font-semibold tracking-tight text-ink">
+        Room settings
+      </h2>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-mute hover:bg-ink/[0.06]"
+      >
+        ×
+      </button>
+    </div>
+  );
+  if (meta?.teamId) {
+    return (
+      <div>
+        {heading}
+        <p className="text-sm leading-relaxed text-mute">
+          This room belongs to a team. The team decides who can open it, so its expiry and password
+          can&apos;t be changed here.{" "}
+          <a className="text-ink underline underline-offset-4" href={`/team/${meta.teamId}/rooms`}>
+            Open the team
+          </a>
+        </p>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={(e) => void handleSubmit(e)}>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold tracking-tight text-ink">
-          Room settings
-        </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="inline-flex h-7 w-7 items-center justify-center rounded-full text-mute hover:bg-ink/[0.06]"
-        >
-          ×
-        </button>
-      </div>
+      {heading}
       <p className="mb-4 text-sm leading-relaxed text-mute">
         Optional password and expiry. Idle rooms are still cleaned up on their own.
       </p>
