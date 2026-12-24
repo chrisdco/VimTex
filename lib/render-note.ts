@@ -309,10 +309,20 @@ type Parsed = {
 };
 const lastParse: Array<Parsed | null> = [null, null];
 
+/** Only parseDraft gives these: no closer yet, or nothing between the two. */
+function isUnfinished(seg: NoteSegment): boolean {
+  return seg.type === "math" && (seg.open === true || seg.content.trim() === "");
+}
+
 function parseCached(text: string, kind: 0 | 1): Parsed {
   const last = lastParse[kind];
   if (last?.text === text) return last;
-  const parsed = { text, ...parseNoteUncached(text, kind === 1) };
+  const draft = lastParse[1];
+  // With nothing unfinished in it, a draft reads the same as the note.
+  const parsed =
+    kind === 0 && draft?.text === text && !draft.segments.some(isUnfinished)
+      ? draft
+      : { text, ...parseNoteUncached(text, kind === 1) };
   lastParse[kind] = parsed;
   return parsed;
 }
@@ -403,6 +413,9 @@ function pairEnvs(text: string, name: string): Map<number, number> {
   return ends;
 }
 
+/** Every character parseExplicitDelimiters does something about. */
+const DELIMITER_MARK = /[\\%$`]/g;
+
 function parseExplicitDelimiters(
   text: string,
   drafts: boolean,
@@ -445,6 +458,10 @@ function parseExplicitDelimiters(
   };
 
   while (i < text.length) {
+    DELIMITER_MARK.lastIndex = i;
+    const mark = DELIMITER_MARK.exec(text);
+    if (!mark) break;
+    i = mark.index;
     // Same rule as findCommentStart: what a comment holds is not math.
     const escaped = i < escapedUntil;
     if (text[i] === "\\" && !escaped) {
@@ -648,6 +665,9 @@ function nextStop(stops: Stops, from: number): number {
 
 const PRICE = /\d[\d,]*(?:\.\d+)?(?:[-–]\d[\d,]*(?:\.\d+)?)?(?![\d^_=*+\\{a-zA-Z])/y;
 
+/** Where a command or bare maths can start; see looksLikeBareMathAt. */
+const MATHS_START = /[\\0-9]|[a-zA-Z](?=[\^_=])/g;
+
 /** Extract TeX command and bare math spans from a single line of prose + math. */
 function parseInlineAutoMath(
   line: string,
@@ -659,6 +679,10 @@ function parseInlineAutoMath(
   let textStart = 0;
 
   while (i < line.length) {
+    MATHS_START.lastIndex = i;
+    const start = MATHS_START.exec(line);
+    if (!start) break;
+    i = start.index;
     if (isNonMathTexCommandAt(line, i)) {
       i = endOfNonMathTexCommand(line, i);
       continue;
@@ -1259,21 +1283,25 @@ export type MathDiagnostic = {
   to: number;
 };
 
-function offsetToLineCol(text: string, offset: number): { line: number; column: number } {
+/** Line and column of offsets asked for in order, in one walk of the note. */
+function lineColWalk(text: string) {
   let line = 1;
-  let lastNewline = -1;
-  for (let i = 0; i < offset && i < text.length; i += 1) {
-    if (text[i] === "\n") {
+  let lineStart = 0;
+  return (offset: number): { line: number; column: number } => {
+    for (;;) {
+      const newline = text.indexOf("\n", lineStart);
+      if (newline === -1 || newline >= offset) break;
       line += 1;
-      lastNewline = i;
+      lineStart = newline + 1;
     }
-  }
-  return { line, column: offset - lastNewline };
+    return { line, column: offset - lineStart + 1 };
+  };
 }
 
 /** KaTeX parse errors for every math span, with 1-based line/column. */
 export function renderNoteDiagnostics(text: string): MathDiagnostic[] {
   const diagnostics: MathDiagnostic[] = [];
+  const lineColAt = lineColWalk(text);
   for (const seg of parseDraft(text)) {
     if (seg.type !== "math") continue;
     const problem = renderMathToHtml(seg.content, seg.display).error;
@@ -1289,7 +1317,7 @@ export function renderNoteDiagnostics(text: string): MathDiagnostic[] {
         : "This \\( has no closing \\)."
       : problem && !drawable && plainMathError(problem);
     if (!error) continue;
-    const { line, column } = offsetToLineCol(text, seg.bodyFrom);
+    const { line, column } = lineColAt(seg.bodyFrom);
     diagnostics.push({
       message: error,
       ...(seg.open ? { open: true as const } : {}),
