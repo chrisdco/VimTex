@@ -43,14 +43,17 @@ async function start() {
 }
 
 async function stop() {
+  const signal = (name) => {
+    try {
+      process.kill(-worker.pid, name);
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error; // already gone
+    }
+  };
   const done = new Promise((resolve) => worker.once("exit", resolve));
-  process.kill(-worker.pid, "SIGTERM");
-  await Promise.race([done, sleep(5000)]);
-  try {
-    process.kill(-worker.pid, "SIGKILL");
-  } catch {
-    // already gone
-  }
+  signal("SIGTERM");
+  if (worker.exitCode === null && worker.signalCode === null) await Promise.race([done, sleep(5000)]);
+  signal("SIGKILL");
 }
 
 let cookie = "";
