@@ -37,6 +37,10 @@ For local development (same custom server + Yjs WebSocket):
 npm run dev
 ```
 
+### Put it online
+
+Vercel for the site and a free Cloudflare Worker for the rooms: follow **[LAUNCH.md](LAUNCH.md)**.
+
 ### Share outside localhost
 
 **Option A — automatic (one command):**
