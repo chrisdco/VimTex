@@ -93,7 +93,10 @@ function writeRoomMeta (meta) {
     ...meta,
     updatedAt: Date.now(),
   }
-  fs.writeFileSync(metaPath(meta.roomId), JSON.stringify(next, null, 2), 'utf8')
+  const file = metaPath(meta.roomId)
+  // Swapped in whole: a room whose file is cut short would look like one nobody claimed.
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(next, null, 2), 'utf8')
+  fs.renameSync(`${file}.tmp`, file)
   return next
 }
 
