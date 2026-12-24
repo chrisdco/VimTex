@@ -86,11 +86,19 @@ for (const [name, viewport] of [
 
       await page.keyboard.press("Escape");
       await expect(player).toHaveCount(0);
+      const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+      if (!touch) await expect(page.locator(".cm-content")).toBeFocused();
     });
   });
 }
 
 test("the button shows only when there is something to play, and plays by itself", async ({ page }) => {
+  await page.addInitScript(() => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    speechSynthesis.getVoices = () => [{ name: "Test" } as SpeechSynthesisVoice];
+    speechSynthesis.speak = (speech) => void said.push(speech.text);
+  });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "\\[ x = 1 \\]");
   const split = page.getByRole("button", { name: /^split$/i });
@@ -102,7 +110,13 @@ test("the button shows only when there is something to play, and plays by itself
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText("\\[ x = 1 + 1 \\]\n\\[ x = 2 \\]");
   await button.click();
-  await expect(page.getByText("Line 2 of 2")).toBeVisible({ timeout: 12_000 });
+  const aloud = page.getByRole("switch", { name: "Read aloud" });
+  await expect(aloud).toHaveAttribute("aria-checked", "false");
+  await aloud.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { said: string[] }).said))
+    .toContain("x equals 1 plus 1");
+  await expect(page.getByText("Line 2 of 2")).toBeVisible({ timeout: 20_000 });
   await expect(page.locator(".vt-play__lines li").last()).toHaveCSS("animation-name", "none");
   await page.keyboard.press("Escape");
   await expect(button).toBeFocused();
