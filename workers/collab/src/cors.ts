@@ -5,9 +5,24 @@ const DEFAULT_ORIGINS = [
   "http://127.0.0.1:3001",
 ];
 
+/**
+ * A browser sends `https://site.app`: no path, no trailing slash, lower case.
+ * People paste what the address bar shows, so reduce theirs to the same form.
+ */
+function toOrigin(entry: string): string {
+  const value = entry.trim().replace(/^["']|["']$/g, "");
+  if (!value) return "";
+  try {
+    const { origin } = new URL(value.includes("://") ? value : `https://${value}`);
+    return origin === "null" ? value : origin;
+  } catch {
+    return value;
+  }
+}
+
 export function allowedOrigins(env: Env): string[] {
   const raw = env.ALLOWED_ORIGINS?.split(",") ?? [];
-  const extra = raw.map((s) => s.trim()).filter(Boolean);
+  const extra = raw.map(toOrigin).filter(Boolean);
   return extra.length > 0 ? extra : DEFAULT_ORIGINS;
 }
 

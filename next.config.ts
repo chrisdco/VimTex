@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import os from "node:os";
+import { checkDeployEnv, collabWsUrl, roomServiceOrigin } from "./lib/launch-config";
 
 function localLanHosts(): string[] {
   const hosts = new Set<string>(["127.0.0.1", "localhost"]);
@@ -17,7 +18,16 @@ function localLanHosts(): string[] {
   return [...hosts];
 }
 
+const roomOrigin = roomServiceOrigin(process.env);
+const wsUrl = collabWsUrl(process.env);
+
+const deployProblem = checkDeployEnv(process.env);
+if (deployProblem) throw new Error(`\n\nNot ready to deploy. ${deployProblem}\n`);
+
 const nextConfig: NextConfig = {
+  // The browser's live connection goes to the same Worker as the room API, so
+  // one setting (ROOM_SERVICE_ORIGIN) is enough. Fixed at build time.
+  env: wsUrl ? { NEXT_PUBLIC_COLLAB_WS_URL: wsUrl } : {},
   // Custom server binds 0.0.0.0; browsers use 127.0.0.1/LAN IPs for HMR websockets.
   allowedDevOrigins: localLanHosts(),
   async headers() {
@@ -49,7 +59,6 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    const origin = process.env.ROOM_SERVICE_ORIGIN?.replace(/\/$/, "");
     return {
       beforeFiles: [
         // Room links get their own link-preview text while both pages stay
@@ -59,11 +68,11 @@ const nextConfig: NextConfig = {
           has: [{ type: "query" as const, key: "room" }],
           destination: "/shared",
         },
-        ...(origin
+        ...(roomOrigin
           ? [
               {
                 source: "/api/rooms/:path*",
-                destination: `${origin}/api/rooms/:path*`,
+                destination: `${roomOrigin}/api/rooms/:path*`,
               },
             ]
           : []),
