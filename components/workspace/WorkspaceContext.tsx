@@ -12,6 +12,7 @@ import {
   WorkspaceController,
   type WorkspaceCallbacks,
 } from "@/lib/workspace-controller";
+import { clearRoomAuthToken, loadRoomAuthToken } from "@/lib/room-meta";
 import type { TeamRoomPass } from "@/lib/team/room-pass";
 import type { CollabStatus, CollabUser, PeerInfo } from "@/lib/types";
 
@@ -50,6 +51,8 @@ export type UseWorkspaceControllerOptions = {
   editSecret?: string | null;
   /** For a room opened through a team; used instead of the three above. */
   pass?: TeamRoomPass | null;
+  /** The room wants its password again. The unlock that stopped working is forgotten. */
+  onLocked?: () => void;
   localSeed?: string | null;
   emptyRoomSeed?: string | null;
   onTextChange: (text: string) => void;
@@ -74,6 +77,7 @@ export function useWorkspaceController(
     authToken = null,
     editSecret = null,
     pass = null,
+    onLocked,
     localSeed,
     emptyRoomSeed,
     onTextChange,
@@ -92,6 +96,9 @@ export function useWorkspaceController(
   });
   callbacksRef.current = { onTextChange, onCollabStatus, onPeersChange };
 
+  const onLockedRef = useRef(onLocked);
+  onLockedRef.current = onLocked;
+
   useEffect(() => {
     if (!enabled || !roomId || !user) {
       setWorkspace(null);
@@ -106,6 +113,10 @@ export function useWorkspaceController(
       editSecret,
       pass,
       onAccessChange: () => setAccess((n) => n + 1),
+      onLocked: () => {
+        if (loadRoomAuthToken(roomId) === authToken) clearRoomAuthToken(roomId);
+        onLockedRef.current?.();
+      },
       localSeed,
       emptyRoomSeed,
     });

@@ -608,6 +608,7 @@ export function ForgeShell({
     editSecret: effectiveViewToken ? null : editSecret,
     authToken: gate.authToken,
     pass: gate.pass,
+    onLocked: () => void gate.refreshMeta(),
     localSeed,
     onTextChange: handleNoteChange,
     onCollabStatus: setCollabStatus,

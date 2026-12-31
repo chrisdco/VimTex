@@ -73,6 +73,8 @@ export type WorkspaceControllerOptions = {
   pass?: TeamRoomPass | null;
   /** The member may now edit where they could only read, or the reverse. */
   onAccessChange?: () => void;
+  /** The room wants its password again: it was changed, or the unlock ran out. */
+  onLocked?: () => void;
   /** Local autosave seed when the buffer is empty (solo or pre-sync). */
   localSeed?: string | null;
   /** Seed inserted after first collab sync if the room is empty. */
@@ -81,6 +83,12 @@ export type WorkspaceControllerOptions = {
 
 /** Close code the room server sends when a note is over its size limit. */
 const CLOSE_TOO_LARGE = 1009;
+/** Close code for a room whose time ran out. Its text is gone from the server. */
+const CLOSE_EXPIRED = 4003;
+/** Close code for a room that got a new password. */
+const CLOSE_PASSWORD = 4004;
+/** For whoever set the new password: saving it brings a new unlock, and a new join. */
+const NEW_UNLOCK_MS = 1_000;
 /** Close code for a room whose team, links or members changed. */
 const CLOSE_ACCESS_CHANGED = 4001;
 /**
@@ -94,8 +102,9 @@ const LINK_CHECK_MS = 60_000;
 /**
  * Why this tab stopped joining. "read-only": the member may still read, but
  * this tab holds changes that can no longer be sent. "link": the link stopped.
+ * "expired": the room is gone, and this tab may hold the last copy of the note.
  */
-export type JoinRefusal = "signed-out" | "no-access" | "read-only" | "link";
+export type JoinRefusal = "signed-out" | "no-access" | "read-only" | "link" | "expired";
 
 function setAwarenessUser(
   provider: WebsocketProvider,
@@ -161,6 +170,7 @@ export class WorkspaceController {
   readonly pass: TeamRoomPass | null;
   private user: CollabUser;
   private readonly onAccessChange: () => void;
+  private readonly onLocked: () => void;
   /** Counts joins with a pass, so a late answer for an earlier one is dropped. */
   private joins = 0;
   private failedJoins = 0;
@@ -303,6 +313,9 @@ export class WorkspaceController {
     }
     // Leaving the room on purpose sends what is left before it closes.
     if (this.destroyed) return;
+    if (event?.code === CLOSE_EXPIRED) this.keepWholeNote();
+    // These are worth asking about now, however recent the last question.
+    if (event?.code === CLOSE_EXPIRED || event?.code === CLOSE_PASSWORD) this.linkCheckedAt = 0;
     const accessChanged = event?.code === CLOSE_ACCESS_CHANGED;
     if (accessChanged && !this.pass) {
       // Which team is only known on the next visit, which then decides again.
@@ -330,6 +343,12 @@ export class WorkspaceController {
     }
     if (!this.provider.synced) void this.checkRefused();
   };
+  /** The server has dropped the note, so all of it counts as unsent, not just the last edits. */
+  private keepWholeNote(): void {
+    if (this.readOnly || this.ytext.length === 0) return;
+    this.unsynced = true;
+    this.keepUnsent();
+  }
   /** The network is back, so don't sit out the rest of a long wait. */
   private readonly onOnline = () => {
     if (this.provider.wsconnected) return;
@@ -354,11 +373,13 @@ export class WorkspaceController {
       editSecret = null,
       pass = null,
       onAccessChange = () => {},
+      onLocked = () => {},
     } = options;
     this.roomId = roomId;
     this.collaborationEnabled = collaborationEnabled;
     this.pass = pass;
     this.onAccessChange = onAccessChange;
+    this.onLocked = onLocked;
     this.readOnly = pass ? pass.access === "view" : Boolean(viewToken?.trim());
     this.localSeed = options.localSeed?.trim() ?? null;
     this.emptyRoomSeed = options.emptyRoomSeed?.trim() ?? null;
@@ -557,6 +578,17 @@ export class WorkspaceController {
       else this.linkCheckedAt = 0;
       return;
     }
+    if (reason === "expired" && !this.pass) {
+      this.keepWholeNote();
+      this.refuse("expired");
+      return;
+    }
+    if (reason === "locked" && !this.pass) {
+      this.disconnect();
+      this.setStatus("disconnected");
+      this.retryTimer = setTimeout(this.onLocked, NEW_UNLOCK_MS);
+      return;
+    }
     if (reason !== "full") {
       // A place may have come free; go back to the normal retries.
       if (this.readersFull && !this.provider.shouldConnect) this.connect();
@@ -574,7 +606,7 @@ export class WorkspaceController {
     );
   }
 
-  private async whyRefused(): Promise<"denied" | "full" | null> {
+  private async whyRefused(): ReturnType<typeof whyReaderRefused> {
     const headers: Record<string, string> = this.pass
       ? { [PASS_HEADER]: await this.pass.get() }
       : this.linkHeaders;
