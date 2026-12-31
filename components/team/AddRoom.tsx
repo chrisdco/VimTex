@@ -114,8 +114,8 @@ export function AddExistingRoom({
   }
   const add = () =>
     run(async () => {
-      const edit = loadRoomAccess(roomId)?.edit;
-      await teamFetch(team.id, "/rooms", { method: "POST", body: { roomId, edit, title, linkPolicy: links } });
+      const { edit, owner } = loadRoomAccess(roomId) ?? {};
+      await teamFetch(team.id, "/rooms", { method: "POST", body: { roomId, edit, owner, title, linkPolicy: links } });
       // This browser's own edit link has stopped with the others.
       if (links !== "edit") clearRoomAccess(roomId);
       onAdded(title);

@@ -13,7 +13,7 @@ import {
   readTeamFromLocation,
   writeRoomToLocation,
 } from "@/lib/collab";
-import { ROOM_REQUEST_TIMEOUT_MS } from "@/lib/room-request";
+import { askRoomServer, ROOM_REQUEST_TIMEOUT_MS } from "@/lib/room-request";
 import {
   clearRoomAccess,
   loadRoomAccess,
@@ -244,7 +244,7 @@ export async function ensureRoomCapabilities(
   roomId: string,
   opts?: { edit?: string | null; includeViewToken?: boolean },
 ): Promise<EnsureCapabilitiesResult> {
-  const res = await fetch(
+  const res = await askRoomServer(
     `/api/rooms/${encodeURIComponent(roomId)}/capabilities`,
     {
       method: "POST",
@@ -257,13 +257,13 @@ export async function ensureRoomCapabilities(
     },
   );
   const body = (await res.json().catch(() => null)) as
-    | (EnsureCapabilitiesResult & { error?: string; needsTeam?: boolean })
+    | (EnsureCapabilitiesResult & { owner?: string; error?: string; needsTeam?: boolean })
     | null;
   if (body?.needsTeam) throw new RoomsNeedTeamError(body.error);
   if (!res.ok || !body?.edit) {
     throw new Error(body?.error || `Failed to ensure capabilities (${res.status})`);
   }
-  saveEditSecret(roomId, body.edit);
+  saveRoomAccess(roomId, { edit: body.edit, owner: body.owner });
   return {
     edit: body.edit,
     viewToken: body.viewToken,

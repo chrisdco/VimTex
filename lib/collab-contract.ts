@@ -18,6 +18,7 @@ export const ROOM_HEADERS = {
   edit: "x-vimtex-edit",
   view: "x-vimtex-view",
   auth: "x-vimtex-auth",
+  owner: "x-vimtex-owner",
 } as const;
 
 export const CAPABILITY_QUERY_KEYS = {
@@ -72,6 +73,8 @@ export type RoomMetaPublic = {
   roomId: string;
   requiresPassword: boolean;
   hasEditAcl?: boolean;
+  /** Only the browser that made it may change its password and expiry. */
+  hasOwner?: boolean;
   expiresAt: number | null;
   expired: boolean;
   createdAt?: number | null;

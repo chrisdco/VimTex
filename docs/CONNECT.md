@@ -38,6 +38,7 @@ Good to know:
   no limit on either.
 - An embed lets go of the room after a minute in a hidden tab and rejoins when
   the tab is shown.
+- A view link shows the note as it is now, not its earlier versions.
 - A room with a password shows "This note has a password". Embeds never ask for
   passwords.
 - When the room expires, the embed says so.

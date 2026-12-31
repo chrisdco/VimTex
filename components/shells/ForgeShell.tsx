@@ -825,6 +825,7 @@ export function ForgeShell({
                   <RoomHistoryPanel
                     roomId={roomId}
                     readOnly={readOnly}
+                    byViewLink={readOnly && !gate.pass}
                     onClose={closeRightPanel}
                     auth={{
                       editSecret,

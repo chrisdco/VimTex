@@ -181,10 +181,10 @@ async function outAndBack(at, room) {
 /** People keep typing while the room runs out. */
 async function expiry() {
   const id = `smokeexpiry${Date.now().toString(16)}`;
-  const { edit } = await api("POST", `rooms/${id}/capabilities`, {});
+  const { edit, owner } = await api("POST", `rooms/${id}/capabilities`, {});
   const people = Array.from({ length: 4 }, () => connect(id, { edit }));
   await Promise.all(people.map((p) => p.synced));
-  const set = { "x-vimtex-edit": edit };
+  const set = { "x-vimtex-edit": edit, "x-vimtex-owner": owner };
   assert.equal((await api("PATCH", `rooms/${id}/meta`, { expiresAt: Date.now() + 1500 }, set)).status, 200);
   const typing = setInterval(() => people.forEach((p) => p.text.insert(0, "late ")), 15);
   await until(() => people.every((p) => !p.provider.wsconnected), "everyone is out of an expired room");
@@ -241,12 +241,12 @@ async function run() {
   const rooms = [];
   for (let i = 0; i < 3; i += 1) {
     const id = `smokedata${i}${Date.now().toString(16)}`;
-    const { edit } = await api("POST", `rooms/${id}/capabilities`, {});
+    const { edit, owner } = await api("POST", `rooms/${id}/capabilities`, {});
     const person = connect(id, { edit });
     await person.synced;
     person.text.insert(0, `private text ${i}`);
     await sleep(300);
-    assert.equal((await api("POST", `${at}/rooms`, { roomId: id, title: `Note ${i}`, edit, linkPolicy: "edit" })).status, 201);
+    assert.equal((await api("POST", `${at}/rooms`, { roomId: id, title: `Note ${i}`, edit, owner, linkPolicy: "edit" })).status, 201);
     rooms.push({ id, edit, person });
   }
   await api("POST", `${at}/export`);

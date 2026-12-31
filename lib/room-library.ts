@@ -22,7 +22,8 @@ export type RoomLibraryEntry = {
 };
 
 export type RoomLibrary = Record<string, RoomLibraryEntry>;
-export type RoomKeys = { edit?: string; view?: string };
+/** `owner` lets this browser change the settings of a room it made. */
+export type RoomKeys = { edit?: string; view?: string; owner?: string };
 export type RoomKeyMap = Record<string, RoomKeys>;
 
 export type RoomAccessKind = "edit" | "view" | "team" | "none";
@@ -281,6 +282,7 @@ export function buildMoveFile(input: {
         ...(row.expiresAt !== undefined ? { expiresAt: row.expiresAt } : {}),
         ...(keys?.edit ? { edit: keys.edit } : {}),
         ...(keys?.view ? { view: keys.view } : {}),
+        ...(keys?.owner ? { owner: keys.owner } : {}),
       };
     }),
   };
@@ -306,6 +308,7 @@ const ROOM_FIELDS = new Set([
   "expiresAt",
   "edit",
   "view",
+  "owner",
 ]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -318,11 +321,15 @@ function roomProblem(raw: unknown): string | null {
     return "has a field VimTex does not use";
   }
   if (!isSafeRoomId(raw.id)) return "has a room id that is not valid";
-  for (const field of ["edit", "view"] as const) {
+  for (const [field, words] of [
+    ["edit", "an edit"],
+    ["view", "a view"],
+    ["owner", "an owner"],
+  ] as const) {
     const key = raw[field];
     if (key === undefined) continue;
     if (typeof key !== "string" || !KEY_PATTERN.test(key)) {
-      return `has ${field === "edit" ? "an edit" : "a view"} key that is not valid`;
+      return `has ${words} key that is not valid`;
     }
   }
   for (const [field, max] of [
@@ -403,6 +410,7 @@ export function parseMoveFile(text: string, now: number): MoveParseResult {
       ...entry,
       ...(room.edit ? { edit: room.edit } : {}),
       ...(room.view ? { view: room.view } : {}),
+      ...(room.owner ? { owner: room.owner } : {}),
     });
   }
   return {
@@ -473,9 +481,11 @@ export function mergeMoveFile(
     if (viewOnlyHere && room.edit) result.keptViewOnly.push(room.id);
     const edit = myKeys.edit ?? (viewOnlyHere ? undefined : room.edit);
     const view = myKeys.view ?? room.view;
+    const owner = myKeys.owner ?? (edit ? room.owner : undefined);
     const keys: RoomKeys = {
       ...(edit ? { edit } : {}),
       ...(view ? { view } : {}),
+      ...(owner ? { owner } : {}),
     };
     if (
       (room.edit && myKeys.edit && room.edit !== myKeys.edit) ||
@@ -491,7 +501,8 @@ export function mergeMoveFile(
       Boolean(entry.pinned) === Boolean(mine.pinned) &&
       entry.expiresAt === mine.expiresAt &&
       keys.edit === myKeys.edit &&
-      keys.view === myKeys.view;
+      keys.view === myKeys.view &&
+      keys.owner === myKeys.owner;
     if (!current.known.has(room.id)) result.added.push(room.id);
     else if (same) result.unchanged.push(room.id);
     else result.updated.push(room.id);

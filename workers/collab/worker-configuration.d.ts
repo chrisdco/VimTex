@@ -19,6 +19,8 @@ interface Env {
   AI_RATE_LIMITER?: RateLimit;
   TEAM_RATE_LIMITER?: RateLimit;
   ROOM_RATE_LIMITER?: RateLimit;
+  VISITOR_RATE_LIMITER?: RateLimit;
+  JOIN_RATE_LIMITER?: RateLimit;
   /** "off" stops new teams. */
   TEAM_CREATE?: string;
   ROOM_CREATE?: string;

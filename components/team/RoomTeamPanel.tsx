@@ -11,6 +11,7 @@ import {
   ensureRoomCapabilities,
   resolveEditSecret,
 } from "@/lib/room-auth";
+import { loadRoomAccess } from "@/lib/room-access";
 import { updateRoomEntry } from "@/lib/room-library-storage";
 import { noteMacrosOffer, writeTeamMacros } from "@/lib/team/note-macros";
 import { savedTeams, teamFetch } from "@/lib/team/client";
@@ -360,7 +361,7 @@ export function MoveToTeamPanel({
       const { edit } = await ensureRoomCapabilities(roomId, { edit: resolveEditSecret(roomId) });
       await teamFetch(teamId, "/rooms", {
         method: "POST",
-        body: { roomId, title, edit, linkPolicy: rule },
+        body: { roomId, title, edit, owner: loadRoomAccess(roomId)?.owner, linkPolicy: rule },
       }).catch(async (err: unknown) => {
         // The answer to an earlier try may have been lost after it worked.
         await teamFetch(teamId, `/rooms/${roomId}`).catch(() => {

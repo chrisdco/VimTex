@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import os from "node:os";
+import { contentPolicy } from "./lib/content-policy";
 import { checkDeployEnv, collabWsUrl, roomServiceOrigin } from "./lib/launch-config";
 
 function localLanHosts(): string[] {
@@ -21,6 +22,8 @@ function localLanHosts(): string[] {
 const roomOrigin = roomServiceOrigin(process.env);
 const wsUrl = collabWsUrl(process.env);
 
+const policy = contentPolicy(wsUrl, process.env.NODE_ENV === "development");
+
 const deployProblem = checkDeployEnv(process.env);
 if (deployProblem) throw new Error(`\n\nNot ready to deploy. ${deployProblem}\n`);
 
@@ -41,7 +44,7 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           {
             key: "Content-Security-Policy",
-            value: "base-uri 'self'; object-src 'none'",
+            value: policy,
           },
         ],
       },
@@ -53,8 +56,7 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           {
             key: "Content-Security-Policy",
-            value:
-              "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+            value: `frame-ancestors 'none'; ${policy}`,
           },
         ],
       },

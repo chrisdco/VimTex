@@ -164,10 +164,14 @@ async function run() {
   assert.equal((await health(UNCONFIGURED_PORT)).originsConfigured, false);
 
   const room = `smoke${Date.now().toString(16)}`;
-  const { edit, viewToken } = await mint(CONFIGURED_PORT, room);
+  const { edit, owner, viewToken } = await mint(CONFIGURED_PORT, room);
   assert.ok(edit && viewToken, "edit and view capabilities");
   const api = `http://127.0.0.1:${CONFIGURED_PORT}/api/rooms/${room}`;
-  const editHeaders = { "content-type": "application/json", "x-vimtex-edit": edit };
+  const editHeaders = {
+    "content-type": "application/json",
+    "x-vimtex-edit": edit,
+    "x-vimtex-owner": owner,
+  };
 
   const meta = await (await fetch(`${api}/meta`, { headers: editHeaders })).json();
   assert.equal(Math.round((meta.expiresAt - Date.now()) / 86_400_000), 30, "30-day room lifetime");
@@ -331,8 +335,10 @@ async function runTeam() {
   assert.equal(bo.status, 201, "an invite lets someone join");
 
   const room = `team${Date.now().toString(16)}`;
-  const { edit } = await mint(CONFIGURED_PORT, room);
-  const added = await ada("POST", "/rooms", { roomId: room, edit, title: "Proof" });
+  const { edit, owner } = await mint(CONFIGURED_PORT, room);
+  const byLink = await ada("POST", "/rooms", { roomId: room, edit, title: "Proof" });
+  assert.equal(byLink.status, 403, "an edit link alone can't move a room into a team");
+  const added = await ada("POST", "/rooms", { roomId: room, edit, owner, title: "Proof" });
   assert.equal(added.status, 201, "a room moves into the team");
   assert.notEqual(await upgrade(CONFIGURED_PORT, room, { edit }, APP_ORIGIN), 101, "its old link stops");
 

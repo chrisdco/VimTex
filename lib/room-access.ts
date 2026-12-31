@@ -11,6 +11,8 @@ const SESSION_EDIT_PREFIX = "vimtex:roomEdit:";
 export type RoomAccessRecord = {
   edit?: string;
   view?: string;
+  /** Kept only by the browser that made the room. */
+  owner?: string;
 };
 
 function loadAll(): Record<string, RoomAccessRecord> {
@@ -30,10 +32,12 @@ function loadAll(): Record<string, RoomAccessRecord> {
       const rec = value as RoomAccessRecord;
       const edit = typeof rec.edit === "string" ? rec.edit.trim() : "";
       const view = typeof rec.view === "string" ? rec.view.trim() : "";
+      const owner = typeof rec.owner === "string" ? rec.owner.trim() : "";
       if (!edit && !view) continue;
       out[id] = {
         ...(edit ? { edit } : {}),
         ...(view ? { view } : {}),
+        ...(owner ? { owner } : {}),
       };
     }
     return out;
@@ -81,6 +85,8 @@ export function saveRoomAccess(
   const next: RoomAccessRecord = {};
   if (edit) next.edit = edit;
   if (view) next.view = view;
+  const owner = patch.owner?.trim() || prev.owner;
+  if (owner) next.owner = owner;
   if (!next.edit && !next.view) {
     delete all[id];
   } else {
