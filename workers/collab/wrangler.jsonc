@@ -47,6 +47,14 @@
         "limit": 10,
         "period": 60
       }
+    },
+    {
+      "name": "ROOM_RATE_LIMITER",
+      "namespace_id": "3001",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
     }
   ],
   // ALLOWED_ORIGINS is per deployment: .dev.vars locally, `wrangler secret put` on staging/production.
@@ -87,6 +95,14 @@
             "limit": 10,
             "period": 60
           }
+        },
+        {
+          "name": "ROOM_RATE_LIMITER",
+          "namespace_id": "3002",
+          "simple": {
+            "limit": 60,
+            "period": 60
+          }
         }
       ],
       "vars": {
@@ -124,6 +140,14 @@
           "namespace_id": "2003",
           "simple": {
             "limit": 10,
+            "period": 60
+          }
+        },
+        {
+          "name": "ROOM_RATE_LIMITER",
+          "namespace_id": "3003",
+          "simple": {
+            "limit": 60,
             "period": 60
           }
         }

@@ -62,7 +62,8 @@ It never prints secrets. Its test room expires after an hour.
 - **Own domain:** add it in Vercel, redeploy, add it to `ALLOWED_ORIGINS` (step 4), then run the check with it.
 - **Any change to a Vercel variable** needs a redeploy. A Cloudflare secret works at once.
 - **Worker updates by themselves (optional):** add `CF_API_TOKEN` and `CF_ACCOUNT_ID` as GitHub Actions secrets. From then on,
-  every push to `main` that touches `workers/collab/` goes live. Without them that job skips.
+  a push to `main` that changes the Worker, or `lib/`, goes live once every test has passed. Without them that job skips.
+  Vercel does not wait for the tests.
 - **Shared AI key (optional):** without it, people can still use their own key. Settings are listed in
   [`docs/DEPLOYMENT_ARCHITECTURE.md`](docs/DEPLOYMENT_ARCHITECTURE.md#shared-ai-key).
 
@@ -87,7 +88,7 @@ From search excerpts of the official pages on 24 December 2026; the pages could 
 | Cloudflare storage (same page) | 5 GB in total | Saving fails |
 | Vercel traffic ([Hobby plan](https://vercel.com/docs/plans/hobby)) | 100 GB, 1,000,000 requests a month | **The whole site is paused**, possibly for 30 days |
 
-Set by this app: 32 editors and 32 readers in one room, and a room lasts 30 days unless someone renews it.
+Set by this app: 32 editors and 32 readers in one room, about 60 new rooms a minute, and a room lasts 30 days unless someone renews it.
 Vercel's free plan is meant for personal projects; the exact rule on commercial use was not checked.
 
 **If rooms stop working**, people keep what they typed. The page says it can't reach the room, keeps the text in their
