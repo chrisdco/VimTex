@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import * as Y from "yjs";
 import * as awarenessProtocol from "y-protocols/awareness";
+import { messageYjsSyncStep1 } from "y-protocols/sync";
 import { createHash, randomBytes } from "node:crypto";
 import {
   authorizeRoom,
@@ -22,6 +23,7 @@ import type { RoomAbout } from "../../../lib/team/server/types";
 import {
   CLOSE_AUTH,
   CLOSE_EXPIRED,
+  CLOSE_PASSWORD,
   CLOSE_POLICY,
   CLOSE_RATE,
   CLOSE_TOO_LARGE,
@@ -33,6 +35,7 @@ import {
   PERSIST_DEBOUNCE_MS,
   PERSIST_MAX_WAIT_MS,
   PUBLIC_BETA_TTL_MS,
+  WHOLE_NOTE_COST,
   logEvent,
 } from "./constants";
 import { configuredOrigins, json } from "./cors";
@@ -47,8 +50,10 @@ import {
   listSnapshots,
   migrateSchema,
   passFloor,
+  pinnedAreFull,
   raisePassFloor,
   EVERYONE,
+  TOO_MANY_PINNED,
   querySnapshots,
   readMeta,
   readSnapshot,
@@ -74,6 +79,7 @@ import {
   encodeDocUpdate,
   encodeSyncStep1,
   handleIncoming,
+  MESSAGE_SYNC,
   nextAwarenessIds,
   restoreVersion,
   sketchFingerprint,
@@ -93,6 +99,7 @@ type RateBucket = { count: number; resetAt: number };
 
 const UNLOCK_MAX_FAILURES = 5;
 const UNLOCK_BLOCK_MS = 60_000;
+const MAX_KIND = 32;
 
 export class RoomObject extends DurableObject<Env> {
   private doc: Y.Doc | null = null;
@@ -109,8 +116,22 @@ export class RoomObject extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.ctx.blockConcurrencyWhile(async () => {
-      this.ensureSchema();
+      if (this.made()) this.ensureSchema();
     });
+  }
+
+  /** Tables are written rows the free plan counts, so asking about a made-up room must not add any. */
+  private made(): boolean {
+    return (
+      this.schemaReady ||
+      this.ctx.storage.sql
+        .exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'room_meta'`)
+        .toArray().length > 0
+    );
+  }
+
+  private meta(): RoomMetaRow | null {
+    return this.schemaReady ? readMeta(this.ctx.storage.sql) : null;
   }
 
   private ensureSchema(): void {
@@ -173,6 +194,7 @@ export class RoomObject extends DurableObject<Env> {
 
   private ensureDoc(): Y.Doc {
     if (this.doc) return this.doc;
+    this.ensureSchema();
     const doc = createRoomDoc();
     applyStoredState(doc, readYjsState(this.ctx.storage.sql));
     doc.on("update", (update: Uint8Array, origin: unknown) => {
@@ -299,7 +321,7 @@ export class RoomObject extends DurableObject<Env> {
     return authorizeRoom(
       roomId,
       creds,
-      this.metaAuthShape(readMeta(this.ctx.storage.sql)),
+      this.metaAuthShape(this.meta()),
       secret,
       mode,
     );
@@ -311,7 +333,6 @@ export class RoomObject extends DurableObject<Env> {
     } catch {
       return json(this.env, request, { error: "ROOM_SECRET is not configured." }, 503);
     }
-    this.ensureSchema();
     const url = new URL(request.url);
     if (request.headers.get("Upgrade") === "websocket") {
       return this.handleUpgrade(request, url);
@@ -324,13 +345,12 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    this.ensureSchema();
     try {
       await this.flush();
     } catch {
       logEvent("vimtex.room.alarm", { ok: false, reason: "flush" });
     }
-    const meta = readMeta(this.ctx.storage.sql);
+    const meta = this.meta();
     if (!meta) return;
     if (meta.expiresAt && meta.expiresAt <= Date.now() && !meta.expired) {
       // Or typing that is still on its way would be saved again.
@@ -381,7 +401,8 @@ export class RoomObject extends DurableObject<Env> {
       bucket.count = 0;
       bucket.resetAt = now + MESSAGE_RATE_WINDOW_MS;
     }
-    bucket.count += 1;
+    const asksForNote = bytes[0] === MESSAGE_SYNC && bytes[1] === messageYjsSyncStep1;
+    bucket.count += asksForNote ? WHOLE_NOTE_COST : 1;
     this.rates.set(ws, bucket);
     if (bucket.count > MESSAGE_RATE_MAX) {
       ws.close(CLOSE_RATE, "rate limit");
@@ -535,7 +556,7 @@ export class RoomObject extends DurableObject<Env> {
         return this.getSnap(request, roomId, parts[1], creds);
       }
       if (parts[0] === "snapshots" && parts[1] && request.method === "POST") {
-        return this.restoreSnap(request, url, roomId, parts[1], creds);
+        return await this.restoreSnap(request, url, roomId, parts[1], creds);
       }
       if (parts[0] === "snapshots" && parts[1] && request.method === "PATCH") {
         return this.patchSnap(request, roomId, parts[1], creds);
@@ -546,6 +567,9 @@ export class RoomObject extends DurableObject<Env> {
       return json(this.env, request, { error: "Not found." }, 404);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Room error";
+      if (message === TOO_MANY_PINNED) {
+        return json(this.env, request, { error: message }, 507);
+      }
       if (message.includes("too large") || message.includes("Export and shorten")) {
         return json(this.env, request, { error: message }, 413);
       }
@@ -555,7 +579,7 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   private getMeta(request: Request, roomId: string): Response {
-    const meta = readMeta(this.ctx.storage.sql);
+    const meta = this.meta();
     const expired =
       Boolean(meta?.expired) ||
       (meta?.expiresAt != null && meta.expiresAt <= Date.now());
@@ -578,7 +602,7 @@ export class RoomObject extends DurableObject<Env> {
   ): Promise<Response> {
     const auth = this.authorize(roomId, creds, "write");
     if (!auth.ok) return json(this.env, request, { error: auth.error }, auth.status);
-    if (readMeta(this.ctx.storage.sql)?.teamId) {
+    if (this.meta()?.teamId) {
       return json(this.env, request, { error: TEAM_KEEPS_SETTINGS }, 403);
     }
     let body: {
@@ -638,10 +662,10 @@ export class RoomObject extends DurableObject<Env> {
     if (patch.expiresAt !== undefined) patch.autoRenew = false;
     const meta = upsertMeta(this.ctx.storage.sql, patch);
     if (meta.expiresAt) await this.ctx.storage.setAlarm(meta.expiresAt);
-    const authToken =
-      patch.passwordHash && !body.clearPassword
-        ? createAuthToken(roomId, requireRoomSecret(this.env))
-        : undefined;
+    const authToken = patch.passwordHash
+      ? createAuthToken(roomId, requireRoomSecret(this.env), patch.passwordHash)
+      : undefined;
+    if (authToken) this.closeWhere((s) => !s.memberId, "password changed", CLOSE_PASSWORD);
     return json(this.env, request, {
       roomId,
       requiresPassword: Boolean(meta.passwordHash),
@@ -653,7 +677,7 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   private async unlock(request: Request, roomId: string): Promise<Response> {
-    const meta = readMeta(this.ctx.storage.sql);
+    const meta = this.meta();
     const shape = this.metaAuthShape(meta);
     if (shape.expired) {
       return json(this.env, request, { error: "This room has expired." }, 410);
@@ -681,13 +705,13 @@ export class RoomObject extends DurableObject<Env> {
     }
     this.unlockFailures = 0;
     return json(this.env, request, {
-      authToken: createAuthToken(roomId, requireRoomSecret(this.env)),
+      authToken: createAuthToken(roomId, requireRoomSecret(this.env), meta.passwordHash),
       requiresPassword: true,
     });
   }
 
   private getCapabilities(request: Request, roomId: string): Response {
-    const meta = readMeta(this.ctx.storage.sql);
+    const meta = this.meta();
     const shape = this.metaAuthShape(meta);
     return json(this.env, request, {
       roomId,
@@ -702,16 +726,17 @@ export class RoomObject extends DurableObject<Env> {
     roomId: string,
     creds: RoomCredentials,
   ): Promise<Response> {
-    const meta = readMeta(this.ctx.storage.sql);
-    const shape = this.metaAuthShape(meta);
-    if (shape.expired) {
-      return json(this.env, request, { error: "This room has expired." }, 410);
-    }
     let body: { edit?: string | null; includeViewToken?: boolean } = {};
     try {
       body = (await request.json()) as typeof body;
     } catch {
       // empty ok
+    }
+    // Read after the wait for the body: someone else may have made the room meanwhile.
+    const meta = this.meta();
+    const shape = this.metaAuthShape(meta);
+    if (shape.expired) {
+      return json(this.env, request, { error: "This room has expired." }, 410);
     }
     const presented =
       typeof body.edit === "string" && body.edit.trim()
@@ -724,6 +749,7 @@ export class RoomObject extends DurableObject<Env> {
       if (this.env.ROOM_CREATE === "team") {
         return json(this.env, request, { error: ROOMS_NEED_TEAM, needsTeam: true }, 403);
       }
+      this.ensureSchema();
       const edit = createEditSecret();
       const defaultTtl = this.defaultTtlMs();
       upsertMeta(this.ctx.storage.sql, {
@@ -732,7 +758,7 @@ export class RoomObject extends DurableObject<Env> {
         expiresAt:
           meta?.expiresAt ?? (defaultTtl > 0 ? Date.now() + defaultTtl : null),
       });
-      const next = readMeta(this.ctx.storage.sql);
+      const next = this.meta();
       if (next?.expiresAt) await this.ctx.storage.setAlarm(next.expiresAt);
       editForClient = edit;
       upgraded = true;
@@ -1038,7 +1064,7 @@ export class RoomObject extends DurableObject<Env> {
 
   /** A used team room does not run out; an unused one still does. */
   private renew(): void {
-    const meta = readMeta(this.ctx.storage.sql);
+    const meta = this.meta();
     if (!meta?.autoRenew || meta.expiresAt == null) return;
     const next = Date.now() + (this.defaultTtlMs() || PUBLIC_BETA_TTL_MS);
     // Once a day is enough, and saves a write on every join.
@@ -1047,13 +1073,17 @@ export class RoomObject extends DurableObject<Env> {
     void this.ctx.storage.setAlarm(next);
   }
 
-  private closeWhere(match: (socket: SocketAttachment) => boolean, reason: string): void {
+  private closeWhere(
+    match: (socket: SocketAttachment) => boolean,
+    reason: string,
+    code = CLOSE_AUTH,
+  ): void {
     for (const ws of this.ctx.getWebSockets()) {
       const socket = (ws.deserializeAttachment() || {}) as SocketAttachment;
       if (!match(socket)) continue;
       ws.serializeAttachment({ ...socket, revoked: true });
       try {
-        ws.close(CLOSE_AUTH, reason);
+        ws.close(code, reason);
       } catch {
         // already closing
       }
@@ -1080,10 +1110,11 @@ export class RoomObject extends DurableObject<Env> {
     };
     const sql = this.ctx.storage.sql;
     const secret = requireRoomSecret(this.env);
-    const meta = readMeta(sql);
+    const meta = this.meta();
     const reply = (value: object, status = 200) => json(this.env, request, value, status);
     if (body.op === "create") {
       if (meta) return reply({ error: "That room exists already." }, 409);
+      this.ensureSchema();
       // Nobody has this secret; "New links" makes one people can use.
       upsertMeta(sql, { editSecretHash: hashEditSecret(createEditSecret()) });
       await this.joinTeam(body.teamId, body.linkPolicy ?? "off");
@@ -1230,6 +1261,7 @@ export class RoomObject extends DurableObject<Env> {
     if (!body.editSecretHash || !body.updateBase64) {
       return json(this.env, request, { error: "editSecretHash and updateBase64 required." }, 400);
     }
+    this.ensureSchema();
     const update = Uint8Array.from(atob(body.updateBase64), (c) => c.charCodeAt(0));
     const defaultTtl = this.defaultTtlMs();
     upsertMeta(this.ctx.storage.sql, {
@@ -1242,7 +1274,7 @@ export class RoomObject extends DurableObject<Env> {
             ? Date.now() + defaultTtl
             : null,
     });
-    const next = readMeta(this.ctx.storage.sql);
+    const next = this.meta();
     if (next?.expiresAt) await this.ctx.storage.setAlarm(next.expiresAt);
     const doc = this.ensureDoc();
     Y.applyUpdate(doc, update);
@@ -1273,13 +1305,14 @@ export class RoomObject extends DurableObject<Env> {
       const latest = latestSnapshotMatches(this.ctx.storage.sql, contentHash);
       if (latest) return this.snapshotJson(roomId, latest);
     }
+    if (pinnedAreFull(this.ctx.storage.sql)) throw new Error(TOO_MANY_PINNED);
     const id = `${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
     const row = {
       id,
       label: (label || "").trim().slice(0, 80) || `Checkpoint ${new Date().toLocaleString()}`,
       createdAt: Date.now(),
       byteLength: update.byteLength,
-      kind: opts.kind || "manual",
+      kind: opts.kind?.slice(0, MAX_KIND) || "manual",
       contentHash,
       charLength: text.length,
       createdByName: opts.createdBy?.name ?? null,

@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { ROOMS_NEED_TEAM } from "../../../lib/team/contract";
 import { handleAiAdmit } from "./ai-admit";
 import {
@@ -6,7 +7,7 @@ import {
   requireRoomSecret,
 } from "./auth";
 import { corsHeaders, json, originAllowed } from "./cors";
-import { logEvent } from "./constants";
+import { MAX_BODY_BYTES, MAX_VERSION_BODY_BYTES, logEvent } from "./constants";
 import { bytesToBase64, encodeCodemirror } from "./yjs-protocol";
 import { RoomObject } from "./room-object";
 import { routeTeam, storageAnswers, TeamObject } from "./team-object";
@@ -81,15 +82,45 @@ export default {
       return json(env, request, { error: "Not found." }, 404);
     }
 
+    const sized = await withinSize(
+      request,
+      rest.startsWith("snapshots") ? MAX_VERSION_BODY_BYTES : MAX_BODY_BYTES,
+    );
+    if (!sized) return json(env, request, { error: "That request is too large." }, 413);
+
     const forkMatch = rest.match(/^snapshots\/([a-zA-Z0-9_-]{4,64})\/fork$/);
     if (forkMatch && request.method === "POST") {
-      return handleFork(request, env, roomId, forkMatch[1]);
+      return handleFork(sized, env, roomId, forkMatch[1]);
     }
 
     const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
-    return stub.fetch(request);
+    return stub.fetch(sized);
   },
 };
+
+/**
+ * The request with its body read, or null when that is over `max`. Counted here
+ * because a room that runs out of memory drops everyone in it.
+ */
+async function withinSize(request: Request, max: number): Promise<Request | null> {
+  if (!request.body) return request;
+  if (Number(request.headers.get("content-length")) > max) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = request.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const { method, headers } = request;
+  return new Request(request.url, { method, headers, body: Buffer.concat(chunks) });
+}
 
 async function handleFork(
   request: Request,

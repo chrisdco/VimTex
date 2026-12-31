@@ -15,6 +15,12 @@ export const PERSIST_MAX_WAIT_MS = 10_000;
 export const MESSAGE_RATE_WINDOW_MS = 2_000;
 // Holding a key sends ~30 text and ~30 cursor updates a second.
 export const MESSAGE_RATE_MAX = 300;
+/** Out of MESSAGE_RATE_MAX. A browser asks for the whole note once, when it joins. */
+export const WHOLE_NOTE_COST = 30;
+/** A note of the largest size as JSON, where a backslash takes two characters. */
+export const MAX_VERSION_BODY_BYTES = 10_000_000;
+/** Settings, passwords and keys. */
+export const MAX_BODY_BYTES = 16_000;
 export const PUBLIC_BETA_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const AUTH_TTL_MS = 24 * 60 * 60 * 1000;
 export const DEDUPE_WINDOW_MS = 5 * 60 * 1000;
@@ -22,6 +28,8 @@ export const DEDUPE_WINDOW_MS = 5 * 60 * 1000;
 /** Access changed: the page should ask its team for a new pass. */
 export const CLOSE_AUTH = 4001;
 export const CLOSE_EXPIRED = 4003;
+/** The room got a new password: unlock it again. */
+export const CLOSE_PASSWORD = 4004;
 export const CLOSE_POLICY = 4008;
 export const CLOSE_TOO_LARGE = 1009;
 export const CLOSE_RATE = 4029;
