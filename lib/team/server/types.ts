@@ -38,10 +38,10 @@ type Refused = Exclude<RoomResult, { ok: true }>;
 
 /** What a team asks of rooms. Rooms trust these calls; only a team makes them. */
 export type RoomGateway = {
-  /** Hands the room to the team. `edit` proves the caller could edit it. */
+  /** Hands the room to the team. `edit` proves the caller could edit it, `owner` that they made it. */
   attach(
     roomId: string,
-    opts: { teamId: string; edit: string; linkPolicy: LinkPolicy },
+    opts: { teamId: string; edit: string; owner?: string; linkPolicy: LinkPolicy },
   ): Promise<RoomResult>;
   setLinkPolicy(roomId: string, teamId: string, policy: LinkPolicy): Promise<RoomResult>;
   /** Makes a new room that belongs to the team from the start. */

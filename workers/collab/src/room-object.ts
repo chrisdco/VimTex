@@ -15,6 +15,7 @@ import {
   snapshotAuthor,
   verifyEditSecret,
   verifyPassword,
+  type AuthResult,
   type RoomCredentials,
   type SnapshotAuthor,
 } from "./auth";
@@ -100,9 +101,20 @@ const TTL_PRESETS_MS: Record<string, number | null> = {
 
 type RateBucket = { count: number; resetAt: number };
 
-const UNLOCK_MAX_FAILURES = 5;
-const UNLOCK_BLOCK_MS = 60_000;
+/** Rooms keep the shorter passwords they already have. */
+const MIN_PASSWORD = 8;
+const OWNER_ONLY =
+  "Only the person who made this room can change its password or expiry, in the browser they made it in.";
+const HISTORY_NEEDS_EDIT = "Earlier versions open with an edit link, not a view link.";
 const MAX_KIND = 32;
+
+/**
+ * A view link shows the note as it is now, not what was taken out of it. Team
+ * members who only read are known by name and do see earlier versions.
+ */
+function byViewLink(auth: AuthResult): boolean {
+  return auth.ok && auth.role === "view" && !auth.member;
+}
 
 export class RoomObject extends DurableObject<Env> {
   private doc: Y.Doc | null = null;
@@ -112,8 +124,6 @@ export class RoomObject extends DurableObject<Env> {
   private persistInFlight: Promise<void> | null = null;
   private readonly rates = new WeakMap<WebSocket, RateBucket>();
   private schemaReady = false;
-  private unlockFailures = 0;
-  private unlockBlockedUntil = 0;
   private erased = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -593,6 +603,7 @@ export class RoomObject extends DurableObject<Env> {
       expiresAt: meta?.expiresAt ?? null,
       expired,
       createdAt: meta?.createdAt ?? null,
+      hasOwner: Boolean(meta?.ownerHash),
       ttlNeverAllowed: this.ttlNeverAllowed(),
       teamId: meta?.teamId ?? null,
     });
@@ -607,6 +618,10 @@ export class RoomObject extends DurableObject<Env> {
     if (!auth.ok) return json(this.env, request, { error: auth.error }, auth.status);
     if (this.meta()?.teamId) {
       return json(this.env, request, { error: TEAM_KEEPS_SETTINGS }, 403);
+    }
+    const ownerHash = this.meta()?.ownerHash;
+    if (ownerHash && !verifyEditSecret(creds.owner, ownerHash)) {
+      return json(this.env, request, { error: OWNER_ONLY }, 403);
     }
     let body: {
       password?: string | null;
@@ -624,8 +639,8 @@ export class RoomObject extends DurableObject<Env> {
       patch.passwordHash = null;
     } else if (typeof body.password === "string") {
       const trimmed = body.password.trim();
-      if (trimmed.length < 4 || trimmed.length > 128) {
-        return json(this.env, request, { error: "Password must be 4–128 characters." }, 400);
+      if (trimmed.length < MIN_PASSWORD || trimmed.length > 128) {
+        return json(this.env, request, { error: `Password must be ${MIN_PASSWORD}–128 characters.` }, 400);
       }
       patch.passwordHash = hashPassword(trimmed);
     }
@@ -672,6 +687,7 @@ export class RoomObject extends DurableObject<Env> {
     return json(this.env, request, {
       roomId,
       requiresPassword: Boolean(meta.passwordHash),
+      hasOwner: Boolean(meta.ownerHash),
       expiresAt: meta.expiresAt,
       expired: meta.expired,
       authToken,
@@ -694,19 +710,9 @@ export class RoomObject extends DurableObject<Env> {
     } catch {
       return json(this.env, request, { error: "Invalid JSON body." }, 400);
     }
-    const now = Date.now();
-    if (now < this.unlockBlockedUntil) {
-      return json(this.env, request, { error: "Too many attempts. Wait a minute." }, 429);
-    }
     if (!verifyPassword(body.password ?? "", meta.passwordHash)) {
-      this.unlockFailures += 1;
-      if (this.unlockFailures >= UNLOCK_MAX_FAILURES) {
-        this.unlockBlockedUntil = now + UNLOCK_BLOCK_MS;
-        this.unlockFailures = 0;
-      }
       return json(this.env, request, { error: "Incorrect password." }, 401);
     }
-    this.unlockFailures = 0;
     return json(this.env, request, {
       authToken: createAuthToken(roomId, requireRoomSecret(this.env), meta.passwordHash),
       requiresPassword: true,
@@ -735,7 +741,7 @@ export class RoomObject extends DurableObject<Env> {
     } catch {
       // empty ok
     }
-    const mayMake = this.meta() !== null || (await roomMakingAllowed(this.env));
+    const mayMake = this.meta() !== null || (await roomMakingAllowed(this.env, request));
     // Read after the waits: someone else may have made the room meanwhile.
     const meta = this.meta();
     const shape = this.metaAuthShape(meta);
@@ -749,6 +755,7 @@ export class RoomObject extends DurableObject<Env> {
     let stored = shape.editSecretHash || shape.editSecretLegacy;
     let editForClient = presented ?? "";
     let upgraded = false;
+    let owner: string | undefined;
     if (!stored) {
       if (this.env.ROOM_CREATE === "team") {
         return json(this.env, request, { error: ROOMS_NEED_TEAM, needsTeam: true }, 403);
@@ -756,10 +763,12 @@ export class RoomObject extends DurableObject<Env> {
       if (!mayMake) return json(this.env, request, { error: TOO_MANY_NEW_ROOMS }, 429);
       this.ensureSchema();
       const edit = createEditSecret();
+      owner = createEditSecret();
       const defaultTtl = this.defaultTtlMs();
       upsertMeta(this.ctx.storage.sql, {
         editSecretHash: hashEditSecret(edit),
         editSecretLegacy: null,
+        ownerHash: hashEditSecret(owner),
         expiresAt:
           meta?.expiresAt ?? (defaultTtl > 0 ? Date.now() + defaultTtl : null),
       });
@@ -788,6 +797,7 @@ export class RoomObject extends DurableObject<Env> {
       edit: editForClient,
       hasEditAcl: true,
       upgraded,
+      owner,
     };
     if (body.includeViewToken) {
       payload.viewToken = createViewToken(
@@ -807,6 +817,14 @@ export class RoomObject extends DurableObject<Env> {
   ): Response {
     const auth = this.authorize(roomId, creds, "read");
     if (!auth.ok) return json(this.env, request, { error: auth.error }, auth.status);
+    if (byViewLink(auth)) {
+      // Not refused: readers ask here whether their link works and there is room.
+      return json(this.env, request, {
+        snapshots: [],
+        needsEdit: true,
+        readersFull: !hasPlace("view", this.ctx.getWebSockets()),
+      });
+    }
     const q = url.searchParams.get("q") ?? "";
     const limitRaw = url.searchParams.get("limit");
     const offsetRaw = url.searchParams.get("offset");
@@ -894,6 +912,7 @@ export class RoomObject extends DurableObject<Env> {
   ): Response {
     const auth = this.authorize(roomId, creds, "read");
     if (!auth.ok) return json(this.env, request, { error: auth.error }, auth.status);
+    if (byViewLink(auth)) return json(this.env, request, { error: HISTORY_NEEDS_EDIT }, 403);
     const snap = readSnapshot(this.ctx.storage.sql, snapId);
     if (!snap) return json(this.env, request, { error: "Snapshot not found." }, 404);
     const text = decodeCodemirror(new Uint8Array(snap.update));
@@ -1014,6 +1033,7 @@ export class RoomObject extends DurableObject<Env> {
   ): Promise<Response> {
     const auth = this.authorize(roomId, creds, "read");
     if (!auth.ok) return json(this.env, request, { error: auth.error }, auth.status);
+    if (byViewLink(auth)) return json(this.env, request, { error: HISTORY_NEEDS_EDIT }, 403);
     const snap = readSnapshot(this.ctx.storage.sql, snapId);
     if (!snap) return json(this.env, request, { error: "Snapshot not found." }, 404);
     const snapText = decodeCodemirror(new Uint8Array(snap.update));
@@ -1107,6 +1127,7 @@ export class RoomObject extends DurableObject<Env> {
         | "text" | "about" | "shut" | "reopen" | "erase";
       teamId: string;
       edit?: string;
+      owner?: string;
       text?: string;
       linkPolicy?: RoomMetaRow["linkPolicy"];
       memberId?: string;
@@ -1142,6 +1163,13 @@ export class RoomObject extends DurableObject<Env> {
       }
       if (!verifyEditSecret(body.edit, meta.editSecretHash || meta.editSecretLegacy)) {
         return reply({ error: "You need edit access to the room to add it to a team." }, 403);
+      }
+      // Moving it ends everyone's links, so a link alone is not enough.
+      if (!meta.teamId && meta.ownerHash && !verifyEditSecret(body.owner, meta.ownerHash)) {
+        return reply(
+          { error: "Only the person who made this room can move it, in the browser they made it in." },
+          403,
+        );
       }
       await this.joinTeam(body.teamId, body.linkPolicy ?? "off");
       this.closeLinksOver(body.linkPolicy ?? "off");
@@ -1202,7 +1230,7 @@ export class RoomObject extends DurableObject<Env> {
   private async joinTeam(teamId: string, linkPolicy: RoomMetaRow["linkPolicy"]): Promise<void> {
     const ttl = this.defaultTtlMs();
     const expiresAt = ttl > 0 ? Date.now() + ttl : null;
-    upsertMeta(this.ctx.storage.sql, { teamId, linkPolicy, expiresAt, autoRenew: true });
+    upsertMeta(this.ctx.storage.sql, { teamId, linkPolicy, expiresAt, autoRenew: true, ownerHash: null });
     if (expiresAt) await this.ctx.storage.setAlarm(expiresAt);
   }
 
@@ -1259,6 +1287,7 @@ export class RoomObject extends DurableObject<Env> {
     }
     const body = (await request.json()) as {
       editSecretHash?: string;
+      ownerHash?: string;
       updateBase64?: string;
       snapshot?: { label?: string; kind?: string };
       expiresAt?: number | null;
@@ -1272,6 +1301,7 @@ export class RoomObject extends DurableObject<Env> {
     upsertMeta(this.ctx.storage.sql, {
       editSecretHash: body.editSecretHash,
       editSecretLegacy: null,
+      ownerHash: body.ownerHash,
       expiresAt:
         body.expiresAt !== undefined
           ? body.expiresAt

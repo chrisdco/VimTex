@@ -1,7 +1,8 @@
 /** Client helpers for room password + TTL metadata (#24). */
 
 import { loadEditSecret } from "@/lib/room-auth";
-import { ROOM_REQUEST_TIMEOUT_MS } from "@/lib/room-request";
+import { loadRoomAccess } from "@/lib/room-access";
+import { askRoomServer, ROOM_REQUEST_TIMEOUT_MS } from "@/lib/room-request";
 import { ROOM_HEADERS } from "@/lib/collab-contract";
 import { passHeaders } from "@/lib/team/room-pass";
 
@@ -10,6 +11,8 @@ export type RoomMetaPublic = {
   requiresPassword: boolean;
   /** Guest ACL enabled — bare room id cannot write. */
   hasEditAcl?: boolean;
+  /** Only the browser that made it may change its password and expiry. */
+  hasOwner?: boolean;
   expiresAt: number | null;
   expired: boolean;
   createdAt?: number | null;
@@ -97,7 +100,7 @@ export async function unlockRoom(
   roomId: string,
   password: string,
 ): Promise<string> {
-  const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/unlock`, {
+  const res = await askRoomServer(`/api/rooms/${encodeURIComponent(roomId)}/unlock`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ password }),
@@ -130,6 +133,8 @@ export async function patchRoomMeta(
   const edit = loadEditSecret(roomId);
   const auth = loadRoomAuthToken(roomId);
   const byPass = await passHeaders(roomId);
+  const owner = loadRoomAccess(roomId)?.owner;
+  if (owner) headers[ROOM_HEADERS.owner] = owner;
   if (byPass) Object.assign(headers, byPass);
   else {
     if (edit) headers[ROOM_HEADERS.edit] = edit;

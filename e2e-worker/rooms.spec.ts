@@ -7,13 +7,13 @@ import { editorDocText, prepareApp, replaceDocWithMarker, waitConnected } from "
  * refuses them.
  */
 
-type Room = { id: string; edit: string; viewToken: string };
+type Room = { id: string; edit: string; owner: string; viewToken: string };
 
 async function makeRoom(request: APIRequestContext): Promise<Room> {
   const id = `cf-${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 8)}`;
   const res = await request.post(`/api/rooms/${id}/capabilities`, { data: { includeViewToken: true } });
   expect(res.ok(), `making a room: ${res.status()}`).toBe(true);
-  return { id, ...((await res.json()) as { edit: string; viewToken: string }) };
+  return { id, ...((await res.json()) as Omit<Room, "id">) };
 }
 
 async function visit(browser: Browser, name: string, room: Room, link: "edit" | "view" = "edit"): Promise<Page> {
@@ -25,7 +25,7 @@ async function visit(browser: Browser, name: string, room: Room, link: "edit" | 
 
 async function change(request: APIRequestContext, room: Room, data: object, auth?: string): Promise<{ authToken?: string }> {
   const res = await request.patch(`/api/rooms/${room.id}/meta`, {
-    headers: { "x-vimtex-edit": room.edit, ...(auth ? { "x-vimtex-auth": auth } : {}) },
+    headers: { "x-vimtex-edit": room.edit, "x-vimtex-owner": room.owner, ...(auth ? { "x-vimtex-auth": auth } : {}) },
     data,
   });
   expect(res.ok(), `changing a room: ${res.status()}`).toBe(true);
@@ -95,4 +95,31 @@ test("when a room expires, the whole note stays in the browser", async ({ browse
   await expect(ada.locator(".vt-reconnect-banner")).toContainText("This room has expired", { timeout: 30_000 });
   await ada.reload();
   await expect(ada.locator("textarea")).toHaveValue(/keep all of this/, { timeout: 20_000 });
+});
+
+test("the pages load and rooms work under the script policy", async ({ page }) => {
+  const blocked: string[] = [];
+  page.on("console", (message) => {
+    if (/Content Security Policy/i.test(message.text())) blocked.push(message.text());
+  });
+  for (const path of ["/welcome", "/rooms", "/manual", "/sign-in"]) await page.goto(path);
+  await prepareApp(page, { displayName: "Ada" });
+  await page.goto("/");
+  await waitConnected(page);
+  await replaceDocWithMarker(page, "$x^2$ under the policy");
+  expect(blocked).toEqual([]);
+});
+
+test("only the browser that made a room can change its settings", async ({ browser, page }) => {
+  await prepareApp(page, { displayName: "Ada" });
+  await page.goto("/");
+  await waitConnected(page);
+  const kept = await page.evaluate(() => localStorage.getItem("vimtex:roomAccess") ?? "");
+  expect(kept).toContain('"owner"');
+  expect(page.url()).not.toContain("owner");
+  const guest = await (await browser.newContext()).newPage();
+  await prepareApp(guest, { displayName: "Bo" });
+  await guest.goto(page.url());
+  await waitConnected(guest);
+  expect(await guest.evaluate(() => localStorage.getItem("vimtex:roomAccess") ?? "")).not.toContain('"owner"');
 });

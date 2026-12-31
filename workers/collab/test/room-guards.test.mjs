@@ -76,8 +76,8 @@ function ask(method, path, body, headers = {}) {
 }
 
 async function claim() {
-  const { edit } = await (await ask("POST", "/capabilities", "{}")).json();
-  return { "x-vimtex-edit": edit };
+  const { edit, owner } = await (await ask("POST", "/capabilities", "{}")).json();
+  return { "x-vimtex-edit": edit, "x-vimtex-owner": owner };
 }
 
 beforeEach(() => {
@@ -224,6 +224,75 @@ test("making rooms has a limit, and rooms already made stay open to all", async 
   rooms.clear();
   assert.equal((await ask("POST", "/capabilities", "{}")).status, 429);
   assert.equal(room().db.prepare("SELECT name FROM sqlite_master").all().length, 0);
+});
+
+/** Counts like Cloudflare's, without the minute running out. */
+function counter(max) {
+  const seen = new Map();
+  return {
+    limit: async ({ key }) => {
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+      return { success: seen.get(key) <= max };
+    },
+  };
+}
+const from = (ip) => ({ "cf-connecting-ip": ip });
+
+test("someone guessing the password doesn't keep the others out", async () => {
+  const key = await claim();
+  await ask("PATCH", "/meta", `{"password":"right password"}`, key);
+  env.VISITOR_RATE_LIMITER = counter(10);
+  const unlock = async (password, ip) =>
+    (await ask("POST", "/unlock", JSON.stringify({ password }), from(ip))).status;
+  for (let i = 0; i < 10; i += 1) assert.equal(await unlock(`guess ${i}`, "192.0.2.1"), 401);
+  assert.equal(await unlock("right password", "192.0.2.1"), 429);
+  assert.equal(await unlock("right password", "192.0.2.2"), 200);
+  // The addresses of one home are one visitor.
+  for (let i = 0; i < 10; i += 1) await unlock("guess", `2001:db8:0:7::${i + 1}`);
+  assert.equal(await unlock("right password", "2001:db8:0:7:aaaa::1"), 429);
+  assert.equal(await unlock("right password", "2001:db8:0:8::1"), 200);
+});
+
+test("one visitor making rooms doesn't use up everyone's", async () => {
+  env.VISITOR_RATE_LIMITER = counter(3);
+  env.ROOM_RATE_LIMITER = counter(5);
+  const make = async (ip) => {
+    rooms.clear();
+    return (await ask("POST", "/capabilities", "{}", from(ip))).status;
+  };
+  const one = [];
+  for (let i = 0; i < 20; i += 1) one.push(await make("192.0.2.1"));
+  assert.deepEqual([...new Set(one)], [200, 429]);
+  assert.equal(await make("192.0.2.2"), 200);
+});
+
+test("an edit link can't change the password or expiry, the maker can", async () => {
+  const key = await claim();
+  const link = { "x-vimtex-edit": key["x-vimtex-edit"] };
+  assert.equal((await ask("PATCH", "/meta", `{"password":"mine now!"}`, link)).status, 403);
+  assert.equal((await ask("PATCH", "/meta", `{"ttl":"1h"}`, { ...link, "x-vimtex-owner": "x" })).status, 403);
+  assert.equal((await (await ask("POST", "/capabilities", "{}", link)).json()).owner, undefined);
+  assert.equal((await ask("PATCH", "/meta", `{"ttl":"7d"}`, key)).status, 200);
+  const meta = await (await ask("GET", "/meta")).json();
+  assert.equal(meta.hasOwner, true);
+  // A room from before this has no maker on record, so its links keep that power.
+  room().db.exec("UPDATE room_meta SET owner_hash = NULL");
+  assert.equal((await ask("PATCH", "/meta", `{"ttl":"7d"}`, link)).status, 200);
+});
+
+test("a view link shows the note, not its earlier versions", async () => {
+  const key = await claim();
+  const { viewToken } = await (
+    await ask("POST", "/capabilities", `{"includeViewToken":true}`, key)
+  ).json();
+  const { snapshot } = await (await ask("POST", "/snapshots", `{"text":"taken out"}`, key)).json();
+  const view = { "x-vimtex-view": viewToken };
+  const list = await ask("GET", "/snapshots", undefined, view);
+  assert.equal(list.status, 200, "readers ask here whether their link works");
+  assert.deepEqual((await list.json()).snapshots, []);
+  assert.equal((await ask("GET", `/snapshots/${snapshot.id}`, undefined, view)).status, 403);
+  assert.equal((await ask("POST", `/snapshots/${snapshot.id}/diff`, "{}", view)).status, 403);
+  assert.equal((await ask("GET", `/snapshots/${snapshot.id}`, undefined, key)).status, 200);
 });
 
 test("a failure is logged with its place in the code, not its message", async (t) => {

@@ -10,9 +10,12 @@ import { corsHeaders, json, originAllowed } from "./cors";
 import {
   MAX_BODY_BYTES,
   MAX_VERSION_BODY_BYTES,
+  TOO_MANY_GUESSES,
   TOO_MANY_NEW_ROOMS,
+  joinAllowed,
   logEvent,
   roomMakingAllowed,
+  unlockAllowed,
 } from "./constants";
 import { bytesToBase64, encodeCodemirror } from "./yjs-protocol";
 import { RoomObject } from "./room-object";
@@ -68,6 +71,9 @@ export default {
       if (!wsMatch?.[1] || !ROOM_ID.test(wsMatch[1])) {
         return json(env, request, { error: "Invalid room id." }, 400);
       }
+      if (!(await joinAllowed(env, request))) {
+        return json(env, request, { error: "Too many connections. Wait a minute." }, 429);
+      }
       const stub = env.ROOM.get(env.ROOM.idFromName(wsMatch[1]));
       return stub.fetch(request);
     }
@@ -97,6 +103,10 @@ export default {
     const forkMatch = rest.match(/^snapshots\/([a-zA-Z0-9_-]{4,64})\/fork$/);
     if (forkMatch && request.method === "POST") {
       return handleFork(sized, env, roomId, forkMatch[1]);
+    }
+
+    if (rest === "unlock" && !(await unlockAllowed(env, request, roomId))) {
+      return json(env, request, { error: TOO_MANY_GUESSES }, 429);
     }
 
     const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
@@ -165,7 +175,7 @@ async function handleFork(
     return json(env, request, { error: "Snapshot not found." }, 404);
   }
 
-  if (!(await roomMakingAllowed(env))) {
+  if (!(await roomMakingAllowed(env, request))) {
     return json(env, request, { error: TOO_MANY_NEW_ROOMS }, 429);
   }
 
@@ -186,6 +196,7 @@ async function handleFork(
     "",
   );
   const edit = createEditSecret();
+  const owner = createEditSecret();
   const dest = env.ROOM.get(env.ROOM.idFromName(newRoomId));
   const updateBase64 =
     data.updateBase64 ?? bytesToBase64(encodeCodemirror(data.text));
@@ -200,6 +211,7 @@ async function handleFork(
       },
       body: JSON.stringify({
         editSecretHash: hashEditSecret(edit),
+        ownerHash: hashEditSecret(owner),
         updateBase64,
         snapshot: {
           label: `Forked from ${data.meta?.label || "checkpoint"}`.slice(0, 80),
@@ -227,6 +239,7 @@ async function handleFork(
     {
       roomId: newRoomId,
       edit,
+      owner,
       snapshot: bootBody.snapshot || { id: "fork", label: "Forked" },
       sourceSnapId: snapId,
       charLength: data.text.length,

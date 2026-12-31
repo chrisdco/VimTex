@@ -150,6 +150,7 @@ export async function launchCheck({ site, worker, report = () => {}, waits = WAI
   const workerWs = worker.replace(/^http/, "ws");
   const room = `check-${randomBytes(8).toString("hex")}`;
   let edit = null;
+  let owner = null;
   let view = null;
   let home = null;
 
@@ -294,6 +295,7 @@ export async function launchCheck({ site, worker, report = () => {}, waits = WAI
       );
     }
     edit = made?.data?.edit ?? null;
+    owner = made?.data?.owner ?? null;
     view = made?.data?.viewToken ?? null;
     if (!edit || !view) {
       throw new Problem("The room server made a room but gave no keys to it.", "Deploy the Worker again: npm run deploy:collab:production");
@@ -383,7 +385,7 @@ export async function launchCheck({ site, worker, report = () => {}, waits = WAI
     if (edit) {
       await get(`${worker}/api/rooms/${room}/meta`, {
         method: "PATCH",
-        headers: { "content-type": "application/json", "x-vimtex-edit": edit },
+        headers: { "content-type": "application/json", "x-vimtex-edit": edit, "x-vimtex-owner": owner ?? "" },
         body: JSON.stringify({ ttl: "1h" }),
       });
     }

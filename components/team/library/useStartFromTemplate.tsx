@@ -4,6 +4,7 @@ import { useState } from "react";
 import { TemplateVariablesDialog } from "@/components/TemplateVariablesDialog";
 import { loadDisplayName } from "@/lib/collab";
 import { deriveDocumentTitle } from "@/lib/document-title";
+import { loadRoomAccess } from "@/lib/room-access";
 import { teamFetch } from "@/lib/team/client";
 import type { TeamTemplate } from "@/lib/team/library";
 import {
@@ -44,7 +45,10 @@ export function useStartFromTemplate(teamId: string) {
     const { roomId, edit } = await createRoomHolding(text);
     const found = deriveDocumentTitle(text);
     const title = found === "Untitled" ? label : found;
-    await teamFetch(teamId, "/rooms", { method: "POST", body: { roomId, edit, title } });
+    await teamFetch(teamId, "/rooms", {
+      method: "POST",
+      body: { roomId, edit, owner: loadRoomAccess(roomId)?.owner, title },
+    });
     loadPage(`/?${new URLSearchParams({ room: roomId, team: teamId })}`);
   };
 

@@ -16,6 +16,7 @@ import {
   type RoomMetaPublic,
   type RoomTtlPreset,
 } from "@/lib/room-meta";
+import { loadRoomAccess } from "@/lib/room-access";
 import { notify } from "@/lib/toasts";
 
 type RoomSettingsPanelProps = {
@@ -111,6 +112,17 @@ export function RoomSettingsPanel({
       </button>
     </div>
   );
+  if (meta?.hasOwner && !meta.teamId && !loadRoomAccess(roomId)?.owner) {
+    return (
+      <div>
+        {heading}
+        <p className="text-sm leading-relaxed text-mute">
+          Only the person who made this room can change its password or expiry, in the browser they
+          made it in. To have a room of your own, copy the note into a new one.
+        </p>
+      </div>
+    );
+  }
   if (meta?.teamId) {
     return (
       <div>
@@ -187,13 +199,15 @@ export function RoomSettingsPanel({
       <input
         id="room-settings-password"
         type="password"
+        minLength={8}
+        maxLength={128}
         autoComplete="new-password"
         value={password}
         onChange={(e) => {
           setPassword(e.target.value);
           if (e.target.value) setClearPassword(false);
         }}
-        placeholder="Leave blank to keep current"
+        placeholder={meta?.requiresPassword ? "Leave blank to keep current" : "At least 8 characters"}
         className="mb-3 w-full rounded-2xl border border-ink/[0.08] bg-ink/[0.04] px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-mute/70 focus:border-ink/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-45"
         disabled={busy || clearPassword}
       />

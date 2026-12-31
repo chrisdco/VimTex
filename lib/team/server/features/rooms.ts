@@ -212,7 +212,12 @@ const routes: Route[] = [
         must(
           fresh
             ? await ctx.rooms.create(id, { teamId, text: String(body.text ?? ""), linkPolicy: policy })
-            : await ctx.rooms.attach(id, { teamId, edit: String(body.edit ?? ""), linkPolicy: policy }),
+            : await ctx.rooms.attach(id, {
+                teamId,
+                edit: String(body.edit ?? ""),
+                owner: String(body.owner ?? ""),
+                linkPolicy: policy,
+              }),
         );
         ctx.sql.run(
           `INSERT OR IGNORE INTO rooms (id, title, default_access, link_policy, added_by, added_at)

@@ -37,12 +37,47 @@ export const CLOSE_OVERLOADED = 1013;
 
 export const TOO_MANY_NEW_ROOMS = "Many rooms are being made right now. Try again in a minute.";
 
+export const TOO_MANY_GUESSES = "Too many tries from your network. Wait a minute.";
+
 /**
- * New rooms use up the free plan that every room shares. One count for
- * everyone: behind the web app's rewrite a visitor's address can't be trusted.
+ * Who is asking. Cloudflare sets this address itself, so nobody can make one
+ * up. Browsers make and unlock rooms here directly for that reason: through the
+ * web app they would all arrive from Vercel's addresses. One home or phone
+ * holds a whole /64 of IPv6 addresses, so those count as one.
  */
-export async function roomMakingAllowed(env: Env): Promise<boolean> {
-  return (await env.ROOM_RATE_LIMITER?.limit({ key: "make" }))?.success ?? true;
+export function visitorOf(request: Request): string {
+  const ip = request.headers.get("cf-connecting-ip")?.trim().toLowerCase() || "unknown";
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head, tail] = ip.split("::");
+  const start = head ? head.split(":") : [];
+  const end = tail ? tail.split(":") : [];
+  const zeros = tail === undefined ? [] : Array(Math.max(0, 8 - start.length - end.length)).fill("0");
+  return [...start, ...zeros, ...end].slice(0, 4).map((part) => part.replace(/^0+(?=.)/, "")).join(":");
+}
+
+async function within(limiter: RateLimit | undefined, key: string): Promise<boolean> {
+  return (await limiter?.limit({ key }))?.success ?? true;
+}
+
+/**
+ * New rooms use up the free plan that every room shares. The visitor's own
+ * limit comes first, so one script can't use up the count everyone shares.
+ */
+export async function roomMakingAllowed(env: Env, request: Request): Promise<boolean> {
+  return (
+    (await within(env.VISITOR_RATE_LIMITER, `make:${visitorOf(request)}`)) &&
+    (await within(env.ROOM_RATE_LIMITER, "make"))
+  );
+}
+
+/** Counted per visitor, so someone guessing can't keep the others out. */
+export function unlockAllowed(env: Env, request: Request, roomId: string): Promise<boolean> {
+  return within(env.VISITOR_RATE_LIMITER, `unlock:${roomId}:${visitorOf(request)}`);
+}
+
+/** Live connections. A refused one never reaches the room or its storage. */
+export function joinAllowed(env: Env, request: Request): Promise<boolean> {
+  return within(env.JOIN_RATE_LIMITER, visitorOf(request));
 }
 
 /** Where it broke, without the message, which could hold text from a note. */

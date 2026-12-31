@@ -38,6 +38,8 @@ export type RoomHistoryPanelProps = {
   roomId: string;
   onClose: () => void;
   readOnly?: boolean;
+  /** Opened with a view link, which shows the note as it is now. */
+  byViewLink?: boolean;
   auth?: SnapshotAuth;
 };
 
@@ -127,6 +129,7 @@ export function RoomHistoryPanel({
   roomId,
   onClose,
   readOnly = false,
+  byViewLink = false,
   auth,
 }: RoomHistoryPanelProps) {
   const workspace = useWorkspace();
@@ -465,7 +468,9 @@ export function RoomHistoryPanel({
           </div>
         ) : (
           <p className="vt-history-panel__ro-hint">
-            Read-only — browse and compare versions.
+            {byViewLink
+              ? "Earlier versions open with an edit link. This view link shows the note as it is now."
+              : "Read-only — browse and compare versions."}
           </p>
         )}
 

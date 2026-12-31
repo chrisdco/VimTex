@@ -23,6 +23,8 @@ export type RoomMetaRow = {
   linkEpoch: number;
   /** A team room whose expiry moves forward while it is used. */
   autoRenew: boolean;
+  /** Who may change the password and expiry, or move the room. Null in a team's rooms and older ones. */
+  ownerHash: string | null;
 };
 
 export type SnapshotRow = {
@@ -95,6 +97,7 @@ export function migrateSchema(sql: SqlStorage): void {
     ["link_policy", "TEXT NOT NULL DEFAULT 'edit'"],
     ["link_epoch", "INTEGER NOT NULL DEFAULT 0"],
     ["auto_renew", "INTEGER NOT NULL DEFAULT 0"],
+    ["owner_hash", "TEXT"],
   ] as const) {
     if (!columns.has(name)) sql.exec(`ALTER TABLE room_meta ADD COLUMN ${name} ${type}`);
   }
@@ -130,7 +133,7 @@ export function readMeta(sql: SqlStorage): RoomMetaRow | null {
     .exec(
       `SELECT created_at, updated_at, expires_at, password_hash, edit_secret_hash,
               edit_secret_legacy, schema_version, expired,
-              team_id, link_policy, link_epoch, auto_renew
+              team_id, link_policy, link_epoch, auto_renew, owner_hash
        FROM room_meta WHERE id = 1`,
     )
     .toArray()[0] as
@@ -147,6 +150,7 @@ export function readMeta(sql: SqlStorage): RoomMetaRow | null {
         link_policy: RoomMetaRow["linkPolicy"];
         link_epoch: number;
         auto_renew: number;
+        owner_hash: string | null;
       }
     | null;
   if (!row) return null;
@@ -163,6 +167,7 @@ export function readMeta(sql: SqlStorage): RoomMetaRow | null {
     linkPolicy: row.link_policy,
     linkEpoch: Number(row.link_epoch),
     autoRenew: Boolean(row.auto_renew),
+    ownerHash: row.owner_hash,
   };
 }
 
@@ -195,13 +200,14 @@ export function upsertMeta(
     linkPolicy: patch.linkPolicy ?? prev?.linkPolicy ?? "edit",
     linkEpoch: patch.linkEpoch ?? prev?.linkEpoch ?? 0,
     autoRenew: patch.autoRenew ?? prev?.autoRenew ?? false,
+    ownerHash: patch.ownerHash !== undefined ? patch.ownerHash : (prev?.ownerHash ?? null),
   };
   sql.exec(
     `INSERT INTO room_meta (
       id, created_at, updated_at, expires_at, password_hash,
       edit_secret_hash, edit_secret_legacy, schema_version, expired,
-      team_id, link_policy, link_epoch, auto_renew
-    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      team_id, link_policy, link_epoch, auto_renew, owner_hash
+    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       updated_at = excluded.updated_at,
       expires_at = excluded.expires_at,
@@ -213,7 +219,8 @@ export function upsertMeta(
       team_id = excluded.team_id,
       link_policy = excluded.link_policy,
       link_epoch = excluded.link_epoch,
-      auto_renew = excluded.auto_renew`,
+      auto_renew = excluded.auto_renew,
+      owner_hash = excluded.owner_hash`,
     next.createdAt,
     next.updatedAt,
     next.expiresAt,
@@ -226,6 +233,7 @@ export function upsertMeta(
     next.linkPolicy,
     next.linkEpoch,
     next.autoRenew ? 1 : 0,
+    next.ownerHash,
   );
   return next;
 }

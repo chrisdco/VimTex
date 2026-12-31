@@ -7,6 +7,7 @@ import {
   loadEditSecret,
   readViewTokenFromLocation,
 } from "./room-auth";
+import { saveRoomAccess } from "./room-access";
 import { passHeaders } from "./team/room-pass";
 
 export type SnapshotKind =
@@ -136,6 +137,7 @@ export async function forkRoomSnapshot(
   const body = (await res.json().catch(() => null)) as {
     roomId?: string;
     edit?: string;
+    owner?: string;
     snapshot?: RoomSnapshotMeta;
     sourceSnapId?: string;
     charLength?: number;
@@ -149,6 +151,7 @@ export async function forkRoomSnapshot(
   ) {
     throw new Error(body?.error || `Fork failed (${res.status})`);
   }
+  saveRoomAccess(body.roomId, { edit: body.edit, owner: body.owner });
   return {
     roomId: body.roomId,
     edit: body.edit,

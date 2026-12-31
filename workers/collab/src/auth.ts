@@ -120,6 +120,8 @@ export type RoomCredentials = {
   view?: string;
   auth?: string;
   pass?: string;
+  /** Kept by the browser that made the room, never part of a link. */
+  owner?: string;
 };
 
 export function parseCredentials(req: Request, url?: URL): RoomCredentials {
@@ -142,6 +144,7 @@ export function parseCredentials(req: Request, url?: URL): RoomCredentials {
       headers.get("x-vimtex-pass")?.trim() ||
       search?.get("pass")?.trim() ||
       undefined,
+    owner: headers.get("x-vimtex-owner")?.trim() || undefined,
   };
 }
 
