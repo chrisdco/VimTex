@@ -54,16 +54,22 @@ export function verifyEditSecret(
   return timingEqual(presented, stored);
 }
 
+/** Tied to the stored password, so a new password ends the tokens given for the old one. */
+function signAuth(roomId: string, expiresAt: number, passwordHash: string, secret: string): string {
+  return createHmac("sha256", secret)
+    .update(`auth:${roomId}:${expiresAt}:${passwordHash}`, "utf8")
+    .digest("base64url")
+    .slice(0, 22);
+}
+
 export function createAuthToken(
   roomId: string,
   secret: string,
+  passwordHash: string,
   ttlMs = AUTH_TTL_MS,
 ): string {
   const expiresAt = Date.now() + Math.max(60_000, ttlMs);
-  const sig = createHmac("sha256", secret)
-    .update(`auth:${roomId}:${expiresAt}`, "utf8")
-    .digest("base64url")
-    .slice(0, 22);
+  const sig = signAuth(roomId, expiresAt, passwordHash, secret);
   return `${expiresAt}.${sig}`;
 }
 
@@ -71,6 +77,7 @@ export function verifyAuthToken(
   roomId: string,
   token: string | null | undefined,
   secret: string,
+  passwordHash: string,
 ): boolean {
   if (!token) return false;
   const parts = token.split(".");
@@ -80,10 +87,7 @@ export function verifyAuthToken(
   if (!Number.isFinite(expiresAt) || expiresAt < Date.now() || !sig) {
     return false;
   }
-  const expected = createHmac("sha256", secret)
-    .update(`auth:${roomId}:${expiresAt}`, "utf8")
-    .digest("base64url")
-    .slice(0, 22);
+  const expected = signAuth(roomId, expiresAt, passwordHash, secret);
   return timingEqual(sig, expected);
 }
 
@@ -181,7 +185,7 @@ export function authorizeRoom(
     }
     return { ok: true, role: pass.a, member: { id: pass.m, name: pass.n } };
   }
-  if (meta.passwordHash && !verifyAuthToken(roomId, creds.auth, secret)) {
+  if (meta.passwordHash && !verifyAuthToken(roomId, creds.auth, secret, meta.passwordHash)) {
     return { ok: false, status: 401, error: "Room password required." };
   }
   const stored = meta.editSecretHash || meta.editSecretLegacy;
@@ -220,10 +224,16 @@ export function authorizeRoom(
 
 export type SnapshotAuthor = { name?: string; clientId?: number; memberId?: string };
 
+const MAX_AUTHOR = 80;
+
 /** Who a new version is by. A member's name comes from their signed pass, never from the request. */
 export function snapshotAuthor(auth: AuthResult, typed?: SnapshotAuthor): SnapshotAuthor | undefined {
   if (auth.ok && auth.member) return { name: auth.member.name, memberId: auth.member.id };
-  return typed ? { name: typed.name, clientId: typed.clientId } : undefined;
+  if (!typed) return undefined;
+  return {
+    name: typeof typed.name === "string" ? typed.name.slice(0, MAX_AUTHOR) : undefined,
+    clientId: Number.isSafeInteger(typed.clientId) ? typed.clientId : undefined,
+  };
 }
 
 function timingEqual(a: string, b: string): boolean {

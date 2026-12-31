@@ -372,6 +372,14 @@ export function deleteAllSnapshots(sql: SqlStorage): void {
   sql.exec(`DELETE FROM snapshots`);
 }
 
+export const TOO_MANY_PINNED =
+  "Too many pinned checkpoints. Unpin or delete some before saving another.";
+
+/** Pinned versions are never dropped, so a new one would be the first to go. */
+export function pinnedAreFull(sql: SqlStorage): boolean {
+  return listSnapshots(sql).filter((s) => s.pinned).length >= MAX_SNAPSHOTS_HARD_CAP;
+}
+
 export function enforceSnapshotRetention(sql: SqlStorage): void {
   const snaps = listSnapshots(sql);
   const unpinned = snaps.filter((s) => !s.pinned);
@@ -387,9 +395,7 @@ export function enforceSnapshotRetention(sql: SqlStorage): void {
     for (const snap of extra) deleteSnapshot(sql, snap.id);
   }
   if (listSnapshots(sql).length > MAX_SNAPSHOTS_HARD_CAP) {
-    throw new Error(
-      "Too many pinned checkpoints. Unpin or delete some before saving another.",
-    );
+    throw new Error(TOO_MANY_PINNED);
   }
 }
 

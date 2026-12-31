@@ -28,8 +28,9 @@ describe("worker auth", () => {
     const view = createViewToken("roomone1", secret);
     assert.equal(verifyViewToken("roomone1", view, secret), true);
     assert.equal(verifyViewToken("roomtwo2", view, secret), false);
-    const auth = createAuthToken("roomone1", secret);
-    assert.equal(verifyAuthToken("roomone1", auth, secret), true);
+    const auth = createAuthToken("roomone1", secret, "hash one");
+    assert.equal(verifyAuthToken("roomone1", auth, secret, "hash one"), true);
+    assert.equal(verifyAuthToken("roomone1", auth, secret, "hash two"), false);
   });
 
   it("hashes passwords with scrypt", () => {
