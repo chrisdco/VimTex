@@ -210,7 +210,7 @@ async function handleFork(
     }),
   );
   if (!boot.ok) {
-    logEvent("vimtex.snapshot", { action: "fork", ok: false });
+    logEvent("vimtex.snapshot", { action: "fork", ok: false, error: "seed" });
     return json(env, request, { error: "Could not create forked room." }, 500);
   }
   const bootBody = (await boot.json()) as {

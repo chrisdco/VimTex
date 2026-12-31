@@ -39,6 +39,7 @@ import {
   WHOLE_NOTE_COST,
   logEvent,
   roomMakingAllowed,
+  whereFailed,
 } from "./constants";
 import { configuredOrigins, json } from "./cors";
 import { hasPlace } from "./places";
@@ -263,7 +264,7 @@ export class RoomObject extends DurableObject<Env> {
       if (update.byteLength > MAX_YJS_STATE_BYTES) {
         logEvent("vimtex.room.persist", {
           ok: false,
-          reason: "too_large",
+          error: "too_large",
           bytes: update.byteLength,
         });
         tooLarge = true;
@@ -349,8 +350,8 @@ export class RoomObject extends DurableObject<Env> {
   async alarm(): Promise<void> {
     try {
       await this.flush();
-    } catch {
-      logEvent("vimtex.room.alarm", { ok: false, reason: "flush" });
+    } catch (err) {
+      logEvent("vimtex.room.alarm", { ok: false, reason: "flush", ...whereFailed(err) });
     }
     const meta = this.meta();
     if (!meta) return;
@@ -423,7 +424,7 @@ export class RoomObject extends DurableObject<Env> {
     } catch (err) {
       logEvent("vimtex.ws.message", {
         ok: false,
-        reason: err instanceof Error ? err.name : "error",
+        ...whereFailed(err),
       });
     }
   }
@@ -575,7 +576,7 @@ export class RoomObject extends DurableObject<Env> {
       if (message.includes("too large") || message.includes("Export and shorten")) {
         return json(this.env, request, { error: message }, 413);
       }
-      logEvent("vimtex.http.error", { path: parts.join("/") });
+      logEvent("vimtex.http.error", { method: request.method, path: parts.join("/"), ...whereFailed(err) });
       return json(this.env, request, { error: "Internal room error." }, 500);
     }
   }

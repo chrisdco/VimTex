@@ -225,3 +225,17 @@ test("making rooms has a limit, and rooms already made stay open to all", async 
   assert.equal((await ask("POST", "/capabilities", "{}")).status, 429);
   assert.equal(room().db.prepare("SELECT name FROM sqlite_master").all().length, 0);
 });
+
+test("a failure is logged with its place in the code, not its message", async (t) => {
+  const key = await claim();
+  const lines = [];
+  t.mock.method(console, "error", (line) => lines.push(JSON.parse(line)));
+  room().object.listSnaps = () => {
+    throw new RangeError("Bad line\n    at \\secret{note}");
+  };
+  assert.equal((await ask("GET", "/snapshots", undefined, key)).status, 500);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].error, "RangeError");
+  assert.match(lines[0].at, /room-guards\.test\.mjs/);
+  assert.ok(!JSON.stringify(lines).includes("secret"));
+});
