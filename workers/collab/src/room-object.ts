@@ -35,8 +35,10 @@ import {
   PERSIST_DEBOUNCE_MS,
   PERSIST_MAX_WAIT_MS,
   PUBLIC_BETA_TTL_MS,
+  TOO_MANY_NEW_ROOMS,
   WHOLE_NOTE_COST,
   logEvent,
+  roomMakingAllowed,
 } from "./constants";
 import { configuredOrigins, json } from "./cors";
 import { hasPlace } from "./places";
@@ -732,7 +734,8 @@ export class RoomObject extends DurableObject<Env> {
     } catch {
       // empty ok
     }
-    // Read after the wait for the body: someone else may have made the room meanwhile.
+    const mayMake = this.meta() !== null || (await roomMakingAllowed(this.env));
+    // Read after the waits: someone else may have made the room meanwhile.
     const meta = this.meta();
     const shape = this.metaAuthShape(meta);
     if (shape.expired) {
@@ -749,6 +752,7 @@ export class RoomObject extends DurableObject<Env> {
       if (this.env.ROOM_CREATE === "team") {
         return json(this.env, request, { error: ROOMS_NEED_TEAM, needsTeam: true }, 403);
       }
+      if (!mayMake) return json(this.env, request, { error: TOO_MANY_NEW_ROOMS }, 429);
       this.ensureSchema();
       const edit = createEditSecret();
       const defaultTtl = this.defaultTtlMs();

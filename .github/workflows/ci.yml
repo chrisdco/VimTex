@@ -58,3 +58,68 @@ jobs:
       - run: npm run test:e2e
         env:
           CI: true
+
+  # The other browser tests run on the Node server; production uses the Worker.
+  worker-e2e:
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          ROOM_SERVICE_ORIGIN: http://127.0.0.1:8787
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:worker
+
+  deploy-worker:
+    needs: [quality, e2e, worker-e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-worker
+      cancel-in-progress: false
+    env:
+      HAS_CF_TOKEN: ${{ secrets.CF_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A deploy drops every open connection for a moment, so only when the
+      # Worker changed since the commit it says it runs. If it doesn't name
+      # one, deploy.
+      - name: Is there anything to deploy?
+        id: check
+        run: |
+          deploy=true
+          git fetch -q origin main
+          live=$(curl -s -m 20 https://vimtex-collab.chrisdcosta.workers.dev/healthz | jq -r '.version // ""' || true)
+          if [ "$HAS_CF_TOKEN" != "true" ]; then
+            echo "::notice::CF_API_TOKEN is not set; skipping the Worker deploy."
+            deploy=false
+          elif [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "::notice::main has moved on; the newer run deploys."
+            deploy=false
+          elif [[ "$live" =~ ^[0-9a-f]{40}$ ]] && git diff --quiet "$live" "$GITHUB_SHA" -- workers/collab lib package.json package-lock.json; then
+            echo "::notice::Nothing the Worker uses has changed."
+            deploy=false
+          fi
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.deploy == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+        if: steps.check.outputs.deploy == 'true'
+      - run: npm run deploy:collab:production -- --var "WORKER_VERSION:$GITHUB_SHA"
+        if: steps.check.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}

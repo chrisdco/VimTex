@@ -7,7 +7,13 @@ import {
   requireRoomSecret,
 } from "./auth";
 import { corsHeaders, json, originAllowed } from "./cors";
-import { MAX_BODY_BYTES, MAX_VERSION_BODY_BYTES, logEvent } from "./constants";
+import {
+  MAX_BODY_BYTES,
+  MAX_VERSION_BODY_BYTES,
+  TOO_MANY_NEW_ROOMS,
+  logEvent,
+  roomMakingAllowed,
+} from "./constants";
 import { bytesToBase64, encodeCodemirror } from "./yjs-protocol";
 import { RoomObject } from "./room-object";
 import { routeTeam, storageAnswers, TeamObject } from "./team-object";
@@ -157,6 +163,10 @@ async function handleFork(
   };
   if (typeof data.text !== "string") {
     return json(env, request, { error: "Snapshot not found." }, 404);
+  }
+
+  if (!(await roomMakingAllowed(env))) {
+    return json(env, request, { error: TOO_MANY_NEW_ROOMS }, 429);
   }
 
   let createdBy: { name?: string; clientId?: number } | undefined;

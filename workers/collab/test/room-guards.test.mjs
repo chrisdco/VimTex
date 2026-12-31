@@ -212,3 +212,16 @@ test("a new password ends what the old one opened", async () => {
   assert.equal((await ask("PATCH", "/meta", `{"clearPassword":true}`, fresh)).status, 200);
   assert.equal(after.closed, null, "other settings leave people in");
 });
+
+test("making rooms has a limit, and rooms already made stay open to all", async () => {
+  const key = await claim();
+  env.ROOM_RATE_LIMITER = { limit: async () => ({ success: false }) };
+  assert.equal((await ask("POST", "/capabilities", "{}", key)).status, 200);
+  const saved = await ask("POST", "/snapshots", `{"text":"a"}`, key);
+  const { snapshot } = await saved.json();
+  assert.equal((await ask("POST", `/snapshots/${snapshot.id}/fork`, "{}", key)).status, 429);
+  assert.equal(rooms.size, 1, "no copy was started");
+  rooms.clear();
+  assert.equal((await ask("POST", "/capabilities", "{}")).status, 429);
+  assert.equal(room().db.prepare("SELECT name FROM sqlite_master").all().length, 0);
+});

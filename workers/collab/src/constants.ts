@@ -35,6 +35,16 @@ export const CLOSE_TOO_LARGE = 1009;
 export const CLOSE_RATE = 4029;
 export const CLOSE_OVERLOADED = 1013;
 
+export const TOO_MANY_NEW_ROOMS = "Many rooms are being made right now. Try again in a minute.";
+
+/**
+ * New rooms use up the free plan that every room shares. One count for
+ * everyone: behind the web app's rewrite a visitor's address can't be trusted.
+ */
+export async function roomMakingAllowed(env: Env): Promise<boolean> {
+  return (await env.ROOM_RATE_LIMITER?.limit({ key: "make" }))?.success ?? true;
+}
+
 export function logEvent(
   event: string,
   fields: Record<string, unknown> = {},
