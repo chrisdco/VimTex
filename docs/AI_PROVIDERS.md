@@ -44,7 +44,7 @@ type AiProvider = {
 - `opencode` — free [OpenCode Zen](https://opencode.ai/docs/zen/) models via `OPENCODE_API_KEY` (or a browser OpenCode key).
 - `byok-openrouter` — heavier OpenRouter models; requires a user key in the picker.
 
-Default: `deepseek-v4-flash-free` (OpenCode). Dead slugs such as `tencent/hy3:free` are removed.
+Default: `google/gemma-4-31b-it:free` (OpenRouter). Free models get withdrawn: when one goes, remove it from `lib/ai-providers.ts` and saved choices of it fall back to the default.
 
 ### Key resolution (server)
 

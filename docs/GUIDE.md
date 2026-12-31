@@ -110,8 +110,8 @@ Every setting is in [docs/SETTINGS.md](SETTINGS.md). Restart after changing env.
 
 Models (sidebar dropdown) are grouped by provider:
 
-- **OpenRouter** — free-tier models via `OPENROUTER_API_KEY` (default: Gemma 4 26B).
-- **OpenCode** — free Zen models via `OPENCODE_API_KEY` (DeepSeek Flash, MiMo, Big Pickle, …).
+- **OpenRouter** — free-tier models via `OPENROUTER_API_KEY` (default: Gemma 4 31B).
+- **OpenCode** — free Zen models via `OPENCODE_API_KEY` (DeepSeek V4.1 Flash, MiMo, Big Pickle, …).
 - **Your key** — heavier OpenRouter models billed to a browser-stored key. See [`docs/AI_PROVIDERS.md`](AI_PROVIDERS.md).
 
 ---

@@ -1,3 +1,5 @@
+import { DEFAULT_AI_MODEL, isRetiredModel } from "./ai-providers.ts";
+
 /**
  * Per-room AI prefs (#60) — model and temperature keyed by room id.
  * Falls back to the global chat-model storage / defaults when unset.
@@ -27,9 +29,6 @@ export const AI_ROOM_PREFS_EVENT = "vimtex:ai-room-prefs";
 export const DEFAULT_AI_TEMPERATURE = 0.4;
 export const MIN_AI_TEMPERATURE = 0;
 export const MAX_AI_TEMPERATURE = 1;
-
-/** Keep in sync with DEFAULT_AI_MODEL in ai-providers.ts */
-const FALLBACK_MODEL = "deepseek-v4-flash-free";
 
 function storageKey(roomId: string): string {
   const safe = roomId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
@@ -142,7 +141,9 @@ export function resolveAiRoomModel(
   fallback?: string | null,
 ): string {
   const room = loadAiRoomPrefs(roomId).model;
-  if (room) return room;
-  if (fallback && sanitizeModel(fallback)) return fallback;
-  return FALLBACK_MODEL;
+  if (room && !isRetiredModel(room)) return room;
+  if (fallback && sanitizeModel(fallback) && !isRetiredModel(fallback)) {
+    return fallback;
+  }
+  return DEFAULT_AI_MODEL;
 }
