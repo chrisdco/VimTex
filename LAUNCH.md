@@ -67,6 +67,32 @@ It never prints secrets. Its test room expires after an hour.
 - **Shared AI key (optional):** without it, people can still use their own key. Settings are listed in
   [`docs/DEPLOYMENT_ARCHITECTURE.md`](docs/DEPLOYMENT_ARCHITECTURE.md#shared-ai-key).
 
+## Get a lost note back
+
+Cloudflare keeps 30 days of every room's changes, also after the room has expired. This copies a room as it was at a
+moment you choose. The live room is not touched. The room id is the part after `room=` in its address.
+
+```bash
+npx cf auth login
+npx cf durable-objects export --worker vimtex-collab --class RoomObject --name ROOM_ID --timestamp 2026-12-31T14:30:00Z --output room.sqlite
+npm run room:read -- room.sqlite
+```
+
+The time ends in `Z`, so it is UTC. For an expired room, choose a time before it expired. The first minute or two of a
+new room can't be chosen. The last command writes the note and each saved version as `.tex` files; paste the one you
+want into a room. Chat, comments and drawings stay in `room.sqlite` but are not written out.
+
+Tried on 31 December 2026: a live test room was overwritten, and its earlier text came back.
+
+These files hold someone's note, and the room's password does not protect them. Ask whoever owns it first, and delete
+them afterwards.
+
+## When something breaks
+
+- **The site or the rooms are down:** GitHub emails you when **Live check** fails. It runs every six hours.
+- **One thing fails:** Cloudflare > Workers > `vimtex-collab` > **Logs** (?) keeps seven days. Look for level `error`: it
+  names what failed and where in the code, never the text of a note.
+
 ## Undo
 
 | To undo | Do this |

@@ -45,9 +45,18 @@ export async function roomMakingAllowed(env: Env): Promise<boolean> {
   return (await env.ROOM_RATE_LIMITER?.limit({ key: "make" }))?.success ?? true;
 }
 
+/** Where it broke, without the message, which could hold text from a note. */
+export function whereFailed(err: unknown): { error: string; at: string } {
+  if (!(err instanceof Error)) return { error: typeof err, at: "" };
+  const at = (err.stack ?? "").split("\n").filter((line) => /^\s+at /.test(line));
+  return { error: err.name, at: at.slice(0, 4).map((line) => line.trim()).join(" < ") };
+}
+
 export function logEvent(
   event: string,
   fields: Record<string, unknown> = {},
 ): void {
-  console.log(JSON.stringify({ event, ...fields }));
+  const line = JSON.stringify({ event, ...fields });
+  if ("error" in fields) console.error(line);
+  else console.log(line);
 }
