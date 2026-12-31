@@ -231,7 +231,7 @@ test("a failure is logged with its place in the code, not its message", async (t
   const lines = [];
   t.mock.method(console, "error", (line) => lines.push(JSON.parse(line)));
   room().object.listSnaps = () => {
-    throw new RangeError("\\secret{note}");
+    throw new RangeError("Bad line\n    at \\secret{note}");
   };
   assert.equal((await ask("GET", "/snapshots", undefined, key)).status, 500);
   assert.equal(lines.length, 1);

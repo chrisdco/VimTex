@@ -264,7 +264,7 @@ export class RoomObject extends DurableObject<Env> {
       if (update.byteLength > MAX_YJS_STATE_BYTES) {
         logEvent("vimtex.room.persist", {
           ok: false,
-          reason: "too_large",
+          error: "too_large",
           bytes: update.byteLength,
         });
         tooLarge = true;

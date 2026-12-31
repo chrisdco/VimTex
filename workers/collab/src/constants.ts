@@ -48,7 +48,10 @@ export async function roomMakingAllowed(env: Env): Promise<boolean> {
 /** Where it broke, without the message, which could hold text from a note. */
 export function whereFailed(err: unknown): { error: string; at: string } {
   if (!(err instanceof Error)) return { error: typeof err, at: "" };
-  const at = (err.stack ?? "").split("\n").filter((line) => /^\s+at /.test(line));
+  const at = (err.stack ?? "")
+    .replace(err.message, "")
+    .split("\n")
+    .filter((line) => /^\s+at /.test(line));
   return { error: err.name, at: at.slice(0, 4).map((line) => line.trim()).join(" < ") };
 }
 
