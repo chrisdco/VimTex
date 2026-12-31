@@ -1,0 +1,54 @@
+# Asks real models the cases in evals/ and grades the answers. Started by hand,
+# because it uses the key's daily allowance. The cases are made up: no one's
+# note is sent.
+name: Ask real models
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "Model ids, with spaces between them"
+        default: "google/gemma-4-31b-it:free z-ai/glm-5.3:free nvidia/nemotron-3.5-lightning:free nvidia/nemotron-3-ultra-550b-a55b:free"
+      cases:
+        description: "Cases for each model. Free models share 50 calls a day"
+        default: "11"
+
+permissions:
+  contents: read
+
+concurrency: eval-live
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Ask and grade
+        env:
+          VIMTEX_EVAL_KEY: ${{ secrets.VIMTEX_EVAL_KEY }}
+          MODELS: ${{ inputs.models }}
+          CASES: ${{ inputs.cases }}
+        run: |
+          if [ -z "$VIMTEX_EVAL_KEY" ]; then
+            echo "::error::Add an OpenRouter key as the repository secret VIMTEX_EVAL_KEY."
+            exit 1
+          fi
+          read -ra models <<< "$MODELS"
+          for model in "${models[@]}"; do
+            name="${model//[^a-zA-Z0-9._-]/-}"
+            echo "== $model"
+            npm run -s eval:live -- --model "$model" --max "$CASES" --name "$name" --yes || continue
+            { echo "## $model"; echo '```'; npm run -s eval -- "evals/runs/$name.json"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: answers
+          path: evals/runs/
+          if-no-files-found: ignore

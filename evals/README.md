@@ -69,6 +69,11 @@ Compare two runs, for example before and after a prompt change:
 npm run eval -- evals/runs/before.json evals/runs/after.json
 ```
 
+### On GitHub instead
+
+Save the key once as the repository secret `VIMTEX_EVAL_KEY`. Then **Actions > Ask real models > Run workflow** asks each
+model you name, one after another, and shows the grades on the run's page. The answers are kept as a download.
+
 ## Label answers by hand
 
 The graders are code, and code can be wrong too. Check them against yourself:
