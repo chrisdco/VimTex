@@ -243,10 +243,9 @@ function parseBody(body: ChatRequestBody): {
       : "user";
   const apiKey = userKey || (serverKeyed ? serverKey : "");
   if (!apiKey) {
-    const hint =
-      backend === "opencode"
-        ? "No OpenCode API key configured. Set OPENCODE_API_KEY or add your key in the model picker."
-        : "No AI API key configured. Set OPENROUTER_API_KEY or add your own key in the model picker.";
+    // Read by visitors too, so it says what they can do, not which setting is missing.
+    const service = backend === "opencode" ? "OpenCode" : "OpenRouter";
+    const hint = `This site has no shared AI key. Add your own ${service} key in the model picker to use @vimothy.`;
     return {
       instruction: "",
       document: "",
