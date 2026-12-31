@@ -129,7 +129,8 @@ async function builtInSockets(site, html) {
     for (const file of files) {
       if (file?.status !== 200) continue;
       for (const m of file.text.matchAll(/["'`](wss?:\/\/[\w.\-:]+)\/?["'`]/g)) found.add(m[1]);
-      for (const m of file.text.matchAll(/static\/chunks\/[\w\-./~]+\.js/g)) next.push(`/_next/${m[0]}`);
+      // Vercel serves scripts whose name is a hash of their content from static/immutable.
+      for (const m of file.text.matchAll(/static\/(?:immutable\/)?chunks\/[\w\-./~]+\.js/g)) next.push(`/_next/${m[0]}`);
     }
     next = next.filter((path) => !seen.has(path));
   }
