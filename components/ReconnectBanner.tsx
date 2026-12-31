@@ -14,6 +14,8 @@ const REFUSED: Record<JoinRefusal, string> = {
     "Your access to this room was taken away. What you type here is no longer saved.",
   "read-only":
     "You can now only read this room, so your last changes were not saved. Copy them before you reload.",
+  expired:
+    "This room has expired, so nothing more is saved there. Your text is kept in this browser: copy it into a new room.",
   link: "The link you used no longer opens this room. What you type here is no longer saved.",
 };
 
@@ -107,17 +109,21 @@ export function ReconnectBanner({
       ? "Connection lost."
       : "Can't reach this room yet."
     : "You're offline.";
-  const message = refused
-    ? REFUSED[refused]
-    : online && readersFull
-      ? "This room is full of readers. It opens here when a place is free."
-      : workspace?.tooLargeToSync
-        ? "This note is too large to save. New edits stay only in this browser: export or copy them."
-        : workspace?.readOnly
-          ? `${what} New changes will show here when it's back.`
-          : saveFailed
-            ? `${what} This browser can't keep a copy: leave this tab open, or copy your text.`
-            : `${what} What you type is kept in this browser and sent when it's back.`;
+  // Only an editor's browser keeps a copy, and only when it has the space.
+  const onlyHere = refused === "expired" && (workspace?.readOnly || saveFailed);
+  const message = onlyHere
+    ? "This room has expired. Copy what you need before you close this page."
+    : refused
+      ? REFUSED[refused]
+      : online && readersFull
+        ? "This room is full of readers. It opens here when a place is free."
+        : workspace?.tooLargeToSync
+          ? "This note is too large to save. New edits stay only in this browser: export or copy them."
+          : workspace?.readOnly
+            ? `${what} New changes will show here when it's back.`
+            : saveFailed
+              ? `${what} This browser can't keep a copy: leave this tab open, or copy your text.`
+              : `${what} What you type is kept in this browser and sent when it's back.`;
 
   return (
     <div
@@ -136,7 +142,7 @@ export function ReconnectBanner({
           Sign in
         </a>
       ) : null}
-      {trouble || refused ? (
+      {refused !== "expired" && (trouble || refused) ? (
         <button
           type="button"
           className="vt-reconnect-banner__cta"

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { loadUnsent } from "@/lib/unsent-edits";
 
-/** Text typed here that never reached the room, shown when the room can't open. */
+/** Text only this browser still has, shown when the room can't open. */
 export function KeptText({
   roomId,
   roomGone = false,
@@ -24,7 +24,7 @@ export function KeptText({
     <section className="mt-5 flex w-full max-w-lg flex-col gap-2 text-left">
       <p className="text-sm text-body">
         {roomGone
-          ? "Your last changes never reached the room, but they are kept in this browser:"
+          ? "Your text is kept in this browser:"
           : "Your last changes are kept in this browser. They go back into the room when it opens."}
       </p>
       <textarea

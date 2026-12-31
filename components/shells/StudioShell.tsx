@@ -517,6 +517,7 @@ export function StudioShell({
     editSecret: viewToken ? null : editSecret,
     authToken: gate.authToken,
     pass: gate.pass,
+    onLocked: () => void gate.refreshMeta(),
     emptyRoomSeed: seed,
     onTextChange: setNote,
     onCollabStatus: setCollabStatus,
