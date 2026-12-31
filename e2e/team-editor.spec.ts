@@ -210,11 +210,17 @@ test("a member who loses one room is told, and other rooms still open", async ({
   await open(cy, second.room, team);
   await waitConnected(cy);
 
+  // A slow answer must not leave the last room's "Connected" on screen.
+  await cy.route("**/pass", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
   // Back to the first tab in Forge: the team is remembered per room.
   await cy.getByRole("tab").first().click();
   await expect.poll(() => cy.url()).toContain(`room=${first.room}`);
   expect(cy.url()).toContain(`team=${team.id}`);
   await waitConnected(cy);
+  await cy.unroute("**/pass");
 
   await api(ada, "PATCH", `/${team.id}/rooms/${first.room}`, { defaultAccess: "none" });
   await expect(banner(cy)).toContainText("Your access to this room was taken away");

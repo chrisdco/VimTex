@@ -228,6 +228,8 @@ export function ForgeShell({
     (toRoomId: string, seed: string | null) => {
       setLocalSeed(seed);
       setNote(seed ?? "");
+      // Until the new room answers, this would still be the last room's status.
+      setCollabStatus("connecting");
       updateDerivedTitleRef.current(toRoomId, seed ?? "");
       focusEditor();
     },
