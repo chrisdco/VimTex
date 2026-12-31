@@ -124,7 +124,7 @@ export function providerLogo(id: AiProviderId, props?: LogoProps) {
  */
 export function modelBrandLogo(modelId: string, props?: LogoProps) {
   const id = modelId.toLowerCase();
-  // Bare OpenCode ids like deepseek-v4-flash-free → caller uses OpenCode mark.
+  // Bare OpenCode ids like deepseek-v4.1-flash-free → caller uses OpenCode mark.
   if (!id.includes("/")) return null;
   if (id.includes("claude") || id.includes("anthropic")) {
     return <ClaudeLogo {...props} />;

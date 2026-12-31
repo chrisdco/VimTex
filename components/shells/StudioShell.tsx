@@ -76,6 +76,7 @@ import {
   mintEditCapabilityForNewRoom,
   RoomsNeedTeamError,
 } from "@/lib/room-auth";
+import { useEditorMayFocus } from "@/lib/use-editor-may-focus";
 import { useRoomGate } from "@/lib/use-room-gate";
 import {
   DEFAULT_EDITOR_MODE,
@@ -504,6 +505,7 @@ export function StudioShell({
     !gate.needsPassword &&
     !gate.needsShareLink &&
     !gate.noSuchRoom;
+  const editorMayFocus = useEditorMayFocus(ready, roomId, editorMode);
   const namePickerOpen = needsName || editingName;
 
   const workspace = useWorkspaceController({
@@ -799,6 +801,7 @@ export function StudioShell({
                   key={`${roomId}-${editorMode}`}
                   ref={editorRef}
                   vimEnabled={editorMode === "vim"}
+                  mayTakeFocus={editorMayFocus}
                   inlineMath={viewMode === "realtime"}
                   readingWidth={readingWidth && viewMode === "realtime"}
                   relativeLineNumbers={relativeLineNumbers && editorMode === "vim"}

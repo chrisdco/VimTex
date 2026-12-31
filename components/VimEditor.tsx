@@ -85,6 +85,8 @@ type VimEditorProps = {
   citeComplete?: boolean;
   /** Pending AI edit gutter / line marks (#88). Default false. */
   aiDiff?: boolean;
+  /** Asked when the editor appears; without it the editor always takes focus. */
+  mayTakeFocus?: () => boolean;
   onVimModeChange: (mode: VimMode) => void;
   /** Fires when the main selection or equation-under-caret scope changes (#28/#83). */
   onSelectionRangeChange?: (state: {
@@ -209,6 +211,7 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       aiDiff = false,
       onVimModeChange,
       onSelectionRangeChange,
+      mayTakeFocus,
     },
     ref,
   ) {
@@ -220,9 +223,11 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
     const lineNumberCompartmentRef = useRef(createLineNumberCompartment());
     const onVimModeChangeRef = useRef(onVimModeChange);
     const onSelectionRangeChangeRef = useRef(onSelectionRangeChange);
+    const mayTakeFocusRef = useRef(mayTakeFocus);
 
     onVimModeChangeRef.current = onVimModeChange;
     onSelectionRangeChangeRef.current = onSelectionRangeChange;
+    mayTakeFocusRef.current = mayTakeFocus;
 
     useImperativeHandle(ref, () => ({
       focus: () => {
@@ -482,7 +487,9 @@ export const VimEditor = forwardRef<VimEditorHandle, VimEditorProps>(
       } else {
         onVimModeChangeRef.current("normal");
       }
-      requestAnimationFrame(() => view.focus());
+      requestAnimationFrame(() => {
+        if (mayTakeFocusRef.current?.() ?? true) view.focus();
+      });
 
       return () => {
         view.scrollDOM.removeEventListener("scroll", onScroll);

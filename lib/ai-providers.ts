@@ -20,14 +20,14 @@ export const AI_KEYS: readonly {
     name: "OpenRouter",
     placeholder: "sk-or-v1-…",
     keyUrl: "https://openrouter.ai/keys",
-    testModel: "openai/gpt-oss-20b:free",
+    testModel: "google/gemma-4-31b-it:free",
   },
   {
     backend: "opencode",
     name: "OpenCode",
     placeholder: "opencode…",
     keyUrl: "https://opencode.ai/auth",
-    testModel: "deepseek-v4-flash-free",
+    testModel: "deepseek-v4.1-flash-free",
   },
   {
     backend: "gemini",
@@ -63,34 +63,23 @@ export type AiProvider = {
 export type AiModelId = string;
 
 /**
- * Curated free OpenRouter models (live `:free` slugs as of 2026-08).
- * Dead entries like `tencent/hy3:free` removed.
+ * Free models come and go. These were all listed on 31 December 2026 by
+ * https://openrouter.ai/api/v1/models and https://opencode.ai/zen/v1/models.
  */
 const OPENROUTER_FREE_MODELS: readonly AiModel[] = [
-  { id: "google/gemma-4-26b-a4b-it:free", label: "Gemma 4 26B" },
   { id: "google/gemma-4-31b-it:free", label: "Gemma 4 31B" },
-  { id: "openai/gpt-oss-20b:free", label: "GPT-OSS 20B" },
-  { id: "nvidia/nemotron-3-nano-30b-a3b:free", label: "Nemotron Nano" },
-  { id: "nvidia/nemotron-3-super-120b-a12b:free", label: "Nemotron Super" },
-  {
-    id: "nvidia/nemotron-3-ultra-550b-a55b:free",
-    label: "Nemotron Ultra",
-  },
-  { id: "cohere/north-mini-code:free", label: "North Mini Code" },
-  { id: "inclusionai/ling-3.0-tiny:free", label: "Ling 3.0 Tiny" },
+  { id: "google/gemma-4-26b-a4b-it:free", label: "Gemma 4 26B" },
+  { id: "z-ai/glm-5.3:free", label: "GLM 5.3" },
+  { id: "nvidia/nemotron-3.5-lightning:free", label: "Nemotron 3.5 Lightning" },
+  { id: "nvidia/nemotron-3-ultra-550b-a55b:free", label: "Nemotron 3 Ultra" },
 ];
 
 /** Free OpenCode Zen models (chat-completions). */
 const OPENCODE_FREE_MODELS: readonly AiModel[] = [
-  { id: "deepseek-v4-flash-free", label: "DeepSeek V4 Flash" },
-  { id: "mimo-v2.5-free", label: "MiMo V2.5" },
+  { id: "deepseek-v4.1-flash-free", label: "DeepSeek V4.1 Flash" },
+  { id: "mimo-v2.6-flash-free", label: "MiMo V2.6 Flash" },
+  { id: "nemotron-3.5-lightning-free", label: "Nemotron 3.5 Lightning" },
   { id: "big-pickle", label: "Big Pickle" },
-  { id: "north-mini-code-free", label: "North Mini Code" },
-  { id: "nemotron-3-ultra-free", label: "Nemotron 3 Ultra" },
-  { id: "laguna-s-2.1-free", label: "Laguna S 2.1" },
-  { id: "longcat-2.0-free", label: "LongCat 2.0" },
-  { id: "ling-3.0-tiny-free", label: "Ling 3.0 Tiny" },
-  { id: "ling-3.0-flash-free", label: "Ling 3.0 Flash" },
 ];
 
 export const AI_PROVIDERS: readonly AiProvider[] = [
@@ -118,8 +107,8 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     keyHint: "Billed to your OpenRouter key; per-reply token usage when the provider reports it.",
     models: [
       { id: "openai/gpt-4o-mini", label: "GPT-4o mini" },
-      { id: "anthropic/claude-3.5-sonnet", label: "Claude 3.5 Sonnet" },
-      { id: "deepseek/deepseek-v4-flash-0731", label: "DeepSeek V4 Flash 0731" },
+      { id: "anthropic/claude-sonnet-5.6", label: "Claude Sonnet 5.6" },
+      { id: "deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash" },
     ],
   },
   // Their ids start with the service's name: Groq and OpenRouter both have an
@@ -148,8 +137,8 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
   },
 ];
 
-export const DEFAULT_PROVIDER: AiProviderId = "opencode";
-export const DEFAULT_AI_MODEL: AiModelId = "deepseek-v4-flash-free";
+export const DEFAULT_PROVIDER: AiProviderId = "openrouter";
+export const DEFAULT_AI_MODEL: AiModelId = "google/gemma-4-31b-it:free";
 
 export const CUSTOM_MODEL_PATTERN = /^[a-zA-Z0-9/._:-]{1,64}$/;
 
@@ -175,6 +164,14 @@ export function providerForModel(model: string): AiProvider {
   return (
     AI_PROVIDERS.find((p) => p.id === DEFAULT_PROVIDER) ?? AI_PROVIDERS[0]!
   );
+}
+
+/**
+ * True for a free model we no longer list: every free id ends in "free". The
+ * service refuses these, so a saved choice of one goes back to the default.
+ */
+export function isRetiredModel(model: string): boolean {
+  return /[:-]free$/.test(model) && !isValidModelId(model);
 }
 
 export function isUserKeyModel(model: string): boolean {
