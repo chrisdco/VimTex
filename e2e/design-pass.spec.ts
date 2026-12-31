@@ -57,6 +57,55 @@ test.describe("dialogs keep keyboard focus", () => {
     await expect(dialog).toHaveCount(0);
     await expect(share).toBeFocused();
   });
+
+  test("an editor that loads late does not take focus from Share", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "keyboard path");
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let held = 0;
+    await page.route("**/_next/static/chunks/*.js", async (route) => {
+      const response = await route.fetch();
+      if ((await response.text()).includes("vtComment")) {
+        held += 1;
+        await released;
+      }
+      await route.fulfill({ response });
+    });
+    await prepareApp(page, { displayName: "Tester" });
+    await page.goto(`/?room=dp-${Date.now().toString(16)}`);
+    const share = page.locator(".vt-studio-dock").getByRole("button", {
+      name: "Share room",
+    });
+    await share.click();
+    const dialog = page.getByRole("dialog", { name: "Share room" });
+    await expect(
+      dialog.getByRole("button", { name: /copy edit link/i }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(share).toBeFocused();
+    expect(held).toBe(1);
+    await expect(page.locator(".cm-editor")).toHaveCount(0);
+
+    release();
+    await expect(page.locator(".cm-editor")).toBeVisible();
+    // The editor takes focus a frame after it appears.
+    await page.waitForTimeout(300);
+    await expect(share).toBeFocused();
+  });
+
+  test("the editor takes focus when nothing else was used", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "keyboard path");
+    await prepareApp(page, { displayName: "Tester" });
+    await page.goto(`/?room=dp-${Date.now().toString(16)}`);
+    await expect(page.locator(".cm-content")).toBeFocused({ timeout: 20_000 });
+  });
 });
 
 test.describe("chat layout", () => {

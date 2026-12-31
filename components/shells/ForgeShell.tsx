@@ -72,6 +72,7 @@ import {
   mintEditCapabilityForNewRoom,
   RoomsNeedTeamError,
 } from "@/lib/room-auth";
+import { useEditorMayFocus } from "@/lib/use-editor-may-focus";
 import { useRoomGate } from "@/lib/use-room-gate";
 import {
   loadRightPanelView,
@@ -598,6 +599,7 @@ export function ForgeShell({
     !gate.needsPassword &&
     !gate.needsShareLink &&
     !gate.noSuchRoom;
+  const editorMayFocus = useEditorMayFocus(ready, roomId, editorMode);
 
   const workspace = useWorkspaceController({
     enabled: ready,
@@ -745,6 +747,7 @@ export function ForgeShell({
                       key={`${roomId}-${editorMode}`}
                       ref={editorRef}
                       vimEnabled={editorMode === "vim"}
+                      mayTakeFocus={editorMayFocus}
                       inlineMath
                       relativeLineNumbers={relativeLineNumbers && editorMode === "vim"}
                       onVimModeChange={setVimMode}
