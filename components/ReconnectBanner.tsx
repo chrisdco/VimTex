@@ -114,16 +114,16 @@ export function ReconnectBanner({
   const message = onlyHere
     ? "This room has expired. Copy what you need before you close this page."
     : refused
-    ? REFUSED[refused]
-    : online && readersFull
-      ? "This room is full of readers. It opens here when a place is free."
-      : workspace?.tooLargeToSync
-        ? "This note is too large to save. New edits stay only in this browser: export or copy them."
-        : workspace?.readOnly
-          ? `${what} New changes will show here when it's back.`
-          : saveFailed
-            ? `${what} This browser can't keep a copy: leave this tab open, or copy your text.`
-            : `${what} What you type is kept in this browser and sent when it's back.`;
+      ? REFUSED[refused]
+      : online && readersFull
+        ? "This room is full of readers. It opens here when a place is free."
+        : workspace?.tooLargeToSync
+          ? "This note is too large to save. New edits stay only in this browser: export or copy them."
+          : workspace?.readOnly
+            ? `${what} New changes will show here when it's back.`
+            : saveFailed
+              ? `${what} This browser can't keep a copy: leave this tab open, or copy your text.`
+              : `${what} What you type is kept in this browser and sent when it's back.`;
 
   return (
     <div
